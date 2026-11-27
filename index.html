@@ -4615,15 +4615,14 @@ function buildScheduleSheetsForExport(){
   const showSt = state.config.showStation;
 
   const fmtShiftLines = (d, sIdx) => {
-    const sh = d.shifts[sIdx];
     const eff = getEffectiveShiftRoster(d, sIdx);
-    const lines = [{ t: `Tổ ${sh.team + 1} (${eff.presentCount}/${sh.minH})` }];
+    const lines = [];
     const mainIds = new Set(eff.mainMembers.map(p => p.id));
     const merged = sortStaffByRank([...eff.mainMembers, ...eff.subPersons.filter(p => !mainIds.has(p.id))]);
     merged.forEach(p => {
       const st = showSt && p.station ? ` [${p.station}]` : '';
       if (!mainIds.has(p.id)){
-        lines.push({ t: `+ ${staffDisplayName(p)} (${GROUP_SHORT[p.group]}${p.atv ? '·ATV' : ''}, TC Tổ ${p.team})${st}`, red: true });
+        lines.push({ t: `+ ${staffDisplayName(p)} (${GROUP_SHORT[p.group]}${p.atv ? '·ATV' : ''}, TC)${st}`, red: true });
         return;
       }
       const absCode = eff.absentMap.get(p.id);
@@ -4634,7 +4633,7 @@ function buildScheduleSheetsForExport(){
 
   const fmtRestLines = (d, teamIdx) => {
     const info = getRestTeamRoster(d, (d.teams?.[teamIdx] ?? teamIdx) + 1);
-    const lines = [{ t: `Tổ ${info.teamNum} (${info.restingCount}/${info.totalCount})` }];
+    const lines = [];
     info.items.forEach(({ person: p, leaveCode, tcShifts }) => {
       const st = showSt && p.station ? ` [${p.station}]` : '';
       const status = tcShifts.length ? ` [→ TC Ca ${tcShifts.join('+')}]` : (leaveCode ? ` [${leaveCode}]` : '');
@@ -5953,7 +5952,7 @@ function renderScheduleTab(){
 
     const formatMemberLine = (p, isAbs, absCode, isSub) => {
       const cls = (isAbs ? 'abs' : (isSub ? 'sub sub-red' : '')) + hlCls(p);
-      const role = isSub ? `– ${GROUP_SHORT[p.group]} (TC Tổ ${p.team})` : `– ${GROUP_SHORT[p.group]}`;
+      const role = isSub ? `– ${GROUP_SHORT[p.group]} (TC)` : `– ${GROUP_SHORT[p.group]}`;
       return `<li class="${cls.trim()}">${isSub ? '+ ' : ''}${esc(staffDisplayName(p))} <span class="m-role">${role}</span>${fmtBadges(p)}${isAbs ? `<span class="m-code">${esc(absCode)}</span>` : ''}</li>`;
     };
 
@@ -5970,14 +5969,14 @@ function renderScheduleTab(){
       const rP = s.rPid ? staffMap.get(s.rPid) : null;
       return `<div class="tc-note ${s.manual ? 'manual' : ''}">
         ${aP ? `Vắng: <b>${esc(staffDisplayName(aP))}</b> (${esc(eff.absentMap.get(aP.id) || GROUP_SHORT[aP.group])})<br>` : ''}
-        ${rP ? `→ <b class="sub-red">TC: ${esc(staffDisplayName(rP))}</b> <span class="muted">(Tổ ${rP.team}, ${esc(s.why || 'TC')}${s.manual ? ' · sửa tay' : ''})</span>` : `<span style="color:var(--bad);font-weight:600">⚠️ Chưa có người thay (${esc(s.why)})</span>`}
+        ${rP ? `→ <b class="sub-red">TC: ${esc(staffDisplayName(rP))}</b> <span class="muted">(${esc(s.why || 'TC')}${s.manual ? ' · sửa tay' : ''})</span>` : `<span style="color:var(--bad);font-weight:600">⚠️ Chưa có người thay (${esc(s.why)})</span>`}
       </div>`;
     }).join('');
 
     if (showRoster){
       return `<div class="shift-box">
-        <div class="shift-top">
-          <span class="shift-head">Tổ ${sh.team + 1} <span class="pill ${low ? 'bad' : 'ok'}">${eff.presentCount}/${sh.minH}</span></span>
+        <div class="shift-top no-print">
+          <span class="shift-head"><span class="pill ${low ? 'bad' : 'ok'}">${eff.presentCount}/${sh.minH} người</span></span>
           <button type="button" class="btn sm no-print" data-editshift="${d.iso}:${sIdx}">✏️ Tùy biến</button>
         </div>
         ${subNotes}
@@ -5988,7 +5987,7 @@ function renderScheduleTab(){
     return `<div class="shift-box">
       <div class="shift-top">
         <details>
-          <summary style="font-size:13px">Tổ ${sh.team + 1} <span class="pill ${low ? 'bad' : 'ok'}">${eff.presentCount}/${sh.minH}</span></summary>
+          <summary style="font-size:13px">Quân số <span class="pill ${low ? 'bad' : 'ok'}">${eff.presentCount}/${sh.minH}</span></summary>
           <ul class="mem-list">${listItems}</ul>
         </details>
         <button type="button" class="btn sm no-print" data-editshift="${d.iso}:${sIdx}">✏️ Tùy biến</button>
@@ -6014,13 +6013,13 @@ function renderScheduleTab(){
       return `<li class="${hCls.trim()}">${esc(staffDisplayName(p))} <span class="m-role">– ${GROUP_SHORT[p.group]}</span>${fmtBadges(p)}</li>`;
     }).join('');
 
-    const countPill = `<span class="pill ${info.tcOutCount ? 'warn' : ''}">${info.restingCount}/${info.totalCount}</span>`;
+    const countPill = `<span class="pill ${info.tcOutCount ? 'warn' : ''}">${info.restingCount}/${info.totalCount} người</span>`;
     const metaHtml = metaParts.length ? `<span class="small muted">${esc(metaParts.join(' · '))}</span>` : '';
 
     if (showRoster){
       return `<div class="rest-box">
-        <div class="shift-top">
-          <span class="shift-head">Tổ ${info.teamNum} ${countPill}</span>
+        <div class="shift-top no-print">
+          <span class="shift-head">${countPill}</span>
           ${metaHtml}
         </div>
         <ul class="mem-list">${listItems}</ul>
@@ -6030,7 +6029,7 @@ function renderScheduleTab(){
     return `<div class="rest-box">
       <div class="shift-top">
         <details>
-          <summary style="font-size:13px">Tổ ${info.teamNum} ${countPill}</summary>
+          <summary style="font-size:13px">${countPill}</summary>
           <ul class="mem-list">${listItems}</ul>
         </details>
         ${metaHtml}
@@ -11932,19 +11931,18 @@ function renderDashboardTab() {
   const bodyEl = document.getElementById('dashTodayBody');
   if (dayRec && dayRec.shifts && dayRec.shifts.length >= 2) {
     const dSh = dayRec.shifts[0], nSh = dayRec.shifts[1];
-    const tDay = dSh.team + 1, tNight = nSh.team + 1;
     const tRaca = ((dayRec.teams?.[2] ?? 2) + 1), tOff = ((dayRec.teams?.[3] ?? 3) + 1);
     const e0 = getEffectiveShiftRoster(dayRec, 0), e1 = getEffectiveShiftRoster(dayRec, 1);
-    if (elToday) elToday.textContent = `Ngày T${tDay} · Đêm T${tNight}`;
-    if (elTodaySub) elTodaySub.textContent = `Ra ca: Tổ ${tRaca} · Nghỉ: Tổ ${tOff}`;
+    if (elToday) elToday.textContent = `Ngày ${e0.presentCount} · Đêm ${e1.presentCount}`;
+    if (elTodaySub) elTodaySub.textContent = `Trực hôm nay (${fmtDM(todayIso)})`;
     if (bodyEl) {
       const renderShiftPreview = (eff) => {
         const subSet = new Set(eff.subPersons.map(p => p.id));
         const merged = sortStaffByRank([...eff.mainMembers, ...eff.subPersons.filter(p => !eff.mainMembers.some(m => m.id === p.id))]);
-        if (!merged.length) return '<span class="muted">Chưa có danh sách tổ</span>';
+        if (!merged.length) return '<span class="muted">Chưa có danh sách trực</span>';
         return merged.map(p => {
           if (subSet.has(p.id) && !eff.mainMembers.some(m => m.id === p.id)) {
-            return `<span class="sub-red">+ ${esc(staffDisplayName(p))} (${GROUP_SHORT[p.group]}, TC Tổ ${p.team})</span>`;
+            return `<span class="sub-red">+ ${esc(staffDisplayName(p))} (${GROUP_SHORT[p.group]}, TC)</span>`;
           }
           const absCode = eff.absentMap.get(p.id);
           if (absCode) return `<span style="text-decoration:line-through;color:var(--mu)">${esc(staffDisplayName(p))} (${esc(absCode)})</span>`;
@@ -11953,7 +11951,7 @@ function renderDashboardTab() {
       };
       const renderRestPreview = (teamNum) => {
         const members = sortStaffByRank(activeMembersOfTeam(teamNum));
-        if (!members.length) return '<span class="muted">Chưa có danh sách tổ</span>';
+        if (!members.length) return '<span class="muted">Chưa có danh sách</span>';
         return members.map(p => {
           const lv = getLeaveOnDate(p.id, todayIso);
           if (lv) return `<span style="text-decoration:line-through;color:var(--mu)">${esc(staffDisplayName(p))} (${esc(lv.code)})</span>`;
@@ -11965,10 +11963,10 @@ function renderDashboardTab() {
         ? `<div class="small" style="margin-top:8px;padding:6px 10px;border-radius:8px;background:var(--sf-2);border-left:3px solid var(--warn)"><b>📝 Ghi chú vắng hôm nay (${todayNotes.length}):</b> ${todayNotes.map(n => `<b>${esc(staffDisplayName(n.person))}</b> – ${esc(n.label)}${n.doc ? ` (${esc(n.doc)})` : ''}`).join(' · ')}</div>`
         : '';
       bodyEl.innerHTML = `<div class="duty-today-grid">
-        <div class="duty-slot day"><div class="duty-slot-h"><span>☀️ Ca Ngày — Tổ ${tDay}</span><span class="pill teal">${e0.presentCount}/${dSh.minH} người</span></div><div class="duty-slot-list">${renderShiftPreview(e0)}</div></div>
-        <div class="duty-slot night"><div class="duty-slot-h"><span>🌙 Ca Đêm — Tổ ${tNight}</span><span class="pill teal">${e1.presentCount}/${nSh.minH} người</span></div><div class="duty-slot-list">${renderShiftPreview(e1)}</div></div>
-        <div class="duty-slot raca"><div class="duty-slot-h"><span>🔄 Ra ca (6h) — Tổ ${tRaca}</span></div><div class="duty-slot-list">${renderRestPreview(tRaca)}</div></div>
-        <div class="duty-slot off"><div class="duty-slot-h"><span>🛌 Ngày nghỉ (NB) — Tổ ${tOff}</span></div><div class="duty-slot-list">${renderRestPreview(tOff)}</div></div>
+        <div class="duty-slot day"><div class="duty-slot-h"><span>☀️ Ca Ngày (06h–18h)</span><span class="pill teal">${e0.presentCount}/${dSh.minH} người</span></div><div class="duty-slot-list">${renderShiftPreview(e0)}</div></div>
+        <div class="duty-slot night"><div class="duty-slot-h"><span>🌙 Ca Đêm (18h–06h)</span><span class="pill teal">${e1.presentCount}/${nSh.minH} người</span></div><div class="duty-slot-list">${renderShiftPreview(e1)}</div></div>
+        <div class="duty-slot raca"><div class="duty-slot-h"><span>🔄 Ra ca (6h)</span></div><div class="duty-slot-list">${renderRestPreview(tRaca)}</div></div>
+        <div class="duty-slot off"><div class="duty-slot-h"><span>🛌 Ngày nghỉ (NB)</span></div><div class="duty-slot-list">${renderRestPreview(tOff)}</div></div>
       </div>${noteBar}`;
     }
   } else {
@@ -12141,8 +12139,8 @@ async function triggerPwaInstall() {
   const btn = document.getElementById('btnInstallPwa');
   if (btn) btn.hidden = true;
 }
-const APP_VERSION = '1.3.0';
-const APP_BUILD = '2026-11-27.3';
+const APP_VERSION = '1.3.1';
+const APP_BUILD = '2026-11-27.4';
 const PWA_INDEX_SIG_KEY = 'chkn_pwa_index_sig_v1';
 const isHttpHosted = typeof location !== 'undefined' && /^https?:/i.test(location.protocol || '');
 let swRegistration = null;

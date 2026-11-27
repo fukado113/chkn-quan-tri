@@ -1,5 +1,5 @@
 {
-  "version": "1.3.0",
-  "build": "2026-11-27.3",
-  "notes": "Thêm chế độ Quản lý nhân sự từng Tổ (thêm, sửa, xóa, chuyển tổ nhanh 1 chạm, đổi chéo 2 nhân sự & tự đồng bộ sang Hồ sơ đào tạo)."
+  "version": "1.3.1",
+  "build": "2026-11-27.4",
+  "notes": "Cập nhật hiển thị Lịch trực (màn hình, bản in A4, xuất Excel & Tổng quan): chỉ ghi tên nhân sự trực và chức danh, bỏ hiển thị số Tổ."
 }
