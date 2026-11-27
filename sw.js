@@ -1,5 +1,6 @@
-/* Service Worker — CHKN Offline-Ready PWA (v1.0) */
-const CACHE_NAME = 'chkn-pwa-v1';
+/* Service Worker — CHKN Offline-Ready PWA (v1.2.0) */
+const SW_VERSION = '1.2.0';
+const CACHE_NAME = 'chkn-pwa-v1.2.0';
 const APP_SHELL = [
   './',
   './index.html',
@@ -10,18 +11,37 @@ const APP_SHELL = [
 
 self.addEventListener('install', event => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)).catch(() => {})
+    caches.open(CACHE_NAME).then(cache =>
+      Promise.all(
+        APP_SHELL.map(url =>
+          fetch(new Request(url, { cache: 'reload' }))
+            .then(resp => {
+              if (resp && resp.ok) return cache.put(url, resp);
+            })
+            .catch(() => {})
+        )
+      )
+    )
   );
-  self.skipWaiting();
+  // Không tự gọi skipWaiting() ở đây để giữ bản mới ở trạng thái chờ (waiting),
+  // giúp App trên điện thoại hiển thị nút "Cập nhật ngay" cho người dùng chủ động bấm.
+});
+
+self.addEventListener('message', event => {
+  const data = event.data || {};
+  if (data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  } else if (data.type === 'GET_VERSION' && event.ports && event.ports[0]) {
+    event.ports[0].postMessage({ version: SW_VERSION, cacheName: CACHE_NAME });
+  }
 });
 
 self.addEventListener('activate', event => {
   event.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))
-    )
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener('fetch', event => {
@@ -29,26 +49,63 @@ self.addEventListener('fetch', event => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // Không cache API Google Apps Script (luôn cần dữ liệu mới nhất)
-  if (url.hostname.includes('script.google.com') || url.hostname.includes('googleusercontent.com')) {
+
+  // Luôn đi thẳng mạng (không cache) cho API Google Apps Script, version.json và sw.js
+  if (
+    url.hostname.includes('script.google.com') ||
+    url.hostname.includes('googleusercontent.com') ||
+    url.pathname.endsWith('/version.json') ||
+    url.pathname.endsWith('/sw.js')
+  ) {
     return;
   }
 
-  // Network-First cho trang HTML chính (có mạng tự cập nhật bản mới, mất mạng dùng cache)
+  // Trang HTML chính: tôn trọng cache: 'reload'/'no-store' khi kiểm tra hoặc tải lại,
+  // còn lại dùng Cache-First (mở tức thì, ổn định offline & hiện nút Cập nhật rõ ràng khi có bản mới)
   if (req.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname.endsWith('/')) {
+    if (req.cache === 'reload' || req.cache === 'no-store') {
+      event.respondWith(
+        fetch(new Request(req.url, { cache: 'reload' }))
+          .then(resp => {
+            if (resp && resp.ok) {
+              const clone = resp.clone();
+              caches.open(CACHE_NAME).then(c => c.put(req, clone)).catch(() => {});
+            }
+            return resp;
+          })
+          .catch(() => caches.match(req).then(cached => cached || caches.match('./index.html')))
+      );
+      return;
+    }
+
     event.respondWith(
-      fetch(req)
-        .then(resp => {
-          const clone = resp.clone();
-          caches.open(CACHE_NAME).then(c => c.put(req, clone)).catch(() => {});
-          return resp;
-        })
-        .catch(() => caches.match(req).then(cached => cached || caches.match('./index.html')))
+      caches.match(req).then(cached => {
+        if (cached) return cached;
+        return caches.match('./index.html').then(fallbackCached => {
+          if (fallbackCached && (req.mode === 'navigate' || url.pathname.endsWith('/'))) {
+            return fallbackCached;
+          }
+          return fetch(new Request(req.url, { cache: 'reload' }))
+            .then(resp => {
+              if (resp && resp.ok) {
+                const clone = resp.clone();
+                caches.open(CACHE_NAME).then(c => {
+                  c.put(req, clone.clone()).catch(() => {});
+                  if (req.mode === 'navigate' || url.pathname.endsWith('/')) {
+                    c.put('./index.html', clone).catch(() => {});
+                  }
+                }).catch(() => {});
+              }
+              return resp;
+            })
+            .catch(() => fallbackCached || caches.match('./index.html'));
+        });
+      })
     );
     return;
   }
 
-  // Cache-First cho icon, font và thư viện CDN (XLSX, JSZip, pdf.js)
+  // Cache-First cho icon, manifest, font và thư viện CDN (XLSX, JSZip, pdf.js)
   event.respondWith(
     caches.match(req).then(cached => {
       if (cached) return cached;

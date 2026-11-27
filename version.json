@@ -1,0 +1,5 @@
+{
+  "version": "1.2.0",
+  "build": "2026-11-27.2",
+  "notes": "Cải tiến in Lịch trực A4 ngang, sắp xếp CB→TT→LX→NV, cột Ghi chú người vắng, bôi đỏ tăng cường & tự động hiện nút cập nhật khi có phiên bản mới."
+}

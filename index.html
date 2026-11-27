@@ -741,6 +741,45 @@ table.sched-tbl tr.locked-row{background:var(--teal-soft)}
 }
 .mem-list li.hl-dim{opacity:.38}
 
+/* Nhân sự trực TĂNG CƯỜNG: bôi đỏ (màn hình + bản in + chế độ tối) */
+.mem-list li.sub.sub-red,.sub-red{color:#dc2626!important;font-weight:700}
+html[data-theme="dark"] .mem-list li.sub.sub-red,html[data-theme="dark"] .sub-red{color:#f87171!important}
+.mem-list li.sub.sub-red .m-role{color:#dc2626!important}
+html[data-theme="dark"] .mem-list li.sub.sub-red .m-role{color:#f87171!important}
+
+/* Cột Ghi chú: người nghỉ phép, công tác, ốm… + lý do */
+table.sched-tbl th.th-note{background:var(--sf-3);min-width:170px}
+table.sched-tbl td.note-cell{min-width:170px}
+.note-list{padding-left:14px}
+.note-list .nw{white-space:nowrap}
+.note-list .note-why{color:var(--tx-2);font-style:italic}
+.note-list li.note-OM .note-why,.note-list li.note-TNLD .note-why{color:var(--bad)}
+.note-list li.note-CT .note-why{color:var(--teal)}
+
+/* ===== Chế độ in Lịch trực A4 ngang: vừa trang, KHÔNG xuống dòng giữa tên nhân sự ===== */
+body.sched-print-mode table.sched-tbl{width:100%;border-collapse:collapse;table-layout:auto;font-size:9px}
+body.sched-print-mode table.sched-tbl th,body.sched-print-mode table.sched-tbl td{padding:2px 4px!important;line-height:1.25}
+body.sched-print-mode table.sched-tbl th{font-size:9px;white-space:nowrap}
+body.sched-print-mode table.sched-tbl .mem-list{font-size:8.6px;line-height:1.26;padding-left:10px}
+body.sched-print-mode table.sched-tbl .mem-list li{white-space:nowrap;padding:0}
+body.sched-print-mode table.sched-tbl .note-list li{white-space:normal}
+body.sched-print-mode table.sched-tbl .mem-list li .m-role,body.sched-print-mode table.sched-tbl .mem-list li .m-st{font-size:8px}
+body.sched-print-mode table.sched-tbl .mem-list li .m-atv,body.sched-print-mode table.sched-tbl .mem-list li .m-code,body.sched-print-mode table.sched-tbl .mem-list li .m-tc{font-size:7.5px;padding:0 2px;margin-left:2px}
+body.sched-print-mode .shift-box,body.sched-print-mode .rest-box{min-width:0;gap:2px}
+body.sched-print-mode .shift-top{padding-bottom:1px}
+body.sched-print-mode .shift-head{font-size:9.5px}
+body.sched-print-mode .shift-head .pill{font-size:8px;padding:0 4px}
+body.sched-print-mode .tc-note{font-size:8px;padding:1px 4px;line-height:1.25}
+body.sched-print-mode .date-cell{min-width:0}
+body.sched-print-mode .date-main{font-size:9.5px}
+body.sched-print-mode table.sched-tbl td.note-cell,body.sched-print-mode table.sched-tbl th.th-note{min-width:0;max-width:210px}
+body.sched-print-mode table.sched-tbl tr{page-break-inside:avoid;break-inside:avoid}
+body.sched-print-mode table.sched-tbl thead{display:table-header-group}
+.sched-print-title{display:none}
+body.sched-print-mode .sched-print-title{display:block;text-align:center;margin:0 0 4px}
+.sched-print-title h3{margin:0;font-size:13px;text-transform:uppercase}
+.sched-print-title p{margin:1px 0 0;font-size:10px}
+
 /* ==========================================================================
    TAB 3: BẢNG LƯỚI CHẤM CÔNG (MẪU 1 · MẪU 2 · MẪU 3)
    ========================================================================== */
@@ -1544,8 +1583,67 @@ tr.hr-row-selected td{background:rgba(220,38,38,.06) !important}
   #tab-search .table-wrap tbody tr:not(.group-hdr-row) td.hr-col-stt{display:none}
   #tab-search .table-wrap tbody tr.group-hdr-row td{display:block;width:100%}
 }
+
+/* PWA Auto-Update Banner & Header Update Button */
+.top-update-btn{
+  background:linear-gradient(135deg,#0f766e,#0d9488)!important;
+  color:#fff!important;
+  border-color:#0f766e!important;
+  font-weight:700!important;
+  gap:5px;
+  box-shadow:0 2px 10px rgba(15,118,110,.28);
+}
+.top-update-btn .upd-dot{
+  width:7px;height:7px;border-radius:50%;background:#fde047;display:inline-block;
+  box-shadow:0 0 0 0 rgba(253,224,71,.75);
+  animation:updPulse 1.6s infinite;
+}
+@keyframes updPulse{
+  0%{box-shadow:0 0 0 0 rgba(253,224,71,.75)}
+  70%{box-shadow:0 0 0 7px rgba(253,224,71,0)}
+  100%{box-shadow:0 0 0 0 rgba(253,224,71,0)}
+}
+.pwa-update-banner{
+  position:fixed;
+  left:18px;
+  bottom:18px;
+  z-index:98;
+  max-width:440px;
+  background:var(--sf);
+  color:var(--tx);
+  border:2px solid var(--teal);
+  border-radius:var(--radius-lg);
+  box-shadow:var(--shadow-lg);
+  padding:12px 14px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  animation:toastIn .22s var(--ease);
+}
+.pwa-update-banner[hidden]{display:none!important}
+.pwa-update-banner .pub-info{min-width:0;flex:1}
+.pwa-update-banner .pub-title{font-size:13.5px;font-weight:700;color:var(--teal);line-height:1.3}
+.pwa-update-banner .pub-sub{font-size:12px;color:var(--tx-2);margin-top:2px;line-height:1.35}
+.pwa-update-banner .pub-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
+@media (max-width:768px){
+  .pwa-update-banner{
+    left:10px;
+    right:10px;
+    max-width:none;
+    bottom:calc(74px + env(safe-area-inset-bottom, 0px));
+    flex-direction:column;
+    align-items:stretch;
+    gap:9px;
+  }
+  .pwa-update-banner .pub-actions{justify-content:flex-end}
+  .pwa-update-banner .pub-actions .btn{flex:1;justify-content:center}
+}
+
+@page{size:A4 landscape;margin:6mm}
 @media print{
-  header.top,.no-print,.toast-wrap,.mobile-bnav,.cmd-modal-bd{display:none!important}
+  header.top,.no-print,.toast-wrap,.mobile-bnav,.cmd-modal-bd,.pwa-update-banner{display:none!important}
+  html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   body{background:#fff;color:#000;padding:0}
   main{max-width:none;padding:0}
   .card{border:0;padding:0;box-shadow:none}
@@ -1554,6 +1652,11 @@ tr.hr-row-selected td{background:rgba(220,38,38,.06) !important}
   .shift-box,.rest-box{min-width:0}
   table.sched-tbl{font-size:11px}
   table.sched-tbl .mem-list{font-size:10.5px;line-height:1.3}
+  table.sched-tbl .mem-list li{white-space:nowrap}
+  table.sched-tbl .note-list li{white-space:normal}
+  .mem-list li.sub.sub-red,.mem-list li.sub.sub-red .m-role,.sub-red{color:#c00000!important}
+  #schedWarnings{display:none!important}
+  body.sched-print-mode .sc{border:0}
 }
 </style>
 </head>
@@ -1587,6 +1690,9 @@ tr.hr-row-selected td{background:rgba(220,38,38,.06) !important}
         <button type="button" class="btn sm teal" id="btnTopDriveSync" onclick="quickDriveSyncAction()" title="Đồng bộ dữ liệu 2 chiều với Google Drive (hoặc mở cấu hình Drive)">
           ☁️ <span id="topDriveLabel">Drive</span>
         </button>
+        <button type="button" class="btn sm top-update-btn" id="btnTopUpdate" onclick="applyAppUpdate()" hidden title="Đã có phiên bản mới — bấm để cập nhật ngay">
+          <span class="upd-dot" aria-hidden="true"></span>🔄 <span class="qs-txt">Cập nhật</span>
+        </button>
         <button type="button" class="btn icon-btn" id="btnThemeToggle" title="Chuyển chế độ Sáng / Tối">🌙</button>
         <div class="more-wrap">
           <button type="button" class="btn icon-btn" id="btnMoreMenu" onclick="toggleMoreMenu(event)" title="Công cụ sao lưu JSON, tải HTML & cài đặt App">⋮</button>
@@ -1597,8 +1703,10 @@ tr.hr-row-selected td{background:rgba(220,38,38,.06) !important}
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v1.2.0</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden>📲 Cài App lên màn hình chính</button>
+            <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()">🔄 Kiểm tra cập nhật ứng dụng</button>
             <button type="button" id="btnHeaderSaveJson" onclick="closeMoreMenu();exportJsonBackup()">💾 Xuất sao lưu JSON (Ctrl+S)</button>
             <label>
               📂 Khôi phục từ file JSON
@@ -1917,6 +2025,7 @@ tr.hr-row-selected td{background:rgba(220,38,38,.06) !important}
         <input id="inpFindInSched" placeholder="🔍 Tìm &amp; tô sáng nhân sự trên lịch..." style="min-width:230px;max-width:300px">
       </div>
 
+      <div class="sched-print-title" id="schedPrintTitle"></div>
       <div id="schedWarnings"></div>
       <div class="sc no-max">
         <table class="sched-tbl" id="tblSched"></table>
@@ -2695,6 +2804,7 @@ tr.hr-row-selected td{background:rgba(220,38,38,.06) !important}
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('batch')"><span class="qa-ico">📝</span><span><span class="qa-t">7. Cập nhật ĐT loạt</span><span class="qa-s">Cập nhật nhiều người</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('radar')"><span class="qa-ico">🎯</span><span><span class="qa-t">8. Radar hết hạn</span><span class="qa-s">Theo dõi quá hạn/sắp hạn</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('sync')"><span class="qa-ico">☁️</span><span><span class="qa-t">9. Drive &amp; Sao lưu</span><span class="qa-s">Đồng bộ &amp; cấu hình PIN</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico">🔄</span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v1.2.0</span></span></button>
       </div>
     </div>
   </div>
@@ -2708,6 +2818,18 @@ tr.hr-row-selected td{background:rgba(220,38,38,.06) !important}
   <button type="button" data-mtab="search" aria-selected="false" onclick="switchTab('search')"><span class="mb-ico">👥</span>Hồ sơ ĐT</button>
   <button type="button" data-mtab="more" aria-selected="false" onclick="openMobileMoreSheet()"><span class="mb-ico">☰</span>Thêm</button>
 </nav>
+
+<!-- Banner thông báo có phiên bản PWA mới -->
+<div class="pwa-update-banner no-print" id="pwaUpdateBanner" role="status" aria-live="polite" hidden>
+  <div class="pub-info">
+    <div class="pub-title" id="pwaUpdateTitle">🆕 Đã có phiên bản mới!</div>
+    <div class="pub-sub" id="pwaUpdateNotes">Bấm Cập nhật ngay để áp dụng bản mới (dữ liệu trên máy vẫn được giữ nguyên).</div>
+  </div>
+  <div class="pub-actions">
+    <button type="button" class="btn sm teal" id="btnApplyPwaUpdate" onclick="applyAppUpdate()">🔄 Cập nhật ngay</button>
+    <button type="button" class="btn sm ghost" onclick="dismissPwaUpdateBanner()">Để sau</button>
+  </div>
+</div>
 
 <!-- Toast notifications -->
 <div class="toast-wrap" id="toastWrap" aria-live="polite"></div>
@@ -3523,9 +3645,40 @@ function activeMembersOfTeam(teamNum){
   return state.staff.filter(p => p.active && p.team === teamNum);
 }
 
+/* Thứ tự hiển thị chuẩn: CB (Chỉ huy) → TT (Tổ trưởng) → LX (Lái xe) → NV (Nhân viên) */
+const GROUP_RANK = { CB: 1, TT: 2, LX: 3, NV: 4 };
+function sortStaffByRank(list){
+  const idx = new Map(state.staff.map((p, i) => [p.id, i]));
+  return (list || []).slice().sort((a, b) =>
+    ((GROUP_RANK[a.group] || 9) - (GROUP_RANK[b.group] || 9)) ||
+    ((idx.get(a.id) ?? 1e9) - (idx.get(b.id) ?? 1e9))
+  );
+}
+
+const LEAVE_LABELS = {
+  F: 'Nghỉ phép', CT: 'Công tác', OM: 'Nghỉ ốm', TS: 'Thai sản', DS: 'Dưỡng sức',
+  KO: 'Nghỉ không lương', LE: 'Nghỉ Lễ/Tết', DC: 'Đổi ca/Việc riêng', TNLD: 'Tai nạn LĐ',
+  'VẮNG': 'Vắng'
+};
+function leaveLabel(code){ return LEAVE_LABELS[code] || code || ''; }
+
+/* Danh sách người vắng trong ngày (phép, công tác, ốm...) cho cột Ghi chú — đã sắp CB→TT→LX→NV */
+function getDayLeaveNotes(iso){
+  const out = [];
+  for (const p of sortStaffByRank(state.staff.filter(x => x.active))){
+    const lv = getLeaveOnDate(p.id, iso);
+    if (!lv) continue;
+    out.push({ person: p, code: lv.code, label: leaveLabel(lv.code), doc: String(lv.doc || '').trim() });
+  }
+  return out;
+}
+function formatLeaveNoteText(n){
+  return `${staffDisplayName(n.person)} – ${n.label}${n.doc ? ` (${n.doc})` : ''}`;
+}
+
 function getEffectiveShiftRoster(dayObj, shiftIdx){
   const sh = dayObj.shifts[shiftIdx];
-  const mainMembers = activeMembersOfTeam(sh.team + 1);
+  const mainMembers = sortStaffByRank(activeMembersOfTeam(sh.team + 1));
   const manualAbsSet = new Set(sh.manualAbsentIds || []);
   const absentMap = new Map(); // pid -> code
   for (const p of mainMembers){
@@ -3536,13 +3689,13 @@ function getEffectiveShiftRoster(dayObj, shiftIdx){
   const presentMain = mainMembers.filter(p => !absentMap.has(p.id));
   const staffMap = new Map(state.staff.map(p => [p.id, p]));
   const activeSubs = (sh.subs || []).filter(s => s.rPid && staffMap.has(s.rPid));
-  const subPersons = activeSubs.map(s => staffMap.get(s.rPid));
+  const subPersons = sortStaffByRank(activeSubs.map(s => staffMap.get(s.rPid)));
   const allPresentIds = new Set([...presentMain.map(p => p.id), ...subPersons.map(p => p.id)]);
   return { mainMembers, absentMap, presentMain, activeSubs, subPersons, presentCount: allPresentIds.size, allPresentIds };
 }
 
 function getRestTeamRoster(dayObj, teamNum){
-  const members = activeMembersOfTeam(teamNum);
+  const members = sortStaffByRank(activeMembersOfTeam(teamNum));
   const effDay = getEffectiveShiftRoster(dayObj, 0);
   const effNight = getEffectiveShiftRoster(dayObj, 1);
   const subDayIds = new Set(effDay.activeSubs.map(s => s.rPid));
@@ -4097,6 +4250,15 @@ function buildWorksheetXml({ cols, rows, merges, landscape = true }){
       if (typeof c.v === 'number' && Number.isFinite(c.v)){
         return `<c r="${ref}"${st}><v>${c.v}</v></c>`;
       }
+      if (Array.isArray(c.rich) && c.rich.length){
+        const runs = c.rich.map(run => {
+          const rPr = run.red
+            ? '<rPr><rFont val="Times New Roman"/><b/><color rgb="FFC00000"/><sz val="10"/></rPr>'
+            : '<rPr><rFont val="Times New Roman"/><sz val="10"/></rPr>';
+          return `<r>${rPr}<t xml:space="preserve">${xmlEsc(run.t)}</t></r>`;
+        }).join('');
+        return `<c r="${ref}"${st} t="inlineStr"><is>${runs}</is></c>`;
+      }
       return `<c r="${ref}"${st} t="inlineStr"><is><t xml:space="preserve">${xmlEsc(c.v)}</t></is></c>`;
     }).join('');
     return `<row r="${r.r}"${htAttr}>${cellsXml}</row>`;
@@ -4107,6 +4269,7 @@ function buildWorksheetXml({ cols, rows, merges, landscape = true }){
   const orient = landscape ? 'landscape' : 'portrait';
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
   <sheetViews><sheetView workbookViewId="0"/></sheetViews>
   ${colsXml}
   <sheetData>${rowsXml}</sheetData>
@@ -4149,34 +4312,39 @@ function buildScheduleSheetsForExport(){
   const fmtShiftLines = (d, sIdx) => {
     const sh = d.shifts[sIdx];
     const eff = getEffectiveShiftRoster(d, sIdx);
-    const lines = [`Tổ ${sh.team + 1} (${eff.presentCount}/${sh.minH})`];
-    eff.mainMembers.forEach(p => {
+    const lines = [{ t: `Tổ ${sh.team + 1} (${eff.presentCount}/${sh.minH})` }];
+    const mainIds = new Set(eff.mainMembers.map(p => p.id));
+    const merged = sortStaffByRank([...eff.mainMembers, ...eff.subPersons.filter(p => !mainIds.has(p.id))]);
+    merged.forEach(p => {
+      const st = showSt && p.station ? ` [${p.station}]` : '';
+      if (!mainIds.has(p.id)){
+        lines.push({ t: `+ ${staffDisplayName(p)} (${GROUP_SHORT[p.group]}${p.atv ? '·ATV' : ''}, TC Tổ ${p.team})${st}`, red: true });
+        return;
+      }
       const absCode = eff.absentMap.get(p.id);
-      const st = showSt && p.station ? ` [${p.station}]` : '';
-      lines.push(`- ${staffDisplayName(p)} (${GROUP_SHORT[p.group]}${p.atv ? '·ATV' : ''})${st}${absCode ? ` [Vắng: ${absCode}]` : ''}`);
-    });
-    eff.subPersons.forEach(p => {
-      const st = showSt && p.station ? ` [${p.station}]` : '';
-      lines.push(`+ ${staffDisplayName(p)} (${GROUP_SHORT[p.group]}${p.atv ? '·ATV' : ''}, TC Tổ ${p.team})${st}`);
+      lines.push({ t: `- ${staffDisplayName(p)} (${GROUP_SHORT[p.group]}${p.atv ? '·ATV' : ''})${st}${absCode ? ` [Vắng: ${absCode}]` : ''}` });
     });
     return lines;
   };
 
   const fmtRestLines = (d, teamIdx) => {
     const info = getRestTeamRoster(d, (d.teams?.[teamIdx] ?? teamIdx) + 1);
-    const lines = [`Tổ ${info.teamNum} (${info.restingCount}/${info.totalCount})`];
+    const lines = [{ t: `Tổ ${info.teamNum} (${info.restingCount}/${info.totalCount})` }];
     info.items.forEach(({ person: p, leaveCode, tcShifts }) => {
       const st = showSt && p.station ? ` [${p.station}]` : '';
       const status = tcShifts.length ? ` [→ TC Ca ${tcShifts.join('+')}]` : (leaveCode ? ` [${leaveCode}]` : '');
-      lines.push(`- ${staffDisplayName(p)} (${GROUP_SHORT[p.group]}${p.atv ? '·ATV' : ''})${st}${status}`);
+      lines.push({ t: `- ${staffDisplayName(p)} (${GROUP_SHORT[p.group]}${p.atv ? '·ATV' : ''})${st}${status}` });
     });
     return lines;
   };
+  const toRich = lines => lines.map((ln, i) => ({ t: ln.t + (i < lines.length - 1 ? '\n' : ''), red: !!ln.red }));
+  const toText = lines => lines.map(ln => ln.t).join('\n');
+  const richCell = (c, s, lines) => lines.some(ln => ln.red) ? { c, s, v: toText(lines), rich: toRich(lines) } : { c, s, v: toText(lines) };
 
-  // Sheet 1: Lịch trực chi tiết đầy đủ nhân sự 4 cột (Ca Ngày, Ca Đêm, Ra ca, Ngày nghỉ)
+  // Sheet 1: Lịch trực chi tiết đầy đủ nhân sự 4 cột (Ca Ngày, Ca Đêm, Ra ca, Ngày nghỉ) + Ghi chú
   const detailRows = [
     { r: 1, ht: 24, cells: [{ c: 1, s: 1, v: `LỊCH TRỰC CHI TIẾT ${state.config.unitName.toUpperCase()}` }] },
-    { r: 3, ht: 26, cells: ['Ngày', 'Thứ', 'Ca Ngày (06h–18h)', 'Ca Đêm (18h–06h)', 'Ra ca', 'Ngày nghỉ'].map((h, i) => ({ c: i + 1, s: 3, v: h })) }
+    { r: 3, ht: 26, cells: ['Ngày', 'Thứ', 'Ca Ngày (06h–18h)', 'Ca Đêm (18h–06h)', 'Ra ca', 'Ngày nghỉ', 'Ghi chú (Phép · Công tác · Ốm…)'].map((h, i) => ({ c: i + 1, s: 3, v: h })) }
   ];
 
   // Sheet 2: Tổng hợp lịch trực gọn theo ngày
@@ -4198,16 +4366,18 @@ function buildScheduleSheetsForExport(){
     const nightLines = fmtShiftLines(d, 1);
     const racaLines = fmtRestLines(d, 2);
     const offLines = fmtRestLines(d, 3);
-    const maxLines = Math.max(dayLines.length, nightLines.length, racaLines.length, offLines.length, 2);
+    const noteLines = getDayLeaveNotes(d.iso).map(formatLeaveNoteText);
+    const maxLines = Math.max(dayLines.length, nightLines.length, racaLines.length, offLines.length, noteLines.length, 2);
     detailRows.push({
       r: 4 + idx, ht: Math.max(24, maxLines * 14 + 6),
       cells: [
         { c: 1, s: 5, v: fmtDMY(d.iso) },
         { c: 2, s: 5, v: WD_SHORT[o.wd] },
-        { c: 3, s: 10, v: dayLines.join('\n') },
-        { c: 4, s: 10, v: nightLines.join('\n') },
-        { c: 5, s: 10, v: racaLines.join('\n') },
-        { c: 6, s: 10, v: offLines.join('\n') }
+        richCell(3, 10, dayLines),
+        richCell(4, 10, nightLines),
+        richCell(5, 10, racaLines),
+        richCell(6, 10, offLines),
+        { c: 7, s: 10, v: noteLines.join('\n') }
       ]
     });
 
@@ -4256,9 +4426,9 @@ function buildScheduleSheetsForExport(){
   return [
     {
       name: 'Lich truc',
-      cols: [{ min: 1, max: 1, w: 12 }, { min: 2, max: 2, w: 6 }, { min: 3, max: 6, w: 32 }],
+      cols: [{ min: 1, max: 1, w: 11 }, { min: 2, max: 2, w: 5 }, { min: 3, max: 6, w: 34 }, { min: 7, max: 7, w: 36 }],
       rows: detailRows,
-      merges: ['A1:F1']
+      merges: ['A1:G1']
     },
     {
       name: 'Tong hop lich',
@@ -5352,22 +5522,25 @@ function renderScheduleTab(){
     const low = eff.presentCount < sh.minH;
 
     const formatMemberLine = (p, isAbs, absCode, isSub) => {
-      const cls = (isAbs ? 'abs' : (isSub ? 'sub' : '')) + hlCls(p);
-      const role = isSub ? `– ${GROUP_SHORT[p.group]} (Tổ ${p.team})` : `– ${GROUP_SHORT[p.group]}`;
+      const cls = (isAbs ? 'abs' : (isSub ? 'sub sub-red' : '')) + hlCls(p);
+      const role = isSub ? `– ${GROUP_SHORT[p.group]} (TC Tổ ${p.team})` : `– ${GROUP_SHORT[p.group]}`;
       return `<li class="${cls.trim()}">${isSub ? '+ ' : ''}${esc(staffDisplayName(p))} <span class="m-role">${role}</span>${fmtBadges(p)}${isAbs ? `<span class="m-code">${esc(absCode)}</span>` : ''}</li>`;
     };
 
-    const listItems = [
-      ...eff.mainMembers.map(p => formatMemberLine(p, eff.absentMap.has(p.id), eff.absentMap.get(p.id), false)),
-      ...eff.subPersons.map(p => formatMemberLine(p, false, '', true))
-    ].join('');
+    // Gộp người chính + người tăng cường, sắp chuẩn CB → TT → LX → NV
+    const subIdSet = new Set(eff.subPersons.map(p => p.id));
+    const merged = sortStaffByRank([...eff.mainMembers, ...eff.subPersons.filter(p => !eff.mainMembers.some(m => m.id === p.id))]);
+    const listItems = merged.map(p => subIdSet.has(p.id) && !eff.mainMembers.some(m => m.id === p.id)
+      ? formatMemberLine(p, false, '', true)
+      : formatMemberLine(p, eff.absentMap.has(p.id), eff.absentMap.get(p.id), false)
+    ).join('');
 
     const subNotes = (sh.subs || []).filter(s => s.rPid || (s.aPid && s.why !== 'Vắng (đủ quân số)')).map(s => {
       const aP = s.aPid ? staffMap.get(s.aPid) : null;
       const rP = s.rPid ? staffMap.get(s.rPid) : null;
       return `<div class="tc-note ${s.manual ? 'manual' : ''}">
         ${aP ? `Vắng: <b>${esc(staffDisplayName(aP))}</b> (${esc(eff.absentMap.get(aP.id) || GROUP_SHORT[aP.group])})<br>` : ''}
-        ${rP ? `→ <b>TC: ${esc(staffDisplayName(rP))}</b> <span class="muted">(Tổ ${rP.team}, ${esc(s.why || 'TC')}${s.manual ? ' · sửa tay' : ''})</span>` : `<span style="color:var(--bad);font-weight:600">⚠️ Chưa có người thay (${esc(s.why)})</span>`}
+        ${rP ? `→ <b class="sub-red">TC: ${esc(staffDisplayName(rP))}</b> <span class="muted">(Tổ ${rP.team}, ${esc(s.why || 'TC')}${s.manual ? ' · sửa tay' : ''})</span>` : `<span style="color:var(--bad);font-weight:600">⚠️ Chưa có người thay (${esc(s.why)})</span>`}
       </div>`;
     }).join('');
 
@@ -5444,7 +5617,15 @@ function renderScheduleTab(){
       <th class="th-n"><span class="sh-tag n">Ca Đêm</span> 18h–06h</th>
       <th class="th-r"><span class="sh-tag r">Ra ca</span></th>
       <th class="th-off"><span class="sh-tag off">Ngày nghỉ</span></th>
+      <th class="th-note">Ghi chú <span class="small muted">(Phép · Công tác · Ốm…)</span></th>
     </tr></thead><tbody>`;
+    const renderNoteCell = iso => {
+      const notes = getDayLeaveNotes(iso);
+      if (!notes.length) return `<span class="muted small">—</span>`;
+      return `<ul class="mem-list note-list">${notes.map(n =>
+        `<li class="note-${esc(n.code)}"><span class="nw"><b>${esc(staffDisplayName(n.person))}</b> <span class="m-role">– ${GROUP_SHORT[n.person.group] || ''}</span>:</span> <span class="note-why">${esc(n.label)}${n.doc ? ` (${esc(n.doc)})` : ''}</span></li>`
+      ).join('')}</ul>`;
+    };
     for (const d of daysList){
       const o = fromDayNum(toDayNum(d.iso));
       const isWknd = o.wd === 0 || o.wd === 6;
@@ -5462,6 +5643,7 @@ function renderScheduleTab(){
         <td>${renderShiftCell(d, 1)}</td>
         <td>${renderRestCell(d, 2)}</td>
         <td>${renderRestCell(d, 3)}</td>
+        <td class="note-cell">${renderNoteCell(d.iso)}</td>
       </tr>`;
     }
     h += `</tbody>`;
@@ -5820,7 +6002,45 @@ $('#tblSched').addEventListener('click', e => {
     if (d){ d.locked = !d.locked; saveState(); renderScheduleTab(); }
   }
 });
-$('#btnPrintSched').onclick = () => window.print();
+/* In Lịch trực A4 ngang: bật chế độ in gọn, đo bề rộng thật rồi tự thu nhỏ (zoom) cho vừa khổ giấy */
+const SCHED_PRINT_WIDTH_PX = 1070; // A4 ngang (297mm) trừ lề 2×6mm ≈ 1077px @96dpi
+function enterSchedPrintMode(){
+  const pane = document.getElementById('tab-sched');
+  if (!pane || pane.hidden) return false;
+  const tbl = document.getElementById('tblSched');
+  const wrap = tbl && tbl.parentElement;
+  if (!tbl || !wrap) return false;
+  const isos = [...tbl.querySelectorAll('[data-togglelock]')].map(b => b.dataset.togglelock);
+  const tEl = document.getElementById('schedPrintTitle');
+  if (tEl){
+    const unit = (typeof lastSheetTitle === 'string' && lastSheetTitle.trim()) ? lastSheetTitle.trim() : 'ĐỘI CỨU HỎA KHẨN NGUY';
+    tEl.innerHTML = `<h3>LỊCH TRỰC ${esc(unit.replace(/^.*ĐỘI/i, 'ĐỘI'))}</h3>` +
+      (isos.length ? `<p>Từ ngày ${esc(isos[0].split('-').reverse().join('/'))} đến ngày ${esc(isos[isos.length - 1].split('-').reverse().join('/'))}</p>` : '');
+  }
+  document.body.classList.add('sched-print-mode');
+  tbl.style.zoom = '';
+  tbl.style.width = '';
+  wrap.style.width = SCHED_PRINT_WIDTH_PX + 'px';
+  const natural = tbl.scrollWidth;
+  if (natural > SCHED_PRINT_WIDTH_PX){
+    tbl.style.width = natural + 'px';
+    tbl.style.zoom = String(Math.floor((SCHED_PRINT_WIDTH_PX / natural) * 1000) / 1000);
+  }
+  return true;
+}
+function exitSchedPrintMode(){
+  if (!document.body.classList.contains('sched-print-mode')) return;
+  document.body.classList.remove('sched-print-mode');
+  const tbl = document.getElementById('tblSched');
+  if (tbl){
+    tbl.style.zoom = '';
+    tbl.style.width = '';
+    if (tbl.parentElement) tbl.parentElement.style.width = '';
+  }
+}
+window.addEventListener('beforeprint', enterSchedPrintMode);
+window.addEventListener('afterprint', exitSchedPrintMode);
+$('#btnPrintSched').onclick = () => { enterSchedPrintMode(); window.print(); };
 $('#btnExportSchedXlsx').onclick = exportScheduleOnlyXlsx;
 $('#btnGoToAtt').onclick = () => switchTab('att');
 
@@ -10305,6 +10525,14 @@ async function saveAndTestDriveConfig() {
     );
     showToast('Đã kết nối thành công với Google Drive!');
     refreshDriveBackupList();
+    // Máy mới / điện thoại chưa có dữ liệu → TỰ ĐỘNG kéo dữ liệu từ Drive về ngay
+    if (isLocalDataEmpty() && res.coreUpdatedAt) {
+      await pullAllFromDrive();
+    } else if (res.coreUpdatedAt) {
+      setDriveBanner(document.getElementById('driveStatusBanner').innerHTML +
+        `<div style="margin-top:6px">☁️ Drive đang có dữ liệu (cập nhật ${esc(new Date(res.coreUpdatedAt).toLocaleString('vi-VN'))}). ` +
+        `<button class="btn sm teal" onclick="pullAllFromDrive()">⬇️ Tải dữ liệu từ Drive về máy này</button></div>`, 'ok');
+    }
     if (res.pendingInboxCount > 0) checkDriveInbox(false);
   } catch (err) {
     const rawMsg = String(err && err.message ? err.message : err);
@@ -10327,6 +10555,17 @@ async function saveAndTestDriveConfig() {
 async function pushAllToDrive(alsoBackup = true) {
   if (!isDriveBridgeConfigured()) { switchTab('sync'); return alert('Hãy cấu hình Web App URL & Mã PIN Google Drive ở Tab 9 trước.'); }
   try {
+    // Chống ghi đè: máy đang TRỐNG mà Drive đã có dữ liệu → không cho đẩy dữ liệu rỗng lên
+    if (isLocalDataEmpty()) {
+      const meta = await callDriveBridge('getMeta');
+      if (meta.coreUpdatedAt) {
+        if (confirm('⚠️ Máy này CHƯA có dữ liệu nhân sự, trong khi Google Drive đã có dữ liệu.\n\nBấm OK để TẢI dữ liệu từ Drive về máy này (khuyến nghị).\nBấm Hủy để dừng (không ghi đè Drive).')) {
+          return pullAllFromDrive();
+        }
+        setDriveBanner('⛔ Đã dừng: không đẩy dữ liệu rỗng lên Drive để tránh mất dữ liệu.', 'warn');
+        return;
+      }
+    }
     setDriveBanner('⏳ Đang kiểm tra phiên bản & đồng bộ Tầng 1 (Core) lên Google Drive...', '');
     const core = buildCoreSyncPayload();
     const res = await callDriveBridge('pushCore', { payload: core, alsoBackup: !!alsoBackup });
@@ -10390,7 +10629,12 @@ function quickDriveSyncAction() {
     showToast('Hãy dán Web App URL & Mã PIN để kích hoạt đồng bộ Google Drive', 'warn');
     return;
   }
+  if (isLocalDataEmpty()) return pullAllFromDrive();
   pushAllToDrive(true);
+}
+
+function isLocalDataEmpty() {
+  return (!Array.isArray(records) || records.length === 0) && (!state.staff || state.staff.length === 0);
 }
 
 async function createDriveSnapshotBackup() {
@@ -11041,24 +11285,44 @@ function renderDashboardTab() {
   const bodyEl = document.getElementById('dashTodayBody');
   if (dayRec && dayRec.shifts && dayRec.shifts.length >= 2) {
     const dSh = dayRec.shifts[0], nSh = dayRec.shifts[1];
-    if (elToday) elToday.textContent = `Ngày T${dSh.team} · Đêm T${nSh.team}`;
-    if (elTodaySub) elTodaySub.textContent = `Ra ca: Tổ ${nSh.poolTeam || '?'} · Nghỉ: Tổ ${dSh.poolTeam || '?'}`;
+    const tDay = dSh.team + 1, tNight = nSh.team + 1;
+    const tRaca = ((dayRec.teams?.[2] ?? 2) + 1), tOff = ((dayRec.teams?.[3] ?? 3) + 1);
+    const e0 = getEffectiveShiftRoster(dayRec, 0), e1 = getEffectiveShiftRoster(dayRec, 1);
+    if (elToday) elToday.textContent = `Ngày T${tDay} · Đêm T${tNight}`;
+    if (elTodaySub) elTodaySub.textContent = `Ra ca: Tổ ${tRaca} · Nghỉ: Tổ ${tOff}`;
     if (bodyEl) {
-      const renderSlotList = (teamNum, isShift, shObj) => {
-        const members = state.staff.filter(p => p.active && p.team === teamNum);
+      const renderShiftPreview = (eff) => {
+        const subSet = new Set(eff.subPersons.map(p => p.id));
+        const merged = sortStaffByRank([...eff.mainMembers, ...eff.subPersons.filter(p => !eff.mainMembers.some(m => m.id === p.id))]);
+        if (!merged.length) return '<span class="muted">Chưa có danh sách tổ</span>';
+        return merged.map(p => {
+          if (subSet.has(p.id) && !eff.mainMembers.some(m => m.id === p.id)) {
+            return `<span class="sub-red">+ ${esc(staffDisplayName(p))} (${GROUP_SHORT[p.group]}, TC Tổ ${p.team})</span>`;
+          }
+          const absCode = eff.absentMap.get(p.id);
+          if (absCode) return `<span style="text-decoration:line-through;color:var(--mu)">${esc(staffDisplayName(p))} (${esc(absCode)})</span>`;
+          return `${esc(staffDisplayName(p))} <span class="muted small">(${GROUP_SHORT[p.group]})</span>`;
+        }).join(', ');
+      };
+      const renderRestPreview = (teamNum) => {
+        const members = sortStaffByRank(activeMembersOfTeam(teamNum));
         if (!members.length) return '<span class="muted">Chưa có danh sách tổ</span>';
         return members.map(p => {
-          const lv = typeof getLeaveOn === 'function' ? getLeaveOn(p.id, todayIso) : null;
-          if (lv) return `<span style="text-decoration:line-through;color:var(--err)">${esc(p.name)} (${esc(lv.code)})</span>`;
-          return esc(p.name);
-        }).join(', ') + (isShift && shObj?.subs?.length ? `<div class="small" style="color:var(--teal);margin-top:4px"><b>+ Tăng cường:</b> ${shObj.subs.map(s => { const rp = state.staff.find(x => x.id === s.rPid); return rp ? esc(rp.name) : ''; }).filter(Boolean).join(', ')}</div>` : '');
+          const lv = getLeaveOnDate(p.id, todayIso);
+          if (lv) return `<span style="text-decoration:line-through;color:var(--mu)">${esc(staffDisplayName(p))} (${esc(lv.code)})</span>`;
+          return `${esc(staffDisplayName(p))} <span class="muted small">(${GROUP_SHORT[p.group]})</span>`;
+        }).join(', ');
       };
+      const todayNotes = getDayLeaveNotes(todayIso);
+      const noteBar = todayNotes.length
+        ? `<div class="small" style="margin-top:8px;padding:6px 10px;border-radius:8px;background:var(--sf-2);border-left:3px solid var(--warn)"><b>📝 Ghi chú vắng hôm nay (${todayNotes.length}):</b> ${todayNotes.map(n => `<b>${esc(staffDisplayName(n.person))}</b> – ${esc(n.label)}${n.doc ? ` (${esc(n.doc)})` : ''}`).join(' · ')}</div>`
+        : '';
       bodyEl.innerHTML = `<div class="duty-today-grid">
-        <div class="duty-slot day"><div class="duty-slot-h"><span>☀️ Ca Ngày — Tổ ${dSh.team}</span><span class="pill teal">${state.staff.filter(p => p.active && p.team === dSh.team).length} người</span></div><div class="duty-slot-list">${renderSlotList(dSh.team, true, dSh)}</div></div>
-        <div class="duty-slot night"><div class="duty-slot-h"><span>🌙 Ca Đêm — Tổ ${nSh.team}</span><span class="pill teal">${state.staff.filter(p => p.active && p.team === nSh.team).length} người</span></div><div class="duty-slot-list">${renderSlotList(nSh.team, true, nSh)}</div></div>
-        <div class="duty-slot raca"><div class="duty-slot-h"><span>🔄 Ra ca (6h) — Tổ ${nSh.poolTeam || '?'}</span></div><div class="duty-slot-list">${renderSlotList(nSh.poolTeam, false, null)}</div></div>
-        <div class="duty-slot off"><div class="duty-slot-h"><span>🛌 Ngày nghỉ (NB) — Tổ ${dSh.poolTeam || '?'}</span></div><div class="duty-slot-list">${renderSlotList(dSh.poolTeam, false, null)}</div></div>
-      </div>`;
+        <div class="duty-slot day"><div class="duty-slot-h"><span>☀️ Ca Ngày — Tổ ${tDay}</span><span class="pill teal">${e0.presentCount}/${dSh.minH} người</span></div><div class="duty-slot-list">${renderShiftPreview(e0)}</div></div>
+        <div class="duty-slot night"><div class="duty-slot-h"><span>🌙 Ca Đêm — Tổ ${tNight}</span><span class="pill teal">${e1.presentCount}/${nSh.minH} người</span></div><div class="duty-slot-list">${renderShiftPreview(e1)}</div></div>
+        <div class="duty-slot raca"><div class="duty-slot-h"><span>🔄 Ra ca (6h) — Tổ ${tRaca}</span></div><div class="duty-slot-list">${renderRestPreview(tRaca)}</div></div>
+        <div class="duty-slot off"><div class="duty-slot-h"><span>🛌 Ngày nghỉ (NB) — Tổ ${tOff}</span></div><div class="duty-slot-list">${renderRestPreview(tOff)}</div></div>
+      </div>${noteBar}`;
     }
   } else {
     if (elToday) elToday.textContent = 'Chưa có lịch';
@@ -11228,10 +11492,281 @@ async function triggerPwaInstall() {
   const btn = document.getElementById('btnInstallPwa');
   if (btn) btn.hidden = true;
 }
-if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && /^https?:/i.test(location.protocol || '')) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+const APP_VERSION = '1.2.0';
+const APP_BUILD = '2026-11-27.2';
+const PWA_INDEX_SIG_KEY = 'chkn_pwa_index_sig_v1';
+const isHttpHosted = typeof location !== 'undefined' && /^https?:/i.test(location.protocol || '');
+let swRegistration = null;
+let pendingWaitingWorker = null;
+let updateAvailableInfo = null;
+let updateDismissedKey = '';
+let userTriggeredUpdate = false;
+let isApplyingUpdate = false;
+let hasReloadedForUpdate = false;
+let lastUpdateCheckAt = 0;
+
+function syncVersionBadges() {
+  const bdg = document.getElementById('appVersionBadge');
+  if (bdg) bdg.textContent = `Phiên bản: v${APP_VERSION}`;
+  const sub = document.getElementById('mobileUpdSub');
+  if (sub && !updateAvailableInfo) sub.textContent = `Phiên bản v${APP_VERSION}`;
+}
+
+function showUpdateBanner() {
+  const banner = document.getElementById('pwaUpdateBanner');
+  if (!banner || !updateAvailableInfo) return;
+  const titleEl = document.getElementById('pwaUpdateTitle');
+  const notesEl = document.getElementById('pwaUpdateNotes');
+  const verLabel = updateAvailableInfo.version ? ` v${updateAvailableInfo.version}` : '';
+  if (titleEl) titleEl.textContent = `🆕 Đã có phiên bản mới${verLabel}!`;
+  if (notesEl) {
+    notesEl.textContent = updateAvailableInfo.notes
+      || 'Bấm Cập nhật ngay để áp dụng bản mới nhất (dữ liệu trên máy vẫn được giữ nguyên).';
+  }
+  banner.hidden = false;
+}
+
+function markUpdateAvailable(info = {}) {
+  const prev = updateAvailableInfo || {};
+  const merged = {
+    version: info.version || prev.version || '',
+    build: info.build || prev.build || '',
+    notes: info.notes || prev.notes || '',
+    key: info.version || info.build || prev.key || 'sw-waiting'
+  };
+  if (info.waitingWorker) pendingWaitingWorker = info.waitingWorker;
+  updateAvailableInfo = merged;
+
+  const topBtn = document.getElementById('btnTopUpdate');
+  if (topBtn) {
+    topBtn.hidden = false;
+    topBtn.title = merged.version
+      ? `Đã có phiên bản v${merged.version} — bấm để cập nhật ngay`
+      : 'Đã có phiên bản mới — bấm để cập nhật ngay';
+  }
+  const menuBtn = document.getElementById('btnCheckUpdate');
+  if (menuBtn) {
+    menuBtn.textContent = merged.version
+      ? `🆕 Cập nhật lên v${merged.version} ngay`
+      : '🆕 Cập nhật phiên bản mới ngay';
+  }
+  const mTitle = document.getElementById('mobileUpdTitle');
+  const mSub = document.getElementById('mobileUpdSub');
+  if (mTitle) mTitle.textContent = merged.version ? `Cập nhật lên v${merged.version}` : 'Có bản cập nhật mới!';
+  if (mSub) mSub.textContent = 'Bấm để cập nhật ngay (không mất dữ liệu)';
+
+  if (info.forceShowBanner || updateDismissedKey !== merged.key) {
+    showUpdateBanner();
+  }
+}
+
+function dismissPwaUpdateBanner() {
+  const banner = document.getElementById('pwaUpdateBanner');
+  if (banner) banner.hidden = true;
+  if (updateAvailableInfo) updateDismissedKey = updateAvailableInfo.key || 'dismissed';
+}
+
+function handleUpdateActionFromMenu() {
+  if (updateAvailableInfo) {
+    applyAppUpdate();
+  } else {
+    checkForAppUpdate(true);
+  }
+}
+
+async function clearAppCachesAndReload() {
+  try {
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map(k => caches.delete(k)));
+    }
+  } catch (_) {}
+  try {
+    if (swRegistration) await swRegistration.update();
+  } catch (_) {}
+  if (!hasReloadedForUpdate) {
+    hasReloadedForUpdate = true;
+    window.location.reload();
+  }
+}
+
+async function applyAppUpdate() {
+  if (isApplyingUpdate) return;
+  isApplyingUpdate = true;
+  userTriggeredUpdate = true;
+
+  const btnApply = document.getElementById('btnApplyPwaUpdate');
+  const btnTop = document.getElementById('btnTopUpdate');
+  if (btnApply) { btnApply.disabled = true; btnApply.textContent = '⏳ Đang cập nhật...'; }
+  if (btnTop) { btnTop.disabled = true; }
+
+  try { localStorage.removeItem(PWA_INDEX_SIG_KEY); } catch (_) {}
+
+  const waiting = pendingWaitingWorker || (swRegistration && swRegistration.waiting);
+  if (waiting) {
+    try {
+      waiting.postMessage({ type: 'SKIP_WAITING' });
+      // Dự phòng nếu controllerchange không kích hoạt kịp trên một số trình duyệt di động
+      setTimeout(() => {
+        if (!hasReloadedForUpdate) clearAppCachesAndReload();
+      }, 2500);
+      return;
+    } catch (_) {}
+  }
+
+  await clearAppCachesAndReload();
+}
+
+function wireServiceWorkerLifecycle(reg) {
+  if (!reg) return;
+  swRegistration = reg;
+
+  const trackInstalling = worker => {
+    if (!worker) return;
+    worker.addEventListener('statechange', () => {
+      if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+        markUpdateAvailable({ waitingWorker: worker });
+        // Đồng thời đọc thêm version.json để hiện số phiên bản & ghi chú chi tiết
+        fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' })
+          .then(r => (r.ok ? r.json() : null))
+          .then(remote => {
+            if (remote && (remote.version || remote.notes)) {
+              markUpdateAvailable({
+                version: remote.version,
+                build: remote.build,
+                notes: remote.notes,
+                waitingWorker: worker
+              });
+            }
+          })
+          .catch(() => {});
+      }
+    });
+  };
+
+  if (reg.waiting && navigator.serviceWorker.controller) {
+    markUpdateAvailable({ waitingWorker: reg.waiting });
+  }
+  if (reg.installing) {
+    trackInstalling(reg.installing);
+  }
+  reg.addEventListener('updatefound', () => {
+    trackInstalling(reg.installing);
   });
+}
+
+async function checkForAppUpdate(manual = false) {
+  if (!isHttpHosted) {
+    if (manual && typeof showToast === 'function') {
+      showToast('Chế độ mở file HTML cục bộ không hỗ trợ kiểm tra cập nhật tự động.', 'warn');
+    }
+    return;
+  }
+  const now = Date.now();
+  if (!manual && now - lastUpdateCheckAt < 60000) return;
+  lastUpdateCheckAt = now;
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    if (manual && typeof showToast === 'function') {
+      showToast('Đang ngoại tuyến — cần có kết nối mạng để kiểm tra phiên bản mới.', 'warn');
+    }
+    return;
+  }
+
+  let foundUpdate = Boolean(updateAvailableInfo);
+
+  // Lớp 1: Kiểm tra Service Worker mới (sw.js)
+  if (swRegistration) {
+    try {
+      await swRegistration.update();
+      if (swRegistration.waiting && navigator.serviceWorker.controller) {
+        foundUpdate = true;
+        markUpdateAvailable({ waitingWorker: swRegistration.waiting, forceShowBanner: manual });
+      }
+    } catch (_) {}
+  }
+
+  // Lớp 2: Kiểm tra version.json (luôn bỏ qua cache)
+  try {
+    const resp = await fetch(`./version.json?t=${now}`, { cache: 'no-store' });
+    if (resp.ok) {
+      const remote = await resp.json();
+      const verChanged = remote && remote.version && String(remote.version) !== APP_VERSION;
+      const buildChanged = remote && remote.build && String(remote.build) !== APP_BUILD;
+      if (verChanged || buildChanged) {
+        foundUpdate = true;
+        markUpdateAvailable({
+          version: remote.version || '',
+          build: remote.build || '',
+          notes: remote.notes || '',
+          forceShowBanner: manual
+        });
+      }
+    }
+  } catch (_) {}
+
+  // Lớp 3 (dự phòng): So sánh chữ ký HEAD của index.html nếu lần cập nhật không đổi version.json/sw.js
+  if (!foundUpdate) {
+    try {
+      const headResp = await fetch(`./index.html?t=${now}`, { method: 'HEAD', cache: 'no-store' });
+      if (headResp.ok) {
+        const lm = headResp.headers.get('last-modified') || '';
+        const etag = headResp.headers.get('etag') || '';
+        const sig = `${lm}|${etag}`;
+        if (lm || etag) {
+          let saved = null;
+          try { saved = JSON.parse(localStorage.getItem(PWA_INDEX_SIG_KEY) || 'null'); } catch (_) {}
+          if (!saved || saved.appBuild !== APP_BUILD || !saved.sig) {
+            try {
+              localStorage.setItem(PWA_INDEX_SIG_KEY, JSON.stringify({ appBuild: APP_BUILD, sig }));
+            } catch (_) {}
+          } else if (saved.sig !== sig) {
+            foundUpdate = true;
+            markUpdateAvailable({
+              build: sig,
+              notes: 'Phát hiện bản cập nhật mới trên máy chủ. Bấm Cập nhật ngay để tải về.',
+              forceShowBanner: manual
+            });
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  if (manual && typeof showToast === 'function') {
+    if (foundUpdate) {
+      showUpdateBanner();
+      showToast('🆕 Đã có phiên bản mới — bấm "Cập nhật ngay" để áp dụng!', 'ok');
+    } else {
+      showToast(`✅ Bạn đang dùng phiên bản mới nhất (v${APP_VERSION})`, 'ok');
+    }
+  }
+}
+
+syncVersionBadges();
+if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && isHttpHosted) {
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (userTriggeredUpdate && !hasReloadedForUpdate) {
+      hasReloadedForUpdate = true;
+      window.location.reload();
+    }
+  });
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+      .then(reg => {
+        wireServiceWorkerLifecycle(reg);
+        setTimeout(() => checkForAppUpdate(false), 1800);
+      })
+      .catch(() => {
+        setTimeout(() => checkForAppUpdate(false), 1800);
+      });
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') checkForAppUpdate(false);
+  });
+  window.addEventListener('focus', () => checkForAppUpdate(false));
+  window.addEventListener('online', () => checkForAppUpdate(false));
+  setInterval(() => checkForAppUpdate(false), 30 * 60 * 1000);
 }
 
 loadDriveConfig();
@@ -11240,6 +11775,9 @@ loadFromDB().then(() => {
   renderStorageTierStats();
   if (isDriveBridgeConfigured() && driveCfg.autoCheckInbox) {
     setTimeout(() => checkDriveInbox(false), 1200);
+  }
+  if (isDriveBridgeConfigured() && isLocalDataEmpty()) {
+    setTimeout(() => pullAllFromDrive(), 600);
   }
 });
 </script>
