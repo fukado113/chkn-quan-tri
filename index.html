@@ -1584,6 +1584,217 @@ tr.hr-row-selected td{background:rgba(220,38,38,.06) !important}
   #tab-search .table-wrap tbody tr.group-hdr-row td{display:block;width:100%}
 }
 
+/* ==========================================================================
+   QUẢN LÝ NHÂN SỰ TỪNG TỔ (TEAM BOARD + MODAL SỬA / ĐỔI CHÉO TỔ)
+   ========================================================================== */
+.hr-view-toggle{
+  display:inline-flex;
+  background:var(--sf-2);
+  border:1px solid var(--ln);
+  border-radius:var(--radius-sm);
+  padding:2px;
+  gap:2px;
+}
+.hr-view-toggle button{
+  border:0;
+  background:transparent;
+  color:var(--tx-2);
+  padding:5px 10px;
+  border-radius:6px;
+  font-size:12px;
+  font-weight:600;
+  cursor:pointer;
+  transition:background .15s,color .15s;
+}
+.hr-view-toggle button[aria-pressed="true"]{
+  background:var(--teal);
+  color:#fff;
+  box-shadow:var(--shadow-xs);
+}
+.team-board{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+  margin-top:8px;
+}
+.team-board.single-team{
+  grid-template-columns:1fr;
+}
+.team-card{
+  background:var(--sf);
+  border:1px solid var(--ln);
+  border-radius:var(--radius-md);
+  box-shadow:var(--shadow-xs);
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+}
+.team-card.t-hc{border-style:dashed}
+.team-card.t-unassigned{border-color:var(--warn)}
+.team-card-hd{
+  padding:10px 12px;
+  background:var(--sf-2);
+  border-bottom:1px solid var(--ln);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  flex-wrap:wrap;
+}
+.team-card-title{
+  display:flex;
+  flex-direction:column;
+  gap:3px;
+  min-width:0;
+}
+.team-card-title .tc-name{
+  font-size:14.5px;
+  font-weight:800;
+  color:var(--tx);
+  display:flex;
+  align-items:center;
+  gap:6px;
+  flex-wrap:wrap;
+}
+.team-card-title .tc-meta{
+  font-size:11.5px;
+  color:var(--mu);
+  display:flex;
+  align-items:center;
+  gap:6px;
+  flex-wrap:wrap;
+}
+.team-card-list{
+  display:flex;
+  flex-direction:column;
+}
+.tm-row{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  padding:8px 12px;
+  border-bottom:1px solid var(--ln);
+  transition:background .12s;
+}
+.tm-row:last-child{border-bottom:0}
+.tm-row:hover{background:var(--sf-2)}
+.tm-row.inactive{opacity:.58;background:var(--sf-2)}
+.tm-main{
+  display:flex;
+  align-items:flex-start;
+  gap:8px;
+  min-width:0;
+  flex:1;
+}
+.tm-idx{
+  font-size:11.5px;
+  font-weight:700;
+  color:var(--mu);
+  min-width:20px;
+  padding-top:2px;
+  text-align:right;
+}
+.tm-info{min-width:0;flex:1}
+.tm-name-line{
+  display:flex;
+  align-items:center;
+  gap:5px;
+  flex-wrap:wrap;
+  line-height:1.3;
+}
+.tm-name{
+  font-size:13.5px;
+  font-weight:700;
+  color:var(--tx);
+  cursor:pointer;
+}
+.tm-name:hover{color:var(--teal);text-decoration:underline}
+.tm-sub{
+  font-size:11.5px;
+  color:var(--mu);
+  margin-top:2px;
+  display:flex;
+  align-items:center;
+  gap:6px;
+  flex-wrap:wrap;
+}
+.grp-badge{
+  display:inline-flex;
+  align-items:center;
+  padding:1px 6px;
+  border-radius:999px;
+  font-size:10.5px;
+  font-weight:800;
+  letter-spacing:.2px;
+}
+.grp-badge.g-CB{background:#fef3c7;color:#92400e}
+.grp-badge.g-TT{background:#dbeafe;color:#1e40af}
+.grp-badge.g-LX{background:#e0e7ff;color:#3730a3}
+.grp-badge.g-NV{background:#f1f5f9;color:#475569}
+html[data-theme="dark"] .grp-badge.g-CB{background:#78350f;color:#fef3c7}
+html[data-theme="dark"] .grp-badge.g-TT{background:#1e3a8a;color:#dbeafe}
+html[data-theme="dark"] .grp-badge.g-LX{background:#312e81;color:#e0e7ff}
+html[data-theme="dark"] .grp-badge.g-NV{background:#334155;color:#cbd5e1}
+.tm-atv{
+  font-size:10px;font-weight:700;padding:1px 5px;border-radius:999px;
+  background:var(--teal-soft);color:var(--teal);border:1px solid var(--teal);
+}
+.tm-actions{
+  display:flex;
+  align-items:center;
+  gap:4px;
+  flex-shrink:0;
+}
+.tm-move-sel{
+  font-size:11.5px!important;
+  padding:3px 6px!important;
+  min-height:30px!important;
+  height:30px;
+  width:auto!important;
+  min-width:74px;
+  border-radius:6px;
+  background:var(--sf-2);
+  color:var(--tx);
+  border:1px solid var(--ln);
+  cursor:pointer;
+}
+.tm-icon-btn{
+  padding:4px 7px!important;
+  min-height:30px!important;
+  font-size:12.5px!important;
+}
+.team-empty{
+  padding:18px 12px;
+  text-align:center;
+  font-size:12.5px;
+  color:var(--mu);
+}
+.staff-form-grid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+}
+.staff-form-grid .full{grid-column:1 / -1}
+.swap-preview-box{
+  padding:10px 12px;
+  border-radius:var(--radius-md);
+  background:var(--teal-soft);
+  border:1px solid var(--teal);
+  font-size:13px;
+  line-height:1.45;
+  color:var(--tx);
+}
+@media (max-width:960px){
+  .team-board{grid-template-columns:1fr}
+}
+@media (max-width:768px){
+  .tm-row{flex-direction:column;align-items:stretch;gap:6px;padding:9px 10px}
+  .tm-actions{justify-content:flex-end;padding-left:28px}
+  .tm-move-sel{flex:1;max-width:140px}
+  .staff-form-grid{grid-template-columns:1fr}
+}
+
 /* PWA Auto-Update Banner & Header Update Button */
 .top-update-btn{
   background:linear-gradient(135deg,#0f766e,#0d9488)!important;
@@ -1703,7 +1914,7 @@ tr.hr-row-selected td{background:rgba(220,38,38,.06) !important}
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v1.2.0</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v1.3.0</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden>📲 Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()">🔄 Kiểm tra cập nhật ứng dụng</button>
@@ -1866,15 +2077,16 @@ tr.hr-row-selected td{background:rgba(220,38,38,.06) !important}
     <section class="card">
       <div class="card-h">
         <div class="card-title-group">
-          <h2>1. Danh bạ Nhân sự Đội trực</h2>
-          <p class="muted small">Quản lý theo ID duy nhất (chống trùng tên). Nạp từ bảng chấm công Excel để tự nhận diện Tổ, chức danh, ATVSV và lịch sử tăng cường.</p>
+          <h2>1. Quản lý Nhân sự theo từng Tổ</h2>
+          <p class="muted small">Thêm, sửa, xóa, chuyển tổ nhanh hoặc hoán đổi chéo nhân sự giữa 4 Tổ trực. Mọi thay đổi tự động cập nhật Lịch trực &amp; đồng bộ Hồ sơ.</p>
         </div>
         <div class="row center">
-          <button class="btn teal" type="button" id="btnPickRoster">📂 Nạp từ Excel</button>
+          <button class="btn teal" type="button" id="btnAddStaff">+ Thêm nhân sự</button>
+          <button class="btn" type="button" id="btnSwapStaff" title="Đổi chéo tổ cho 2 nhân sự giữa hai tổ khác nhau">⇄ Đổi chéo Tổ</button>
+          <button class="btn" type="button" id="btnPickRoster">📂 Nạp từ Excel</button>
           <input type="file" id="inpRosterFile" accept=".xlsx,.xls,.csv" hidden>
           <button class="btn" type="button" onclick="syncRecordsToScheduleStaff()" title="Lấy danh sách nhân sự từ phân hệ Hồ sơ & Đào tạo (Tab 5–9)">🔄 Lấy từ Hồ sơ ĐT</button>
           <button class="btn" type="button" id="btnLoadSample">Nạp đội mẫu (37 người)</button>
-          <button class="btn" type="button" id="btnAddStaff">+ Thêm người</button>
           <button class="btn ghost" type="button" id="btnClearStaff">Xóa hết</button>
         </div>
       </div>
@@ -1891,12 +2103,21 @@ tr.hr-row-selected td{background:rgba(220,38,38,.06) !important}
           <button type="button" class="f-pill" data-hrteam="3" aria-pressed="false">Tổ 3</button>
           <button type="button" class="f-pill" data-hrteam="4" aria-pressed="false">Tổ 4</button>
           <button type="button" class="f-pill" data-hrteam="5" aria-pressed="false">Hành chính</button>
+          <button type="button" class="f-pill" data-hrteam="0" aria-pressed="false">Chưa phân tổ</button>
           <button type="button" class="f-pill" data-hrteam="atv" aria-pressed="false">ATVSV</button>
         </div>
-        <input id="inpFilterStaff" placeholder="🔍 Tìm tên, mã NV, chức danh..." style="min-width:220px;max-width:280px">
+        <div class="row center" style="gap:8px;flex-wrap:wrap">
+          <div class="hr-view-toggle" id="hrViewToggle" role="group" aria-label="Chế độ hiển thị nhân sự">
+            <button type="button" data-hrview="teams" aria-pressed="true">🗂️ Từng Tổ</button>
+            <button type="button" data-hrview="table" aria-pressed="false">📋 Bảng chi tiết</button>
+          </div>
+          <input id="inpFilterStaff" placeholder="🔍 Tìm tên, mã NV, chức danh..." style="min-width:210px;max-width:280px">
+        </div>
       </div>
 
-      <div class="sc tall">
+      <div id="hrTeamBoard" class="team-board"></div>
+
+      <div class="sc tall" id="hrTableWrap" hidden>
         <table id="tblStaff"></table>
       </div>
 
@@ -2789,6 +3010,89 @@ tr.hr-row-selected td{background:rgba(220,38,38,.06) !important}
   </div>
 </div>
 
+<!-- MODAL THÊM / CHỈNH SỬA NHÂN SỰ TRONG TỔ -->
+<div class="cmd-modal-bd" id="staffEditModal" onclick="if(event.target===this) closeStaffEditModal()">
+  <div class="cmd-modal-box" style="max-width:520px" role="dialog" aria-modal="true" aria-label="Chỉnh sửa nhân sự trong tổ">
+    <div class="cmd-modal-hd">
+      <strong id="seModalTitle">✏️ Chỉnh sửa nhân sự</strong>
+      <button type="button" class="btn sm ghost" onclick="closeStaffEditModal()">✕</button>
+    </div>
+    <form class="cmd-modal-body" id="formStaffEdit" onsubmit="saveStaffEditModal(event)">
+      <input type="hidden" id="esStaffId" value="">
+      <div class="staff-form-grid">
+        <label class="fld full">Họ và tên *
+          <input id="esName" required placeholder="VD: Nguyễn Văn A">
+        </label>
+        <label class="fld">Mã nhân viên (MNV)
+          <input id="esCode" placeholder="VD: 12345">
+        </label>
+        <label class="fld">Thuộc Tổ trực *
+          <select id="esTeam">
+            <option value="1">Tổ trực 1</option>
+            <option value="2">Tổ trực 2</option>
+            <option value="3">Tổ trực 3</option>
+            <option value="4">Tổ trực 4</option>
+            <option value="5">Hành chính (HC)</option>
+            <option value="0">Chưa phân tổ</option>
+          </select>
+        </label>
+        <label class="fld full">Chức danh
+          <input id="esTitle" placeholder="VD: Tổ trưởng CHKN, Lái xe chữa cháy, NV Khẩn nguy cứu hỏa...">
+        </label>
+        <label class="fld">Nhóm chức danh
+          <select id="esGroup">
+            <option value="CB">CB – Cán bộ (Đội trưởng/Đội phó)</option>
+            <option value="TT">TT – Tổ trưởng</option>
+            <option value="LX">LX – Lái xe</option>
+            <option value="NV">NV – Nhân viên</option>
+          </select>
+        </label>
+        <label class="fld">Trạm trực
+          <select id="esStation">
+            <option value="">Chung</option>
+            <option value="Trạm 1">Trạm 1</option>
+            <option value="Trạm 2">Trạm 2</option>
+          </select>
+        </label>
+        <label class="chk full"><input type="checkbox" id="esAtv"> 🛡️ Là An toàn vệ sinh viên (ATVSV)</label>
+        <label class="chk full"><input type="checkbox" id="esActive" checked> ✅ Đang tham gia trực (bỏ tick để tạm ngưng trực mà không xóa)</label>
+        <label class="chk full"><input type="checkbox" id="esSyncRecord" checked> 🔄 Tự đồng bộ Tổ &amp; chức danh sang Hồ sơ đào tạo (Tab 5)</label>
+      </div>
+      <div class="row center" style="justify-content:space-between;margin-top:12px;padding-top:10px;border-top:1px solid var(--ln)">
+        <button type="button" class="btn ghost" id="btnEsDelete" style="color:var(--bad)" onclick="deleteStaffFromModal()" hidden>🗑️ Xóa nhân sự</button>
+        <div class="row center" style="margin-left:auto">
+          <button type="button" class="btn ghost" onclick="closeStaffEditModal()">Hủy</button>
+          <button type="submit" class="btn teal">💾 Lưu thay đổi</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- MODAL ĐỔI CHÉO TỔ CHO 2 NHÂN SỰ -->
+<div class="cmd-modal-bd" id="staffSwapModal" onclick="if(event.target===this) closeStaffSwapModal()">
+  <div class="cmd-modal-box" style="max-width:480px" role="dialog" aria-modal="true" aria-label="Hoán đổi tổ giữa 2 nhân sự">
+    <div class="cmd-modal-hd">
+      <strong>⇄ Đổi chéo Tổ cho 2 nhân sự</strong>
+      <button type="button" class="btn sm ghost" onclick="closeStaffSwapModal()">✕</button>
+    </div>
+    <div class="cmd-modal-body">
+      <p class="small muted" style="margin:0">Chọn 2 nhân sự thuộc 2 tổ khác nhau để hoán đổi vị trí tổ cho nhau (giữ nguyên tổng quân số mỗi tổ).</p>
+      <label class="fld">Nhân sự 1
+        <select id="swapStaffA" onchange="updateSwapPreview()"></select>
+      </label>
+      <label class="fld">Nhân sự 2
+        <select id="swapStaffB" onchange="updateSwapPreview()"></select>
+      </label>
+      <div class="swap-preview-box" id="swapPreviewBox">Chọn 2 nhân sự để xem trước thay đổi.</div>
+      <div class="row center" style="justify-content:flex-end;margin-top:8px">
+        <button type="button" class="btn ghost" onclick="closeStaffSwapModal()">Hủy</button>
+        <button type="button" class="btn teal" id="btnConfirmSwap" onclick="confirmStaffSwap()">⇄ Hoán đổi ngay</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- MENU MỞ RỘNG CHO ĐIỆN THOẠI ANDROID -->
 <div class="cmd-modal-bd" id="mobileMoreSheet" onclick="if(event.target===this) closeMobileMoreSheet()">
   <div class="cmd-modal-box" style="max-width:460px" role="dialog" aria-modal="true" aria-label="Tất cả phân hệ quản trị">
@@ -2798,13 +3102,13 @@ tr.hr-row-selected td{background:rgba(220,38,38,.06) !important}
     </div>
     <div class="cmd-modal-body">
       <div class="quick-act-grid" style="margin-top:0">
-        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('hr')"><span class="qa-ico">👷</span><span><span class="qa-t">1. Nhân sự &amp; Phép</span><span class="qa-s">Chia tổ &amp; đơn nghỉ</span></span></button>
+        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('hr')"><span class="qa-ico">👷</span><span><span class="qa-t">1. Nhân sự từng Tổ</span><span class="qa-s">Sửa tổ, chuyển tổ &amp; phép</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('exp')"><span class="qa-ico">📤</span><span><span class="qa-t">4. Xuất công Mẫu 1·2·3</span><span class="qa-s">Xuất Excel / Mẫu đơn vị</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('ocr')"><span class="qa-ico">📷</span><span><span class="qa-t">6. Quét Scan OCR</span><span class="qa-s">Đọc QĐ PDF/Ảnh offline</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('batch')"><span class="qa-ico">📝</span><span><span class="qa-t">7. Cập nhật ĐT loạt</span><span class="qa-s">Cập nhật nhiều người</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('radar')"><span class="qa-ico">🎯</span><span><span class="qa-t">8. Radar hết hạn</span><span class="qa-s">Theo dõi quá hạn/sắp hạn</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('sync')"><span class="qa-ico">☁️</span><span><span class="qa-t">9. Drive &amp; Sao lưu</span><span class="qa-s">Đồng bộ &amp; cấu hình PIN</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico">🔄</span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v1.2.0</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico">🔄</span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v1.3.0</span></span></button>
       </div>
     </div>
   </div>
@@ -2974,6 +3278,7 @@ const state = {
 
 const uiState = {
   hrTeamFilter: 'all',
+  hrViewMode: 'teams',
   schedFind: '',
   attTeamFilter: 'all',
   attSearch: ''
@@ -5376,6 +5681,116 @@ function renderRoleRules(){
   ).join('') + `<label class="fld">Nhân viên (NV)<input value="Tất cả chức danh còn lại" disabled></label>`;
 }
 
+function teamLabelText(t, short = false){
+  const n = Number(t) || 0;
+  if (n >= 1 && n <= 4) return short ? `Tổ ${n}` : `Tổ trực ${n}`;
+  if (n === 5) return short ? 'HC' : 'Hành chính (HC)';
+  return short ? 'Chưa xếp' : 'Chưa phân tổ';
+}
+
+function renderTeamBoard(shown, leaveDaysOf){
+  const board = $('#hrTeamBoard');
+  if (!board) return;
+  const curTf = uiState.hrTeamFilter;
+  const q = strip($('#inpFilterStaff').value || '');
+  const minH = Number(state.config.minH) || 0;
+
+  let teamKeys;
+  if (curTf === '1' || curTf === '2' || curTf === '3' || curTf === '4' || curTf === '5' || curTf === '0') {
+    teamKeys = [Number(curTf)];
+  } else {
+    teamKeys = [1, 2, 3, 4];
+    const hasHc = shown.some(p => p.team === 5) || (!q && state.staff.some(p => p.team === 5));
+    const hasUnassigned = shown.some(p => !p.team || p.team === 0);
+    if (hasHc) teamKeys.push(5);
+    if (hasUnassigned) teamKeys.push(0);
+  }
+
+  board.classList.toggle('single-team', teamKeys.length === 1);
+
+  if (!state.staff.length) {
+    board.classList.add('single-team');
+    board.innerHTML = `<div class="team-card"><div class="team-empty" style="padding:32px 16px">Chưa có nhân sự nào. Hãy bấm <b>"+ Thêm nhân sự"</b>, <b>"📂 Nạp từ Excel"</b>, <b>"🔄 Lấy từ Hồ sơ ĐT"</b> hoặc <b>"Nạp đội mẫu (37 người)"</b> ở góc trên.</div></div>`;
+    return;
+  }
+
+  const cardsHtml = teamKeys.map(t => {
+    const inTeam = shown.filter(p => (Number(p.team) || 0) === t);
+    const activeMembers = sortStaffByRank(inTeam.filter(p => p.active));
+    const inactiveMembers = sortStaffByRank(inTeam.filter(p => !p.active));
+    const ordered = activeMembers.concat(inactiveMembers);
+
+    const allTeamActive = state.staff.filter(p => p.active && (Number(p.team) || 0) === t);
+    const cbCnt = allTeamActive.filter(x => x.group === 'CB').length;
+    const ttCnt = allTeamActive.filter(x => x.group === 'TT').length;
+    const lxCnt = allTeamActive.filter(x => x.group === 'LX').length;
+    const nvCnt = allTeamActive.filter(x => x.group === 'NV').length;
+    const atvCnt = allTeamActive.filter(x => x.atv).length;
+
+    let statusPill = '';
+    if (t >= 1 && t <= 4) {
+      if (minH > 0 && allTeamActive.length < minH) {
+        statusPill = `<span class="pill warn" title="Quân số đang trực thấp hơn định biên tối thiểu (${minH} người/ca)">Thiếu ${minH - allTeamActive.length} người</span>`;
+      } else if (allTeamActive.length > 0 && ttCnt === 0 && cbCnt === 0) {
+        statusPill = `<span class="pill warn">Chưa có TT/CB</span>`;
+      } else if (allTeamActive.length > 0) {
+        statusPill = `<span class="pill ok">${allTeamActive.length} đang trực</span>`;
+      }
+    } else {
+      statusPill = `<span class="pill">${allTeamActive.length} người</span>`;
+    }
+
+    const cardCls = t === 5 ? 't-hc' : (t === 0 ? 't-unassigned' : '');
+    const rowsHtml = ordered.length
+      ? ordered.map((p, idx) => {
+          const lvD = leaveDaysOf(p.id);
+          const grp = GROUP_SHORT[p.group] || 'NV';
+          return `<div class="tm-row ${p.active ? '' : 'inactive'}" data-pid="${p.id}">
+            <div class="tm-main">
+              <span class="tm-idx">${idx + 1}.</span>
+              <div class="tm-info">
+                <div class="tm-name-line">
+                  <span class="tm-name" data-editstaff="${p.id}" title="Bấm để chỉnh sửa thông tin">${esc(p.name)}</span>
+                  <span class="grp-badge g-${esc(grp)}">${esc(grp)}</span>
+                  ${p.atv ? '<span class="tm-atv">ATVSV</span>' : ''}
+                  ${p.station ? `<span class="pill">${esc(p.station)}</span>` : ''}
+                  ${lvD ? `<span class="pill warn">Vắng ${lvD} ngày</span>` : ''}
+                  ${!p.active ? '<span class="pill">Tạm ngưng trực</span>' : ''}
+                </div>
+                <div class="tm-sub">
+                  ${p.code ? `<span>MNV: <b>${esc(p.code)}</b></span>` : ''}
+                  <span>${esc(p.title || 'Chưa nhập chức danh')}</span>
+                </div>
+              </div>
+            </div>
+            <div class="tm-actions">
+              <select class="tm-move-sel" data-quickteam="${p.id}" title="Chuyển nhanh sang tổ khác" aria-label="Chuyển tổ cho ${esc(p.name)}">
+                ${[1, 2, 3, 4].map(n => `<option value="${n}"${p.team === n ? ' selected' : ''}>Tổ ${n}</option>`).join('')}
+                <option value="5"${p.team === 5 ? ' selected' : ''}>Hành chính</option>
+                <option value="0"${!p.team ? ' selected' : ''}>Chưa xếp</option>
+              </select>
+              <button type="button" class="btn sm ghost tm-icon-btn" data-editstaff="${p.id}" title="Chỉnh sửa thông tin nhân sự">✏️</button>
+              <button type="button" class="btn sm ghost tm-icon-btn" data-delstaff="${p.id}" title="Xóa nhân sự khỏi danh sách" style="color:var(--bad)">🗑️</button>
+            </div>
+          </div>`;
+        }).join('')
+      : `<div class="team-empty">${q || curTf === 'atv' ? 'Không có nhân sự khớp bộ lọc trong tổ này.' : 'Chưa có nhân sự nào trong tổ này. Bấm <b>"+ Thêm vào Tổ"</b> ở góc phải.'}</div>`;
+
+    return `<div class="team-card ${cardCls}" data-teamcard="${t}">
+      <div class="team-card-hd">
+        <div class="team-card-title">
+          <div class="tc-name">${esc(teamLabelText(t))} ${statusPill}</div>
+          <div class="tc-meta">CB:${cbCnt} · TT:${ttCnt} · LX:${lxCnt} · NV:${nvCnt} · ATVSV:${atvCnt}${inactiveMembers.length ? ` · Ngưng trực:${inactiveMembers.length}` : ''}</div>
+        </div>
+        <button type="button" class="btn sm teal" data-addtoteam="${t}" title="Thêm nhân sự trực tiếp vào ${esc(teamLabelText(t))}">+ Thêm vào ${esc(teamLabelText(t, true))}</button>
+      </div>
+      <div class="team-card-list">${rowsHtml}</div>
+    </div>`;
+  }).join('');
+
+  board.innerHTML = cardsHtml;
+}
+
 function renderHrTab(){
   const activeList = state.staff.filter(p => p.active);
   $('#bdgHr').textContent = `${activeList.length} người`;
@@ -5394,65 +5809,80 @@ function renderHrTab(){
     return `<div class="stat-box clickable ${curTf === String(t) ? 'active' : ''}" data-hrteam="${t}" title="Click để lọc riêng Tổ ${t}"><div class="k">Tổ trực ${t}</div><div class="v">${m.length} người</div><div class="s">${brk} · ATVSV: ${m.filter(x => x.atv).length}</div></div>`;
   });
   const hcCount = activeList.filter(p => p.team === 5).length;
-  boxes.push(`<div class="stat-box clickable ${curTf === 'all' ? 'active' : ''}" data-hrteam="all" title="Click để xem tất cả nhân sự"><div class="k">Tổng toàn Đội</div><div class="v">${activeList.length} người</div><div class="s">ATVSV: ${activeList.filter(x => x.atv).length}${hcCount ? ` · Hành chính: ${hcCount}` : ''}</div></div>`);
+  const unCount = activeList.filter(p => !p.team || p.team === 0).length;
+  boxes.push(`<div class="stat-box clickable ${curTf === 'all' ? 'active' : ''}" data-hrteam="all" title="Click để xem tất cả nhân sự"><div class="k">Tổng toàn Đội</div><div class="v">${activeList.length} người</div><div class="s">ATVSV: ${activeList.filter(x => x.atv).length}${hcCount ? ` · HC: ${hcCount}` : ''}${unCount ? ` · Chưa xếp: ${unCount}` : ''}</div></div>`);
   $('#hrStats').innerHTML = boxes.join('');
 
   $$('#hrTeamPills [data-hrteam]').forEach(btn => {
     btn.setAttribute('aria-pressed', String(btn.dataset.hrteam === curTf));
   });
+  $$('#hrViewToggle [data-hrview]').forEach(btn => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.hrview === uiState.hrViewMode));
+  });
 
-  // Bảng nhân sự
+  // Lọc danh sách nhân sự
   const q = strip($('#inpFilterStaff').value || '');
   const leaveDaysOf = pid => state.leaves.filter(l => l.pid === pid).reduce((s, l) => s + (toDayNum(l.to) - toDayNum(l.from) + 1), 0);
 
-  let html = `<thead><tr>
-    <th style="width:42px">#</th>
-    <th style="width:95px">Mã NV</th>
-    <th style="min-width:185px">Họ và tên</th>
-    <th style="min-width:170px">Chức danh</th>
-    <th style="width:145px">Nhóm</th>
-    <th style="width:105px">Tổ</th>
-    <th style="width:105px">Trạm</th>
-    <th style="width:62px;text-align:center">ATVSV</th>
-    <th style="width:76px;text-align:center">Ngày vắng</th>
-    <th style="width:68px;text-align:center">Đang trực</th>
-    <th style="width:46px"></th>
-  </tr></thead><tbody>`;
-
   const shown = state.staff.filter(p => {
     if (curTf === 'atv' && !p.atv) return false;
-    if (curTf !== 'all' && curTf !== 'atv' && String(p.team) !== curTf) return false;
+    if (curTf !== 'all' && curTf !== 'atv' && String(Number(p.team) || 0) !== curTf) return false;
     return !q || strip(`${p.code} ${p.name} ${p.title} to ${p.team} ${p.station}`).includes(q);
   });
-  shown.forEach((p, idx) => {
-    const lvD = leaveDaysOf(p.id);
-    html += `<tr data-pid="${p.id}" class="${p.active ? '' : 'inactive'}">
-      <td class="muted">${idx + 1}</td>
-      <td><input data-sf="code" value="${esc(p.code || '')}" placeholder="Mã NV"></td>
-      <td><input data-sf="name" value="${esc(p.name)}" style="font-weight:600"></td>
-      <td><input data-sf="title" value="${esc(p.title || '')}"></td>
-      <td><select data-sf="group">${Object.keys(GROUP_NAMES).map(k => `<option value="${k}"${p.group === k ? ' selected' : ''}>${GROUP_SHORT[k]} – ${GROUP_NAMES[k].split(' (')[0]}</option>`).join('')}</select></td>
-      <td><select data-sf="team">
-        <option value="0"${!p.team ? ' selected' : ''}>-- Chọn --</option>
-        ${[1, 2, 3, 4].map(t => `<option value="${t}"${p.team === t ? ' selected' : ''}>Tổ ${t}</option>`).join('')}
-        <option value="5"${p.team === 5 ? ' selected' : ''}>HC (Hành chính)</option>
-      </select></td>
-      <td><select data-sf="station">
-        <option value=""${!p.station ? ' selected' : ''}>Chung</option>
-        <option value="Trạm 1"${p.station === 'Trạm 1' ? ' selected' : ''}>Trạm 1</option>
-        <option value="Trạm 2"${p.station === 'Trạm 2' ? ' selected' : ''}>Trạm 2</option>
-      </select></td>
-      <td style="text-align:center"><input type="checkbox" data-sf="atv"${p.atv ? ' checked' : ''}></td>
-      <td style="text-align:center">${lvD ? `<span class="pill warn">${lvD} ngày</span>` : '<span class="muted">–</span>'}</td>
-      <td style="text-align:center"><input type="checkbox" data-sf="active"${p.active ? ' checked' : ''}></td>
-      <td><button type="button" class="btn ghost sm" data-delstaff="${p.id}" title="Xóa">✕</button></td>
-    </tr>`;
-  });
-  if (!shown.length){
-    html += `<tr><td colspan="11" class="muted" style="text-align:center;padding:28px">${state.staff.length ? 'Không tìm thấy nhân sự phù hợp bộ lọc hiện tại.' : 'Chưa có nhân sự nào. Hãy bấm <b>"📂 Nạp từ Excel"</b> hoặc <b>"Nạp đội mẫu (37 người)"</b> ở góc trên bên phải.'}</td></tr>`;
+
+  const isTeamsView = uiState.hrViewMode !== 'table';
+  const boardEl = $('#hrTeamBoard');
+  const tblWrapEl = $('#hrTableWrap');
+  if (boardEl) boardEl.hidden = !isTeamsView;
+  if (tblWrapEl) tblWrapEl.hidden = isTeamsView;
+
+  if (isTeamsView) {
+    renderTeamBoard(shown, leaveDaysOf);
+  } else {
+    let html = `<thead><tr>
+      <th style="width:42px">#</th>
+      <th style="width:95px">Mã NV</th>
+      <th style="min-width:185px">Họ và tên</th>
+      <th style="min-width:170px">Chức danh</th>
+      <th style="width:145px">Nhóm</th>
+      <th style="width:105px">Tổ</th>
+      <th style="width:105px">Trạm</th>
+      <th style="width:62px;text-align:center">ATVSV</th>
+      <th style="width:76px;text-align:center">Ngày vắng</th>
+      <th style="width:68px;text-align:center">Đang trực</th>
+      <th style="width:46px"></th>
+    </tr></thead><tbody>`;
+
+    shown.forEach((p, idx) => {
+      const lvD = leaveDaysOf(p.id);
+      html += `<tr data-pid="${p.id}" class="${p.active ? '' : 'inactive'}">
+        <td class="muted">${idx + 1}</td>
+        <td><input data-sf="code" value="${esc(p.code || '')}" placeholder="Mã NV"></td>
+        <td><input data-sf="name" value="${esc(p.name)}" style="font-weight:600"></td>
+        <td><input data-sf="title" value="${esc(p.title || '')}"></td>
+        <td><select data-sf="group">${Object.keys(GROUP_NAMES).map(k => `<option value="${k}"${p.group === k ? ' selected' : ''}>${GROUP_SHORT[k]} – ${GROUP_NAMES[k].split(' (')[0]}</option>`).join('')}</select></td>
+        <td><select data-sf="team">
+          <option value="0"${!p.team ? ' selected' : ''}>-- Chọn --</option>
+          ${[1, 2, 3, 4].map(t => `<option value="${t}"${p.team === t ? ' selected' : ''}>Tổ ${t}</option>`).join('')}
+          <option value="5"${p.team === 5 ? ' selected' : ''}>HC (Hành chính)</option>
+        </select></td>
+        <td><select data-sf="station">
+          <option value=""${!p.station ? ' selected' : ''}>Chung</option>
+          <option value="Trạm 1"${p.station === 'Trạm 1' ? ' selected' : ''}>Trạm 1</option>
+          <option value="Trạm 2"${p.station === 'Trạm 2' ? ' selected' : ''}>Trạm 2</option>
+        </select></td>
+        <td style="text-align:center"><input type="checkbox" data-sf="atv"${p.atv ? ' checked' : ''}></td>
+        <td style="text-align:center">${lvD ? `<span class="pill warn">${lvD} ngày</span>` : '<span class="muted">–</span>'}</td>
+        <td style="text-align:center"><input type="checkbox" data-sf="active"${p.active ? ' checked' : ''}></td>
+        <td><button type="button" class="btn ghost sm" data-delstaff="${p.id}" title="Xóa">✕</button></td>
+      </tr>`;
+    });
+    if (!shown.length){
+      html += `<tr><td colspan="11" class="muted" style="text-align:center;padding:28px">${state.staff.length ? 'Không tìm thấy nhân sự phù hợp bộ lọc hiện tại.' : 'Chưa có nhân sự nào. Hãy bấm <b>"+ Thêm nhân sự"</b>, <b>"📂 Nạp từ Excel"</b> hoặc <b>"Nạp đội mẫu (37 người)"</b> ở góc trên bên phải.'}</td></tr>`;
+    }
+    html += `</tbody>`;
+    $('#tblStaff').innerHTML = html;
   }
-  html += `</tbody>`;
-  $('#tblStaff').innerHTML = html;
 
   // Cập nhật dropdown chọn người vắng
   const sel = $('#selLvStaff'), curVal = sel.value;
@@ -5869,11 +6299,202 @@ $('#btnLoadSample').onclick = () => {
   loadSampleCHKN();
   showToast('Đã nạp Đội mẫu CHKN (37 nhân sự) & tạo lịch trực');
 };
-$('#btnAddStaff').onclick = () => {
-  state.staff.push({ id: uid(), code: '', name: 'Nhân sự mới', title: 'NV Khẩn nguy cứu hỏa', group: 'NV', team: 1, station: '', atv: false, active: true, codes: [], phase: -1, hist: [] });
+function syncStaffListToHrRecords(persons){
+  if (typeof records === 'undefined' || !Array.isArray(records) || !records.length) return;
+  if (typeof saveAllToDB !== 'function') return;
+  const list = records.map(r => ({ ...r }));
+  let changed = false;
+  for (const p of (persons || [])) {
+    if (!p) continue;
+    const cleanCode = typeof extractCleanMnv === 'function' ? extractCleanMnv(p.code) : String(p.code || '').trim();
+    const teamLbl = p.team === 5 ? 'Hành chính' : (p.team >= 1 && p.team <= 4 ? `Tổ ${p.team}` : '');
+    const hit = list.find(r =>
+      (cleanCode && typeof extractCleanMnv === 'function' && extractCleanMnv(r.mnv) === cleanCode) ||
+      (p.name && normVN(r.hoTen) === normVN(p.name))
+    );
+    if (hit) {
+      if (p.name && hit.hoTen !== p.name) { hit.hoTen = p.name; changed = true; }
+      if (p.title && hit.chucVu !== p.title) { hit.chucVu = p.title; changed = true; }
+      if (teamLbl && hit.toTruc !== teamLbl) { hit.toTruc = teamLbl; hit.sectionGroup = teamLbl; changed = true; }
+      if (p.station !== undefined && (hit.sectionSub || '') !== (p.station || '')) { hit.sectionSub = p.station || ''; changed = true; }
+    }
+  }
+  if (changed) {
+    saveAllToDB(list).catch(() => {});
+  }
+}
+
+function removeStaffById(pid){
+  const p = state.staff.find(x => x.id === pid);
+  if (!p) return false;
+  if (!confirm(`Xóa nhân sự "${p.name}" (${teamLabelText(p.team, true)}) khỏi danh sách quản lý tổ?`)) return false;
+  state.staff = state.staff.filter(x => x.id !== pid);
+  state.leaves = state.leaves.filter(l => l.pid !== pid);
   saveState(); renderAll();
-  showToast('Đã thêm 1 nhân sự mới vào cuối danh sách');
-};
+  showToast(`Đã xóa "${p.name}" khỏi ${teamLabelText(p.team, true)}`, 'warn');
+  return true;
+}
+
+let esGroupManual = false;
+function openStaffEditModal(pid = null, defaultTeam = null){
+  const modal = $('#staffEditModal');
+  if (!modal) return;
+  const p = pid != null ? state.staff.find(x => x.id === Number(pid)) : null;
+  esGroupManual = !!p;
+  if (p) {
+    $('#seModalTitle').textContent = `✏️ Chỉnh sửa nhân sự — ${teamLabelText(p.team, true)}`;
+    $('#esStaffId').value = String(p.id);
+    $('#esName').value = p.name || '';
+    $('#esCode').value = p.code || '';
+    $('#esTitle').value = p.title || '';
+    $('#esGroup').value = p.group || 'NV';
+    $('#esTeam').value = String(Number(p.team) || 0);
+    $('#esStation').value = p.station || '';
+    $('#esAtv').checked = !!p.atv;
+    $('#esActive').checked = p.active !== false;
+    $('#btnEsDelete').hidden = false;
+  } else {
+    let t = defaultTeam;
+    if (t == null) {
+      const f = uiState.hrTeamFilter;
+      t = (f === '1' || f === '2' || f === '3' || f === '4' || f === '5' || f === '0') ? Number(f) : 1;
+    }
+    $('#seModalTitle').textContent = `➕ Thêm nhân sự vào ${teamLabelText(t)}`;
+    $('#esStaffId').value = '';
+    $('#esName').value = '';
+    $('#esCode').value = '';
+    $('#esTitle').value = 'NV Khẩn nguy cứu hỏa';
+    $('#esGroup').value = 'NV';
+    $('#esTeam').value = String(Number(t) || 0);
+    $('#esStation').value = '';
+    $('#esAtv').checked = false;
+    $('#esActive').checked = true;
+    $('#btnEsDelete').hidden = true;
+  }
+  $('#esSyncRecord').checked = true;
+  modal.classList.add('open');
+  setTimeout(() => $('#esName')?.focus(), 40);
+}
+function closeStaffEditModal(){
+  $('#staffEditModal')?.classList.remove('open');
+}
+$('#esTitle')?.addEventListener('input', e => {
+  if (!esGroupManual) {
+    $('#esGroup').value = classifyRole(e.target.value);
+  }
+});
+$('#esGroup')?.addEventListener('change', () => { esGroupManual = true; });
+
+function saveStaffEditModal(e){
+  if (e) e.preventDefault();
+  const name = ($('#esName').value || '').trim();
+  if (!name) return alert('Vui lòng nhập Họ và tên nhân sự.');
+  const idRaw = $('#esStaffId').value;
+  const code = ($('#esCode').value || '').trim();
+  const title = ($('#esTitle').value || '').trim();
+  const group = $('#esGroup').value || classifyRole(title);
+  const team = Number($('#esTeam').value) || 0;
+  const station = $('#esStation').value || '';
+  const atv = $('#esAtv').checked;
+  const active = $('#esActive').checked;
+  const shouldSync = $('#esSyncRecord').checked;
+
+  let target = null;
+  if (idRaw) {
+    target = state.staff.find(x => x.id === Number(idRaw));
+    if (target) {
+      target.name = name;
+      target.code = code;
+      target.title = title;
+      target.group = group;
+      target.team = team;
+      target.station = station;
+      target.atv = atv;
+      target.active = active;
+    }
+  } else {
+    target = { id: uid(), code, name, title, group, team, station, atv, active, codes: [], phase: -1, hist: [] };
+    state.staff.push(target);
+  }
+
+  saveState();
+  if (shouldSync && target) syncStaffListToHrRecords([target]);
+  closeStaffEditModal();
+  renderAll();
+  showToast(idRaw ? `Đã cập nhật "${name}" (${teamLabelText(team, true)})` : `Đã thêm "${name}" vào ${teamLabelText(team)}`);
+}
+function deleteStaffFromModal(){
+  const pid = Number($('#esStaffId').value);
+  if (!pid) return;
+  if (removeStaffById(pid)) closeStaffEditModal();
+}
+
+function buildSwapOptionsHtml(){
+  const groups = [1, 2, 3, 4, 5, 0];
+  return groups.map(t => {
+    const members = sortStaffByRank(state.staff.filter(p => p.active && (Number(p.team) || 0) === t));
+    if (!members.length) return '';
+    return `<optgroup label="${esc(teamLabelText(t))} (${members.length} người)">` +
+      members.map(p => `<option value="${p.id}">${esc(p.name)} — ${GROUP_SHORT[p.group] || 'NV'}${p.atv ? ' · ATVSV' : ''}${p.code ? ' · ' + esc(p.code) : ''}</option>`).join('') +
+      `</optgroup>`;
+  }).join('');
+}
+function openStaffSwapModal(){
+  const active = state.staff.filter(p => p.active);
+  if (active.length < 2) return alert('Cần có ít nhất 2 nhân sự đang hoạt động để đổi chéo tổ.');
+  const opts = buildSwapOptionsHtml();
+  const selA = $('#swapStaffA'), selB = $('#swapStaffB');
+  selA.innerHTML = opts;
+  selB.innerHTML = opts;
+  const first = active[0];
+  const diff = active.find(p => p.team !== first.team) || active[1];
+  selA.value = String(first.id);
+  selB.value = String(diff.id);
+  updateSwapPreview();
+  $('#staffSwapModal')?.classList.add('open');
+}
+function closeStaffSwapModal(){
+  $('#staffSwapModal')?.classList.remove('open');
+}
+function updateSwapPreview(){
+  const a = state.staff.find(p => p.id === Number($('#swapStaffA').value));
+  const b = state.staff.find(p => p.id === Number($('#swapStaffB').value));
+  const box = $('#swapPreviewBox');
+  const btn = $('#btnConfirmSwap');
+  if (!a || !b) {
+    box.textContent = 'Vui lòng chọn đủ 2 nhân sự.';
+    btn.disabled = true;
+    return;
+  }
+  if (a.id === b.id) {
+    box.textContent = '⚠️ Vui lòng chọn 2 nhân sự khác nhau.';
+    btn.disabled = true;
+    return;
+  }
+  if ((Number(a.team) || 0) === (Number(b.team) || 0)) {
+    box.innerHTML = `⚠️ <b>${esc(a.name)}</b> và <b>${esc(b.name)}</b> đang cùng ở <b>${esc(teamLabelText(a.team))}</b>.`;
+    btn.disabled = true;
+    return;
+  }
+  btn.disabled = false;
+  box.innerHTML = `• <b>${esc(a.name)}</b> (${GROUP_SHORT[a.group] || 'NV'}): <b>${esc(teamLabelText(a.team, true))}</b> → <b>${esc(teamLabelText(b.team, true))}</b><br>• <b>${esc(b.name)}</b> (${GROUP_SHORT[b.group] || 'NV'}): <b>${esc(teamLabelText(b.team, true))}</b> → <b>${esc(teamLabelText(a.team, true))}</b>`;
+}
+function confirmStaffSwap(){
+  const a = state.staff.find(p => p.id === Number($('#swapStaffA').value));
+  const b = state.staff.find(p => p.id === Number($('#swapStaffB').value));
+  if (!a || !b || a.id === b.id || a.team === b.team) return;
+  const tmpTeam = a.team;
+  a.team = b.team;
+  b.team = tmpTeam;
+  saveState();
+  syncStaffListToHrRecords([a, b]);
+  closeStaffSwapModal();
+  renderAll();
+  showToast(`Đã đổi chéo: ${a.name} → ${teamLabelText(a.team, true)} ⇄ ${b.name} → ${teamLabelText(b.team, true)}`);
+}
+
+$('#btnAddStaff').onclick = () => openStaffEditModal(null, null);
+$('#btnSwapStaff')?.addEventListener('click', () => openStaffSwapModal());
 $('#btnClearStaff').onclick = () => {
   if (!state.staff.length || !confirm('Xóa toàn bộ danh bạ nhân sự, nghỉ phép và lịch trực hiện tại?')) return;
   state.staff = []; state.leaves = []; state.schedDays = {}; state.cellOverrides = {};
@@ -5890,11 +6511,39 @@ $('#hrTeamPills').addEventListener('click', e => {
   uiState.hrTeamFilter = btn.dataset.hrteam;
   renderHrTab();
 });
+$('#hrViewToggle')?.addEventListener('click', e => {
+  const btn = e.target.closest('[data-hrview]');
+  if (!btn) return;
+  uiState.hrViewMode = btn.dataset.hrview;
+  renderHrTab();
+});
 $('#hrStats').addEventListener('click', e => {
   const box = e.target.closest('[data-hrteam]');
   if (!box) return;
   uiState.hrTeamFilter = uiState.hrTeamFilter === box.dataset.hrteam ? 'all' : box.dataset.hrteam;
   renderHrTab();
+});
+$('#hrTeamBoard')?.addEventListener('click', e => {
+  const addBtn = e.target.closest('[data-addtoteam]');
+  if (addBtn) { openStaffEditModal(null, Number(addBtn.dataset.addtoteam)); return; }
+  const editEl = e.target.closest('[data-editstaff]');
+  if (editEl) { openStaffEditModal(Number(editEl.dataset.editstaff)); return; }
+  const delEl = e.target.closest('[data-delstaff]');
+  if (delEl) { removeStaffById(Number(delEl.dataset.delstaff)); return; }
+});
+$('#hrTeamBoard')?.addEventListener('change', e => {
+  const sel = e.target.closest('[data-quickteam]');
+  if (!sel) return;
+  const pid = Number(sel.dataset.quickteam);
+  const newTeam = Number(sel.value) || 0;
+  const p = state.staff.find(x => x.id === pid);
+  if (!p || p.team === newTeam) return;
+  const oldLbl = teamLabelText(p.team, true);
+  p.team = newTeam;
+  saveState();
+  syncStaffListToHrRecords([p]);
+  renderAll();
+  showToast(`Đã chuyển ${p.name}: ${oldLbl} → ${teamLabelText(newTeam, true)}`);
 });
 $('#inpLeaveCodes').onchange = e => { state.config.leaveCodes = e.target.value; saveState(); };
 $('#boxRoleRules').addEventListener('input', e => {
@@ -5924,15 +6573,14 @@ $('#tblStaff').addEventListener('change', e => {
     p[f] = t.value.trim();
     if (f === 'title') p.group = classifyRole(p.title);
   }
-  saveState(); renderAll();
+  saveState();
+  if (f === 'name' || f === 'title' || f === 'team' || f === 'station') syncStaffListToHrRecords([p]);
+  renderAll();
 });
 $('#tblStaff').addEventListener('click', e => {
   const del = e.target.closest('[data-delstaff]');
   if (!del) return;
-  const pid = +del.dataset.delstaff;
-  state.staff = state.staff.filter(p => p.id !== pid);
-  state.leaves = state.leaves.filter(l => l.pid !== pid);
-  saveState(); renderAll();
+  removeStaffById(+del.dataset.delstaff);
 });
 
 $('#btnAddLeave').onclick = () => {
@@ -10117,11 +10765,10 @@ async function syncScheduleStaffToRecords() {
       (p.name && normVN(r.hoTen) === normVN(p.name))
     );
     if (hit) {
-      if (!hit.hoTen && p.name) hit.hoTen = p.name;
-      if (!hit.chucVu && p.title) hit.chucVu = p.title;
-      if (!hit.toTruc && teamLbl) hit.toTruc = teamLbl;
-      if (!hit.sectionGroup && teamLbl) hit.sectionGroup = teamLbl;
-      if (!hit.sectionSub && p.station) hit.sectionSub = p.station;
+      if (p.name) hit.hoTen = p.name;
+      if (p.title) hit.chucVu = p.title;
+      if (teamLbl) { hit.toTruc = teamLbl; hit.sectionGroup = teamLbl; }
+      if (p.station) hit.sectionSub = p.station;
       updated++;
     } else {
       maxStt++;
@@ -11469,6 +12116,8 @@ document.addEventListener('keydown', e => {
     closeSmartExportModal();
     closeMobileMoreSheet();
     closeMoreMenu();
+    if (typeof closeStaffEditModal === 'function') closeStaffEditModal();
+    if (typeof closeStaffSwapModal === 'function') closeStaffSwapModal();
   } else if (e.altKey && /^[0-9]$/.test(e.key)) {
     const tabMap = ['dash', 'hr', 'sched', 'att', 'exp', 'search', 'ocr', 'batch', 'radar', 'sync'];
     const target = tabMap[Number(e.key)];
@@ -11492,8 +12141,8 @@ async function triggerPwaInstall() {
   const btn = document.getElementById('btnInstallPwa');
   if (btn) btn.hidden = true;
 }
-const APP_VERSION = '1.2.0';
-const APP_BUILD = '2026-11-27.2';
+const APP_VERSION = '1.3.0';
+const APP_BUILD = '2026-11-27.3';
 const PWA_INDEX_SIG_KEY = 'chkn_pwa_index_sig_v1';
 const isHttpHosted = typeof location !== 'undefined' && /^https?:/i.test(location.protocol || '');
 let swRegistration = null;
