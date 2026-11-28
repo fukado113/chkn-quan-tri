@@ -1108,12 +1108,305 @@ html[data-theme="dark"] .grp-badge.g-NV{background:#334155;color:#cbd5e1}
 #cvPreviewCanvas{width:min(100%,680px);height:auto;background:#fff;box-shadow:0 8px 28px rgba(15,23,42,.22);border-radius:4px;display:block}
 #cvPrintRoot{display:none}
 
+/* ==========================================================================
+   BIỂU ĐỒ TRỰC QUAN DASHBOARD (DONUT SVG · SO SÁNH 4 TỔ · HEATMAP 37×12)
+   ========================================================================== */
+.dash-analytics-grid{
+  display:grid;
+  grid-template-columns:1fr 1.15fr;
+  gap:14px;
+  margin-top:14px;
+}
+.donut-layout{
+  display:flex;
+  align-items:center;
+  gap:18px;
+  flex-wrap:wrap;
+  padding:4px 0;
+}
+.donut-box{
+  position:relative;
+  width:154px;
+  height:154px;
+  flex-shrink:0;
+}
+.donut-svg{
+  width:100%;
+  height:100%;
+  transform:rotate(-90deg);
+}
+.donut-center{
+  position:absolute;
+  inset:0;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+  pointer-events:none;
+}
+.donut-center .dc-pct{
+  font-size:26px;
+  font-weight:800;
+  color:var(--tx);
+  line-height:1.05;
+  font-variant-numeric:tabular-nums;
+}
+.donut-center .dc-lbl{
+  font-size:11px;
+  font-weight:600;
+  color:var(--mu);
+  margin-top:2px;
+}
+.donut-legend{
+  flex:1;
+  min-width:170px;
+  display:flex;
+  flex-direction:column;
+  gap:7px;
+}
+.donut-leg-btn{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  width:100%;
+  padding:6px 10px;
+  border-radius:8px;
+  border:1px solid var(--ln-soft);
+  background:var(--sf-2);
+  color:var(--tx);
+  font-size:12.5px;
+  cursor:pointer;
+  transition:border-color .14s, transform .1s;
+}
+.donut-leg-btn:hover{border-color:var(--teal);transform:translateX(2px)}
+.donut-leg-left{display:inline-flex;align-items:center;gap:8px;font-weight:600}
+.donut-dot{width:10px;height:10px;border-radius:3px;flex-shrink:0}
+.donut-leg-val{font-weight:800;font-variant-numeric:tabular-nums}
+
+.team-bar-list{
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+.team-bar-row{
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+}
+.team-bar-meta{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  font-size:12px;
+}
+.team-bar-track{
+  height:10px;
+  background:var(--sf-3);
+  border-radius:99px;
+  overflow:hidden;
+  border:1px solid var(--ln-soft);
+}
+.team-bar-fill{
+  height:100%;
+  border-radius:99px;
+  transition:width .3s var(--ease);
+}
+
+/* Bản đồ nhiệt Đào tạo 37×12 */
+.hm-wrap{
+  overflow-x:auto;
+  border:1px solid var(--ln);
+  border-radius:var(--radius-sm);
+  background:var(--sf);
+  max-height:460px;
+  overflow-y:auto;
+}
+.hm-table{
+  border-collapse:separate;
+  border-spacing:0;
+  width:100%;
+  font-size:11.5px;
+}
+.hm-table th,.hm-table td{
+  padding:4px 5px;
+  border-bottom:1px solid var(--ln-soft);
+  text-align:center;
+}
+.hm-table th{
+  position:sticky;
+  top:0;
+  z-index:3;
+  background:var(--sf-2);
+  font-size:10.5px;
+  font-weight:700;
+  color:var(--tx-2);
+  white-space:nowrap;
+}
+.hm-table th.hm-sticky,.hm-table td.hm-sticky{
+  position:sticky;
+  left:0;
+  z-index:2;
+  background:var(--sf);
+  text-align:left;
+  min-width:168px;
+  max-width:195px;
+  padding:4px 8px;
+  border-right:1px solid var(--ln);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.hm-table th.hm-sticky{z-index:4;background:var(--sf-2)}
+.hm-cell{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:22px;
+  height:20px;
+  border-radius:5px;
+  border:0;
+  padding:0;
+  font-size:10px;
+  font-weight:700;
+  cursor:pointer;
+  transition:transform .1s var(--ease), filter .1s;
+}
+.hm-cell:hover{transform:scale(1.18);filter:brightness(.94)}
+.hm-cell.valid{background:#16a34a;color:#fff}
+.hm-cell.soon{background:#f59e0b;color:#fff}
+.hm-cell.expired{background:#dc2626;color:#fff}
+.hm-cell.untrained{background:var(--sf-3);color:var(--mu);border:1px dashed var(--ln-strong)}
+.hm-cell.na{background:transparent;color:var(--mu);opacity:.45}
+
+/* ==========================================================================
+   TAB 5: CHẾ ĐỘ THẺ HỒ SƠ ẢNH 3×4 (CV CARD GRID)
+   ========================================================================== */
+.hr-cards-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(290px,1fr));
+  gap:12px;
+}
+.hr-cards-grid[hidden]{display:none!important}
+.hr-pcard{
+  background:var(--sf);
+  border:1px solid var(--ln);
+  border-radius:var(--radius-md);
+  padding:12px 13px;
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  box-shadow:var(--shadow-xs);
+  transition:border-color .15s var(--ease), transform .12s var(--ease), box-shadow .15s;
+}
+.hr-pcard:hover{border-color:var(--teal);transform:translateY(-2px);box-shadow:var(--shadow-sm)}
+.hr-pcard.selected{border-color:var(--teal);box-shadow:0 0 0 2px var(--teal-soft);background:var(--teal-soft)}
+.hr-pcard-top{
+  display:flex;
+  align-items:flex-start;
+  gap:11px;
+}
+.hr-pcard-chk{
+  margin-top:2px;
+  width:17px;
+  height:17px;
+  accent-color:var(--teal);
+  flex-shrink:0;
+  cursor:pointer;
+}
+.hr-pcard-av{
+  width:52px;
+  height:68px;
+  border-radius:8px;
+  object-fit:cover;
+  object-position:top center;
+  border:1px solid var(--ln);
+  flex-shrink:0;
+  background:var(--sf-2);
+}
+.hr-pcard-av.av-badge{
+  font-size:19px;
+}
+.hr-pcard-info{min-width:0;flex:1}
+.hr-pcard-name{
+  font-size:14px;
+  font-weight:800;
+  color:var(--tx);
+  line-height:1.25;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.hr-pcard-role{
+  font-size:12px;
+  color:var(--tx-2);
+  margin-top:2px;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.hr-pcard-tags{
+  display:flex;
+  flex-wrap:wrap;
+  gap:4px;
+  margin-top:6px;
+}
+.hr-pcard-prog{
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+}
+.hr-pcard-prog-h{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  font-size:11.5px;
+  color:var(--mu);
+}
+.hr-pcard-prog-bar{
+  height:7px;
+  background:var(--sf-3);
+  border-radius:99px;
+  overflow:hidden;
+}
+.hr-pcard-prog-fill{
+  height:100%;
+  border-radius:99px;
+  background:var(--ok);
+}
+.hr-pcard-prog-fill.has-exp{background:var(--err)}
+.hr-pcard-prog-fill.has-soon{background:var(--warn)}
+.hr-pcard-stats{
+  display:flex;
+  flex-wrap:wrap;
+  gap:5px;
+}
+.hr-pcard-foot{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  padding-top:8px;
+  border-top:1px dashed var(--ln);
+  margin-top:auto;
+}
+.hr-pcard-foot .btn{flex:1;justify-content:center}
+
+@media (max-width:960px){
+  .dash-analytics-grid{grid-template-columns:1fr}
+}
+@media (max-width:768px){
+  .hr-cards-grid{grid-template-columns:1fr}
+  .donut-layout{justify-content:center}
+}
+
 @page{size:A4 landscape;margin:6mm}
 @media print{
-  header.top,.no-print,.toast-wrap,.mobile-bnav,.cmd-modal-bd,.pwa-update-banner{display:none!important}
+  header.top,nav.tabs,.no-print,.toast-wrap,.mobile-bnav,.cmd-modal-bd,.pwa-update-banner{display:none!important}
   html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact;font-family:'Times New Roman',Times,serif!important}
   body{background:#fff;color:#000;padding:0;margin:0}
-  main{max-width:none;padding:0}
+  main{max-width:none;padding:0;margin-left:0!important}
   .card{border:0;padding:0;box-shadow:none}
   .sc{max-height:none!important;overflow:visible!important;border:1px solid #000;border-radius:0}
   thead{display:table-header-group}
@@ -1127,6 +1420,7 @@ html[data-theme="dark"] .grp-badge.g-NV{background:#334155;color:#cbd5e1}
   .mem-list li.sub.sub-red,.mem-list li.sub.sub-red .m-role,.sub-red{color:#c00000!important}
   #schedWarnings{display:none!important}
   body.sched-print-mode .sc{border:0}
+  body.sched-print-mode #schedTableWrap{display:block!important}
   body.cv-print-mode > *:not(#cvPrintRoot){display:none!important}
   body.cv-print-mode #cvPrintRoot{display:block!important;margin:0;padding:0}
   body.cv-print-mode .cv-print-page{width:210mm;height:297mm;display:block;object-fit:contain;margin:0 auto;page-break-after:always;break-after:page}

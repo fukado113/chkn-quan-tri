@@ -353,4 +353,132 @@ table.grid td.overridden{box-shadow:inset 0 0 0 2px var(--ac)}
   to{opacity:1;transform:none}
 }
 
+/* ==========================================================================
+   TAB 2: CHẾ ĐỘ XEM LỊCH THÁNG (MONTHLY CALENDAR VIEW)
+   ========================================================================== */
+.sched-cal-wrap{
+  display:flex;
+  flex-direction:column;
+  gap:16px;
+}
+.sched-cal-month{
+  border:1px solid var(--ln);
+  border-radius:var(--radius-md);
+  background:var(--sf);
+  overflow:hidden;
+}
+.sched-cal-mh{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:9px 14px;
+  background:var(--sf-2);
+  border-bottom:1px solid var(--ln);
+  font-weight:700;
+  font-size:13.5px;
+  color:var(--tx);
+}
+.sched-cal-grid{
+  display:grid;
+  grid-template-columns:repeat(7,minmax(0,1fr));
+  background:var(--ln-soft);
+  gap:1px;
+}
+.cal-wd-hdr{
+  background:var(--sf-2);
+  padding:7px 6px;
+  text-align:center;
+  font-size:11.5px;
+  font-weight:700;
+  color:var(--tx-2);
+}
+.cal-wd-hdr.wknd{color:var(--ac)}
+.cal-day{
+  background:var(--sf);
+  min-height:92px;
+  padding:7px;
+  display:flex;
+  flex-direction:column;
+  gap:5px;
+  cursor:pointer;
+  transition:background .12s var(--ease), box-shadow .12s var(--ease);
+  position:relative;
+  text-align:left;
+}
+.cal-day:hover{
+  background:var(--sf-2);
+  box-shadow:inset 0 0 0 1.5px var(--teal);
+  z-index:1;
+}
+.cal-day.empty{
+  background:var(--sf-2);
+  opacity:.5;
+  cursor:default;
+}
+.cal-day.empty:hover{box-shadow:none}
+.cal-day.today{
+  box-shadow:inset 0 0 0 2px var(--teal);
+  background:var(--teal-soft);
+}
+.cal-day.warn-short{
+  background:var(--bad-soft);
+}
+.cal-day-top{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:4px;
+}
+.cal-day-num{
+  font-size:13px;
+  font-weight:800;
+  color:var(--tx);
+  font-variant-numeric:tabular-nums;
+}
+.cal-day.wknd .cal-day-num{color:var(--ac)}
+.cal-day.today .cal-day-num{color:var(--teal)}
+.cal-day-flags{
+  display:inline-flex;
+  align-items:center;
+  gap:3px;
+  font-size:11px;
+}
+.cal-shift-pill{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:4px;
+  padding:3px 6px;
+  border-radius:6px;
+  font-size:11px;
+  font-weight:700;
+  line-height:1.25;
+}
+.cal-shift-pill.day{background:var(--d-bg);color:var(--d-fg)}
+.cal-shift-pill.night{background:var(--n-bg);color:var(--n-fg)}
+.cal-shift-pill.short{background:var(--bad-soft);color:var(--bad);outline:1px solid var(--bad)}
+.cal-meta-row{
+  display:flex;
+  flex-wrap:wrap;
+  gap:3px;
+  margin-top:auto;
+}
+.cal-mini-tag{
+  font-size:10px;
+  font-weight:700;
+  padding:1px 5px;
+  border-radius:4px;
+  background:var(--sf-3);
+  color:var(--tx-2);
+}
+.cal-mini-tag.tc{background:var(--bad-soft);color:var(--bad)}
+.cal-mini-tag.lv{background:var(--warn-soft);color:var(--warn)}
+@media (max-width:768px){
+  .cal-day{min-height:74px;padding:4px}
+  .cal-shift-pill{font-size:10px;padding:2px 4px}
+  .cal-shift-pill .cal-sh-lbl{display:none}
+  .cal-mini-tag{font-size:9px;padding:1px 3px}
+}
+
+
 

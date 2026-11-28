@@ -614,11 +614,13 @@ function refreshAllViews() {
 }
 
 function setHrTableView(mode) {
-  hrViewMode = mode === 'flat' ? 'flat' : 'grouped';
+  hrViewMode = (mode === 'flat' || mode === 'cards') ? mode : 'grouped';
   const bG = document.getElementById('btnHrViewGrouped');
   const bF = document.getElementById('btnHrViewFlat');
+  const bC = document.getElementById('btnHrViewCards');
   if (bG) bG.setAttribute('aria-pressed', String(hrViewMode === 'grouped'));
   if (bF) bF.setAttribute('aria-pressed', String(hrViewMode === 'flat'));
+  if (bC) bC.setAttribute('aria-pressed', String(hrViewMode === 'cards'));
   const sel = document.getElementById('selHrGroupBy');
   const bEx = document.getElementById('btnHrExpandAll');
   const bCo = document.getElementById('btnHrCollapseAll');
@@ -626,6 +628,21 @@ function setHrTableView(mode) {
   if (bEx) bEx.hidden = hrViewMode !== 'grouped';
   if (bCo) bCo.hidden = hrViewMode !== 'grouped';
   renderMainTable();
+}
+
+function filterHrByStatus(statusKey) {
+  const subSel = document.getElementById('selHrSubjectFilter');
+  const stSel = document.getElementById('selHrTrainStatus');
+  if (subSel) subSel.value = 'all';
+  if (stSel) stSel.value = statusKey || 'all';
+  renderMainTable();
+}
+
+function openHrCardCvByMnv(mnv) {
+  const hit = records.find(r => r.mnv === mnv);
+  if (hit && typeof openCvCanvasPreviewModal === 'function') {
+    openCvCanvasPreviewModal([hit], hit.hoTen || '');
+  }
 }
 
 function onHrGroupByChange() {
@@ -972,11 +989,69 @@ function renderHrStaffRow(r) {
   </tr>`;
 }
 
+function renderHrCardItem(rawRec) {
+  const r = ensureRecordShape(rawRec);
+  const st = summarizeTrainingStats(r);
+  const meta = typeof enrichRecordWithStaffMeta === 'function' ? enrichRecordWithStaffMeta(r) : { toTruc: r.toTruc || '', station: r.sectionSub || '', atv: '', teamNum: 0 };
+  const tCls = meta.teamNum >= 1 && meta.teamNum <= 5 ? `t${meta.teamNum}` : 't0';
+  const reqTotal = Math.max(1, st.valid + st.soon + st.expired + st.untrained);
+  const passCount = st.valid + st.soon;
+  const pct = Math.round((passCount / reqTotal) * 100);
+  const progCls = st.expired > 0 ? 'has-exp' : (st.soon > 0 ? 'has-soon' : '');
+  const checked = hrSelectedMnvs.has(r.mnv);
+  const parts = String(r.hoTen || 'NV').trim().split(/\s+/);
+  const mono = ((parts[0]?.[0] || '') + (parts[parts.length - 1]?.[0] || '')).toUpperCase() || 'NV';
+  const avatarHtml = (r.avatar && r.avatar.startsWith('data:image/'))
+    ? `<img class="hr-pcard-av" src="${r.avatar}" alt="${esc(r.hoTen)}" />`
+    : `<div class="hr-pcard-av av-badge ${tCls}">${esc(mono)}</div>`;
+
+  return `<article class="hr-pcard${checked ? ' selected' : ''}">
+    <div class="hr-pcard-top">
+      <input type="checkbox" class="hr-pcard-chk" data-mnv="${esc(r.mnv)}" ${checked ? 'checked' : ''} onchange="toggleHrRowSelect(this.dataset.mnv, this.checked)" aria-label="Chọn ${esc(r.hoTen)}" />
+      ${avatarHtml}
+      <div class="hr-pcard-info">
+        <div class="hr-pcard-name" title="${esc(r.hoTen)}">${esc(r.hoTen || '')}</div>
+        <div class="hr-pcard-role" title="${esc(r.chucVu || '')}">${esc(r.chucVu || 'Nhân viên CHKN')}</div>
+        <div class="hr-pcard-tags">
+          <span class="pill" style="font-family:var(--mono)">${esc(extractCleanMnv(r.mnv) || '—')}</span>
+          ${meta.toTruc ? `<span class="team-chip ${tCls}">${esc(meta.toTruc)}</span>` : ''}
+          ${meta.atv ? `<span class="pill ac">ATVSV</span>` : ''}
+        </div>
+      </div>
+    </div>
+    <div class="hr-pcard-prog">
+      <div class="hr-pcard-prog-h">
+        <span>Tiến độ đào tạo định kỳ</span>
+        <b>${pct}% (${passCount}/${reqTotal})</b>
+      </div>
+      <div class="hr-pcard-prog-bar"><div class="hr-pcard-prog-fill ${progCls}" style="width:${pct}%"></div></div>
+    </div>
+    <div class="hr-pcard-stats">
+      <span class="pill ok">🟢 ${st.valid} đạt</span>
+      ${st.soon ? `<span class="pill soon">🟠 ${st.soon} sắp hạn</span>` : ''}
+      ${st.expired ? `<span class="pill expired">🔴 ${st.expired} quá hạn</span>` : ''}
+      ${st.untrained ? `<span class="pill">⚪ ${st.untrained} chưa ĐT</span>` : ''}
+    </div>
+    <div class="hr-pcard-foot">
+      <button type="button" class="btn sm teal" data-mnv="${esc(r.mnv)}" onclick="openHrCardCvByMnv(this.dataset.mnv)">🖼️ Xem CV</button>
+      <button type="button" class="btn sm" data-mnv="${esc(r.mnv)}" onclick="openEditModal(this.dataset.mnv)">✏️ Sửa hồ sơ</button>
+    </div>
+  </article>`;
+}
+
 function renderMainTable() {
   const tbody = document.getElementById('tableBody');
+  const tblWrap = document.getElementById('hrTableWrap');
+  const cardsGrid = document.getElementById('hrCardsGrid');
+  const isCards = hrViewMode === 'cards';
+  if (tblWrap) tblWrap.hidden = isCards;
+  if (cardsGrid) cardsGrid.hidden = !isCards;
+
   pruneHrSelection();
   if (!records.length) {
-    tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;color:var(--mu);padding:28px;">Chưa có dữ liệu hồ sơ. Hãy bấm nút <b>"📂 Nạp danh sách Word / Excel (.docx, .xlsx)"</b> ngay phía trên để quét và tự động phân tầng nhân sự!</td></tr>';
+    const emptyMsg = 'Chưa có dữ liệu hồ sơ. Hãy bấm nút <b>"📂 Nạp danh sách Word / Excel (.docx, .xlsx)"</b> ngay phía trên để quét và tự động phân tầng nhân sự!';
+    if (tbody) tbody.innerHTML = `<tr><td colspan="10" style="text-align:center;color:var(--mu);padding:28px;">${emptyMsg}</td></tr>`;
+    if (cardsGrid) cardsGrid.innerHTML = `<div class="muted small" style="grid-column:1/-1;text-align:center;padding:28px;border:1px dashed var(--ln);border-radius:10px">${emptyMsg}</div>`;
     updateHrBulkBar([]);
     return;
   }
@@ -986,7 +1061,13 @@ function renderMainTable() {
   updateHrBulkBar(filtered);
 
   if (!filtered.length) {
-    tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;color:var(--mu);padding:24px;">Không tìm thấy nhân sự khớp từ khóa lọc.</td></tr>';
+    if (tbody) tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;color:var(--mu);padding:24px;">Không tìm thấy nhân sự khớp từ khóa lọc.</td></tr>';
+    if (cardsGrid) cardsGrid.innerHTML = '<div class="muted small" style="grid-column:1/-1;text-align:center;padding:24px;border:1px dashed var(--ln);border-radius:10px">Không tìm thấy nhân sự khớp từ khóa lọc.</div>';
+    return;
+  }
+
+  if (isCards) {
+    if (cardsGrid) cardsGrid.innerHTML = filtered.map(renderHrCardItem).join('');
     return;
   }
 

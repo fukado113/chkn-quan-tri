@@ -1123,6 +1123,17 @@ function renderScheduleTab(){
     $('#tblSched').innerHTML = h;
   }
 
+  // Chế độ xem Lịch tháng (Calendar View)
+  const calWrap = document.getElementById('schedCalendarWrap');
+  const tblWrap = document.getElementById('schedTableWrap');
+  if (calWrap && tblWrap) {
+    const isCal = schedViewMode === 'calendar';
+    calWrap.hidden = !isCal;
+    tblWrap.hidden = isCal;
+    if (isCal) renderScheduleCalendarView(daysList);
+  }
+  if (typeof updateSidebarStepperState === 'function') updateSidebarStepperState();
+
   // Bảng thống kê tăng cường
   const subRows = state.staff.filter(p => p.active && (evByPid.get(p.id)?.length || 0) > 0)
     .sort((a, b) => (evByPid.get(b.id).length - evByPid.get(a.id).length) || a.team - b.team);
@@ -1132,9 +1143,10 @@ function renderScheduleTab(){
   } else {
     for (const p of subRows){
       const evs = evByPid.get(p.id).slice().sort((a, b) => a.d.localeCompare(b.d));
+      const tCls = p.team >= 1 && p.team <= 5 ? `t${p.team}` : 't0';
       stHtml += `<tr>
         <td><b>${esc(staffDisplayName(p))}</b>${p.atv ? ' <span class="pill ac">ATVSV</span>' : ''}</td>
-        <td>Tổ ${p.team}</td>
+        <td><span class="team-chip ${tCls}">${p.team === 5 ? 'HC' : `Tổ ${p.team}`}</span></td>
         <td>${GROUP_SHORT[p.group]}</td>
         <td><span class="pill teal">${evs.length}</span></td>
         <td class="small muted">${evs.map(x => `${fmtDM(x.d)} Ca ${x.ca}${x.src === 'hist' ? ' (đầu kỳ)' : ''}${x.from ? ' thay ' + esc(x.from) : ''}`).join(' · ')}</td>
@@ -1143,6 +1155,148 @@ function renderScheduleTab(){
   }
   stHtml += `</tbody>`;
   $('#tblSubStats').innerHTML = stHtml;
+}
+
+let schedViewMode = 'table';
+
+function setSchedViewMode(mode) {
+  schedViewMode = mode === 'calendar' ? 'calendar' : 'table';
+  const bT = document.getElementById('btnSchedViewTable');
+  const bC = document.getElementById('btnSchedViewCal');
+  if (bT) bT.setAttribute('aria-pressed', String(schedViewMode === 'table'));
+  if (bC) bC.setAttribute('aria-pressed', String(schedViewMode === 'calendar'));
+  renderScheduleTab();
+}
+
+function renderScheduleCalendarView(daysList) {
+  const wrap = document.getElementById('schedCalendarWrap');
+  if (!wrap) return;
+  if (!daysList || !daysList.length) {
+    wrap.innerHTML = '<div class="muted small" style="padding:24px;text-align:center;border:1px dashed var(--ln);border-radius:10px">Chưa có lịch trực. Hãy bấm <b>"⚡ Tạo / Cập nhật lịch trực"</b> để xem dạng Lịch tháng.</div>';
+    return;
+  }
+
+  // Gom ngày theo từng tháng YYYY-MM
+  const byMonth = new Map();
+  for (const d of daysList) {
+    const o = fromDayNum(toDayNum(d.iso));
+    const mk = `${o.y}-${pad2(o.m)}`;
+    if (!byMonth.has(mk)) byMonth.set(mk, { y: o.y, m: o.m, map: new Map() });
+    byMonth.get(mk).map.set(o.d, d);
+  }
+
+  const wdHeaders = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((lbl, i) =>
+    `<div class="cal-wd-hdr${i >= 5 ? ' wknd' : ''}">${lbl}</div>`
+  ).join('');
+
+  const monthsHtml = Array.from(byMonth.values()).map(({ y, m, map }) => {
+    const dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const firstWd = fromDayNum(Date.UTC(y, m - 1, 1) / DAY_MS).wd; // 0=CN, 1=T2..6=T7
+    const leadBlanks = firstWd === 0 ? 6 : (firstWd - 1);
+    const cells = [];
+    for (let i = 0; i < leadBlanks; i++) cells.push('<div class="cal-day empty"></div>');
+
+    for (let day = 1; day <= dim; day++) {
+      const d = map.get(day);
+      const dn = Date.UTC(y, m - 1, day) / DAY_MS;
+      const iso = isoOf(dn);
+      const wd = fromDayNum(dn).wd;
+      const isWknd = wd === 0 || wd === 6;
+      const isToday = typeof todayIso !== 'undefined' && iso === todayIso;
+
+      if (!d) {
+        cells.push(`<div class="cal-day empty${isWknd ? ' wknd' : ''}"><div class="cal-day-top"><span class="cal-day-num">${day}</span></div></div>`);
+        continue;
+      }
+      const e0 = getEffectiveShiftRoster(d, 0);
+      const e1 = getEffectiveShiftRoster(d, 1);
+      const min0 = d.shifts[0]?.minH || state.config.minH || 9;
+      const min1 = d.shifts[1]?.minH || state.config.minH || 9;
+      const short0 = e0.presentCount < min0;
+      const short1 = e1.presentCount < min1;
+      const tcCnt = (e0.activeSubs?.length || 0) + (e1.activeSubs?.length || 0);
+      const lvCnt = getDayLeaveNotes(iso).length;
+
+      cells.push(`<button type="button" class="cal-day${isWknd ? ' wknd' : ''}${isToday ? ' today' : ''}${(short0 || short1) ? ' warn-short' : ''}" data-iso="${iso}" onclick="openDayQuickDetailModal(this.dataset.iso)">
+        <div class="cal-day-top">
+          <span class="cal-day-num">${day}</span>
+          <span class="cal-day-flags">${d.locked ? '🔒' : ''}${isToday ? '<span style="color:var(--teal);font-weight:800;font-size:10px">Hôm nay</span>' : ''}</span>
+        </div>
+        <div class="cal-shift-pill day${short0 ? ' short' : ''}"><span>☀️<span class="cal-sh-lbl"> Ngày</span></span><span>${e0.presentCount}/${min0}</span></div>
+        <div class="cal-shift-pill night${short1 ? ' short' : ''}"><span>🌙<span class="cal-sh-lbl"> Đêm</span></span><span>${e1.presentCount}/${min1}</span></div>
+        <div class="cal-meta-row">
+          ${tcCnt ? `<span class="cal-mini-tag tc">+${tcCnt} TC</span>` : ''}
+          ${lvCnt ? `<span class="cal-mini-tag lv">${lvCnt} vắng</span>` : ''}
+        </div>
+      </button>`);
+    }
+    const tail = (7 - (cells.length % 7)) % 7;
+    for (let i = 0; i < tail; i++) cells.push('<div class="cal-day empty"></div>');
+
+    return `<div class="sched-cal-month">
+      <div class="sched-cal-mh">
+        <span>📅 Tháng ${pad2(m)}/${y}</span>
+        <span class="small muted">${map.size} ngày đã lập lịch · Bấm vào ô ngày bất kỳ để xem &amp; tùy biến ca</span>
+      </div>
+      <div class="sched-cal-grid">${wdHeaders}${cells.join('')}</div>
+    </div>`;
+  }).join('');
+
+  wrap.innerHTML = monthsHtml;
+}
+
+function openDayQuickDetailModal(iso) {
+  const d = state.schedDays && state.schedDays[iso];
+  if (!d) return;
+  const o = fromDayNum(toDayNum(iso));
+  const e0 = getEffectiveShiftRoster(d, 0);
+  const e1 = getEffectiveShiftRoster(d, 1);
+  const raca = getRestTeamRoster(d, (d.teams?.[2] ?? 2) + 1);
+  const off = getRestTeamRoster(d, (d.teams?.[3] ?? 3) + 1);
+  const notes = getDayLeaveNotes(iso);
+
+  const fmtShift = eff => {
+    const mainIds = new Set(eff.mainMembers.map(p => p.id));
+    const merged = sortStaffByRank([...eff.mainMembers, ...eff.subPersons.filter(p => !mainIds.has(p.id))]);
+    if (!merged.length) return '<span class="muted small">Trống</span>';
+    return `<ul class="mem-list">${merged.map(p => {
+      if (!mainIds.has(p.id)) return `<li class="sub sub-red">+ ${esc(staffDisplayName(p))} <span class="m-role">– ${GROUP_SHORT[p.group]}, TC</span></li>`;
+      const abs = eff.absentMap.get(p.id);
+      return `<li class="${abs ? 'absent' : ''}">${esc(staffDisplayName(p))} <span class="m-role">– ${GROUP_SHORT[p.group]}</span>${p.atv ? ' <span class="m-atv">ATVSV</span>' : ''}${abs ? ` <span class="pill ac">${esc(abs)}</span>` : ''}</li>`;
+    }).join('')}</ul>`;
+  };
+  const fmtRest = info => !info.items.length
+    ? '<span class="muted small">Trống</span>'
+    : `<ul class="mem-list">${info.items.map(({ person: p, leaveCode, tcShifts }) =>
+      `<li class="${leaveCode ? 'absent' : ''}">${esc(staffDisplayName(p))} <span class="m-role">– ${GROUP_SHORT[p.group]}</span>${tcShifts.length ? ` <span class="pill teal">TC Ca ${tcShifts.join('+')}</span>` : ''}${leaveCode ? ` <span class="pill ac">${esc(leaveCode)}</span>` : ''}</li>`
+    ).join('')}</ul>`;
+
+  openModal(
+    `📅 Chi tiết Lịch trực — ${WD_SHORT[o.wd]}, ${fmtDMY(iso)} ${d.locked ? '🔒' : ''}`,
+    `<div class="duty-today-grid" style="margin-top:0">
+       <div class="duty-slot day">
+         <div class="duty-slot-h"><span>☀️ Ca Ngày (06h–18h)</span><span class="pill teal">${e0.presentCount}/${d.shifts[0]?.minH || state.config.minH}</span></div>
+         ${fmtShift(e0)}
+       </div>
+       <div class="duty-slot night">
+         <div class="duty-slot-h"><span>🌙 Ca Đêm (18h–06h)</span><span class="pill teal">${e1.presentCount}/${d.shifts[1]?.minH || state.config.minH}</span></div>
+         ${fmtShift(e1)}
+       </div>
+       <div class="duty-slot raca">
+         <div class="duty-slot-h"><span>🔄 Ra ca (6h)</span><span class="pill">${raca.items.length} người</span></div>
+         ${fmtRest(raca)}
+       </div>
+       <div class="duty-slot off">
+         <div class="duty-slot-h"><span>🏠 Ngày nghỉ</span><span class="pill">${off.items.length} người</span></div>
+         ${fmtRest(off)}
+       </div>
+     </div>
+     ${notes.length ? `<div class="msg warn small" style="margin-top:10px"><b>📝 Ghi chú vắng (${notes.length}):</b><br>${notes.map(n => `• <b>${esc(staffDisplayName(n.person))}</b> – ${esc(n.label)}${n.doc ? ` (${esc(n.doc)})` : ''}`).join('<br>')}</div>` : ''}`,
+    `<button type="button" class="btn" onclick="closeModal()">Đóng</button>
+     <button type="button" class="btn" onclick="state.schedDays['${iso}'].locked=!state.schedDays['${iso}'].locked;saveState();renderScheduleTab();openDayQuickDetailModal('${iso}')">${d.locked ? '🔓 Mở khóa ngày' : '🔒 Khóa ngày này'}</button>
+     <button type="button" class="btn teal" onclick="closeModal();openShiftCustomModal('${iso}',0)">✏️ Tùy biến Ca Ngày</button>
+     <button type="button" class="btn primary" onclick="closeModal();openShiftCustomModal('${iso}',1)">✏️ Tùy biến Ca Đêm</button>`
+  );
 }
 
 function fmtAttCellBadge(val){

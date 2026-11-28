@@ -26,17 +26,20 @@
 <header class="top">
   <div class="top-in">
     <div class="top-bar">
-      <div class="brand" style="cursor:pointer" onclick="switchTab('dash')" title="Về màn hình Tổng quan">
-        <div class="brand-mark" aria-hidden="true">
-          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 2L4 5v6c0 5.25 3.4 9.74 8 11 4.6-1.26 8-5.75 8-11V5l-8-3z"/>
-            <path d="M12 8v5"/>
-            <path d="M9.5 11.5L12 14l2.5-2.5"/>
-          </svg>
-        </div>
-        <div class="brand-text">
-          <h1>Quản trị Đội CHKN</h1>
-          <p>Lịch trực 4 tổ · Chấm công Mẫu 1·2·3 · Hồ sơ Đào tạo · Đồng bộ Google Drive</p>
+      <div style="display:flex;align-items:center;gap:10px;min-width:0">
+        <button type="button" class="btn sb-toggle-btn" id="btnToggleSidebar" onclick="toggleDesktopSidebar()" title="Thu gọn / Mở rộng thanh điều hướng trái" aria-label="Thu gọn hoặc mở rộng menu trái">☰</button>
+        <div class="brand" style="cursor:pointer" onclick="switchTab('dash')" title="Về màn hình Tổng quan">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2L4 5v6c0 5.25 3.4 9.74 8 11 4.6-1.26 8-5.75 8-11V5l-8-3z"/>
+              <path d="M12 8v5"/>
+              <path d="M9.5 11.5L12 14l2.5-2.5"/>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <h1>Quản trị Đội CHKN</h1>
+            <p>Lịch trực 4 tổ · Chấm công Mẫu 1·2·3 · Hồ sơ Đào tạo · Đồng bộ Google Drive</p>
+          </div>
         </div>
       </div>
       <div class="top-utils">
@@ -64,7 +67,7 @@
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v1.8.1</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v1.9.0</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden>📲 Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()">🔄 Kiểm tra cập nhật ứng dụng</button>
@@ -82,48 +85,58 @@
 
     <nav class="tabs nav-groups" role="tablist" aria-label="Các phân hệ quản trị">
       <div class="nav-group">
-        <button type="button" role="tab" data-tab="dash" aria-selected="true">
-          🏠 Tổng quan
+        <button type="button" role="tab" data-tab="dash" aria-selected="true" title="Tổng quan nhanh & Biểu đồ">
+          <span class="step-num nav-home-ico">🏠</span>
+          <span class="nav-txt">Tổng quan</span>
         </button>
       </div>
       <span class="nav-divider" aria-hidden="true"></span>
       <div class="nav-group">
         <span class="nav-group-label">Lịch trực &amp; Công</span>
-        <button type="button" role="tab" data-tab="hr" aria-selected="false">
-          <span class="step-num">1</span> Nhân sự &amp; Phép
+        <button type="button" role="tab" data-tab="hr" aria-selected="false" title="Bước 1: Nhân sự & Nghỉ phép">
+          <span class="step-num">1</span>
+          <span class="nav-txt">Nhân sự &amp; Phép</span>
           <span class="tab-badge" id="bdgHr">0</span>
         </button>
-        <button type="button" role="tab" data-tab="sched" aria-selected="false">
-          <span class="step-num">2</span> Lịch trực 4 Tổ
+        <button type="button" role="tab" data-tab="sched" aria-selected="false" title="Bước 2: Lịch trực 4 Tổ">
+          <span class="step-num">2</span>
+          <span class="nav-txt">Lịch trực 4 Tổ</span>
           <span class="tab-badge" id="bdgSched">0 ngày</span>
         </button>
-        <button type="button" role="tab" data-tab="att" aria-selected="false">
-          <span class="step-num">3</span> Chấm công
+        <button type="button" role="tab" data-tab="att" aria-selected="false" title="Bước 3: Chấm công Mẫu 1·2·3">
+          <span class="step-num">3</span>
+          <span class="nav-txt">Chấm công</span>
           <span class="tab-badge" id="bdgAtt">0</span>
         </button>
-        <button type="button" role="tab" data-tab="exp" aria-selected="false">
-          <span class="step-num">4</span> Xuất công
+        <button type="button" role="tab" data-tab="exp" aria-selected="false" title="Bước 4: Xuất công & Lịch trực">
+          <span class="step-num">4</span>
+          <span class="nav-txt">Xuất công</span>
         </button>
       </div>
       <span class="nav-divider" aria-hidden="true"></span>
       <div class="nav-group">
         <span class="nav-group-label">Hồ sơ &amp; Đào tạo</span>
-        <button type="button" role="tab" data-tab="search" aria-selected="false">
-          <span class="step-num">5</span> Hồ sơ &amp; Lệnh
+        <button type="button" role="tab" data-tab="search" aria-selected="false" title="Bước 5: Hồ sơ nhân sự & Lệnh tra cứu">
+          <span class="step-num">5</span>
+          <span class="nav-txt">Hồ sơ &amp; Lệnh</span>
           <span class="tab-badge" id="countBadge">0 hồ sơ</span>
         </button>
-        <button type="button" role="tab" data-tab="ocr" aria-selected="false">
-          <span class="step-num">6</span> Quét OCR
+        <button type="button" role="tab" data-tab="ocr" aria-selected="false" title="Bước 6: Quét văn bản Scan OCR">
+          <span class="step-num">6</span>
+          <span class="nav-txt">Quét OCR</span>
         </button>
-        <button type="button" role="tab" data-tab="batch" aria-selected="false">
-          <span class="step-num">7</span> Cập nhật ĐT
+        <button type="button" role="tab" data-tab="batch" aria-selected="false" title="Bước 7: Cập nhật đào tạo hàng loạt">
+          <span class="step-num">7</span>
+          <span class="nav-txt">Cập nhật ĐT</span>
         </button>
-        <button type="button" role="tab" data-tab="radar" aria-selected="false">
-          <span class="step-num">8</span> Radar hạn
+        <button type="button" role="tab" data-tab="radar" aria-selected="false" title="Bước 8: Radar cảnh báo hết hạn đào tạo">
+          <span class="step-num">8</span>
+          <span class="nav-txt">Radar hạn</span>
           <span class="tab-badge" id="bdgRadar">Ổn</span>
         </button>
-        <button type="button" role="tab" data-tab="sync" aria-selected="false">
-          <span class="step-num">9</span> Drive &amp; Sao lưu
+        <button type="button" role="tab" data-tab="sync" aria-selected="false" title="Bước 9: Đồng bộ Google Drive & Sao lưu">
+          <span class="step-num">9</span>
+          <span class="nav-txt">Drive &amp; Sao lưu</span>
         </button>
       </div>
     </nav>
@@ -220,6 +233,55 @@
         </section>
       </div>
     </div>
+
+    <!-- BIỂU ĐỒ TRỰC QUAN: DONUT TUÂN THỦ ĐÀO TẠO & SO SÁNH 4 TỔ -->
+    <div class="dash-analytics-grid" id="dashAnalyticsRow">
+      <section class="card">
+        <div class="card-h">
+          <div class="card-title-group">
+            <h2>📊 Tỷ lệ Tuân thủ Đào tạo Toàn Đội</h2>
+            <p class="muted small">Bấm vào từng trạng thái để mở thẳng danh sách lọc tại Tab 5.</p>
+          </div>
+        </div>
+        <div id="dashDonutBox"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-h">
+          <div class="card-title-group">
+            <h2>🛡️ So sánh 4 Tổ trực &amp; Hành chính</h2>
+            <p class="muted small">Quân số hiện diện · Tỷ lệ hoàn thành đào tạo · Số ca tăng cường trong kỳ.</p>
+          </div>
+          <button type="button" class="btn sm" onclick="switchTab('hr')">Quản lý Tổ →</button>
+        </div>
+        <div id="dashTeamBarsBox"></div>
+      </section>
+    </div>
+
+    <!-- BẢN ĐỒ NHIỆT ĐÀO TẠO 37 NGƯỜI × 12 MÔN -->
+    <section class="card" id="dashHeatmapCard">
+      <details class="smart-fold" open>
+        <summary>🗺️ Bản đồ nhiệt Đào tạo (Toàn đội × Các chuyên đề) — Bấm vào ô màu để mở hồ sơ</summary>
+        <div class="row center between" style="margin-bottom:8px;gap:8px">
+          <div class="legend-bar">
+            <span class="legend-item"><span class="hm-cell valid" style="width:14px;height:14px;cursor:default"></span> Còn hạn</span>
+            <span class="legend-item"><span class="hm-cell soon" style="width:14px;height:14px;cursor:default"></span> Sắp hạn</span>
+            <span class="legend-item"><span class="hm-cell expired" style="width:14px;height:14px;cursor:default"></span> Quá hạn</span>
+            <span class="legend-item"><span class="hm-cell untrained" style="width:14px;height:14px;cursor:default"></span> Chưa ĐT</span>
+            <span class="legend-item"><span class="hm-cell na" style="width:14px;height:14px;cursor:default">–</span> Miễn</span>
+          </div>
+          <select id="selDashHmTeam" onchange="renderDashboardHeatmap()" aria-label="Lọc bản đồ nhiệt theo Tổ" style="min-width:145px">
+            <option value="all">Tất cả các Tổ</option>
+            <option value="1">Tổ 1</option>
+            <option value="2">Tổ 2</option>
+            <option value="3">Tổ 3</option>
+            <option value="4">Tổ 4</option>
+            <option value="5">Hành chính</option>
+          </select>
+        </div>
+        <div id="dashHeatmapWrap" class="hm-wrap"></div>
+      </details>
+    </section>
   </div>
 
   <!-- ==================== TAB 1: NHÂN SỰ & NGHỈ PHÉP ==================== -->
@@ -394,7 +456,11 @@
       </div>
 
       <div class="toolbar-strip no-print">
-        <div class="row center" style="gap:14px">
+        <div class="row center" style="gap:10px;flex-wrap:wrap">
+          <div class="seg" role="group" aria-label="Chế độ xem lịch trực">
+            <button type="button" id="btnSchedViewTable" aria-pressed="true" onclick="setSchedViewMode('table')">📋 Bảng chi tiết</button>
+            <button type="button" id="btnSchedViewCal" aria-pressed="false" onclick="setSchedViewMode('calendar')">📅 Lịch tháng</button>
+          </div>
           <label class="chk small"><input type="checkbox" id="chkShowRoster" checked> Hiển thị đầy đủ nhân sự</label>
           <label class="chk small"><input type="checkbox" id="chkShowStation"> Phân nhóm Trạm 1 / Trạm 2</label>
         </div>
@@ -403,7 +469,8 @@
 
       <div class="sched-print-title" id="schedPrintTitle"></div>
       <div id="schedWarnings"></div>
-      <div class="sc no-max">
+      <div id="schedCalendarWrap" class="sched-cal-wrap no-print" hidden></div>
+      <div class="sc no-max" id="schedTableWrap">
         <table class="sched-tbl" id="tblSched"></table>
       </div>
     </section>
@@ -621,6 +688,7 @@
           <div class="seg" role="group" aria-label="Chế độ hiển thị danh sách">
             <button type="button" id="btnHrViewGrouped" aria-pressed="true" onclick="setHrTableView('grouped')">🗂️ Phân tầng</button>
             <button type="button" id="btnHrViewFlat" aria-pressed="false" onclick="setHrTableView('flat')">📋 Bảng phẳng</button>
+            <button type="button" id="btnHrViewCards" aria-pressed="false" onclick="setHrTableView('cards')">🪪 Thẻ hồ sơ</button>
           </div>
           <select id="selHrGroupBy" onchange="onHrGroupByChange()" aria-label="Tiêu chí phân tầng" style="min-width:215px">
             <option value="auto">Tự động theo bố cục file đã nạp</option>
@@ -671,7 +739,7 @@
         </div>
       </div>
 
-      <div class="table-wrap">
+      <div class="table-wrap" id="hrTableWrap">
         <table style="min-width:1140px;">
           <thead>
             <tr>
@@ -690,6 +758,7 @@
           <tbody id="tableBody"></tbody>
         </table>
       </div>
+      <div id="hrCardsGrid" class="hr-cards-grid" hidden></div>
     </div>
   </div>
 
@@ -1361,7 +1430,7 @@
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('batch')"><span class="qa-ico">📝</span><span><span class="qa-t">7. Cập nhật ĐT loạt</span><span class="qa-s">Cập nhật nhiều người</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('radar')"><span class="qa-ico">🎯</span><span><span class="qa-t">8. Radar hết hạn</span><span class="qa-s">Theo dõi quá hạn/sắp hạn</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('sync')"><span class="qa-ico">☁️</span><span><span class="qa-t">9. Drive &amp; Sao lưu</span><span class="qa-s">Đồng bộ &amp; cấu hình PIN</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico">🔄</span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v1.8.1</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico">🔄</span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v1.9.0</span></span></button>
       </div>
     </div>
   </div>

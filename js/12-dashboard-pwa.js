@@ -180,8 +180,14 @@ function renderDashboardTab() {
   }
 
   // KPI 3 & Tóm tắt đào tạo
-  let expCnt = 0, soonCnt = 0, unCnt = 0;
-  records.forEach(r => { const st = summarizeTrainingStats(r); expCnt += st.expired; soonCnt += st.soon; unCnt += st.untrained; });
+  let valCnt = 0, expCnt = 0, soonCnt = 0, unCnt = 0;
+  records.forEach(r => {
+    const st = summarizeTrainingStats(r);
+    valCnt += st.valid;
+    expCnt += st.expired;
+    soonCnt += st.soon;
+    unCnt += st.untrained;
+  });
   const elAlert = document.getElementById('dkpiTrainAlert');
   const elAlertSub = document.getElementById('dkpiTrainSub');
   if (elAlert) elAlert.textContent = String(expCnt + soonCnt);
@@ -205,8 +211,197 @@ function renderDashboardTab() {
     }
   }
 
+  renderDashboardDonutChart({ valid: valCnt, soon: soonCnt, expired: expCnt, untrained: unCnt });
+  renderDashboardTeamCompare();
+  renderDashboardHeatmap();
+  updateSidebarStepperState();
   updateDriveBadgesUi();
   updateInboxBadges();
+}
+
+/* ==========================================================================
+   SIDEBAR SAAS THU GỌN (PHƯƠNG ÁN B) & STEPPER TRẠNG THÁI BƯỚC 1→4
+   ========================================================================== */
+function toggleDesktopSidebar() {
+  const collapsed = document.body.classList.toggle('sb-collapsed');
+  try { localStorage.setItem('chkn_sb_collapsed', collapsed ? '1' : '0'); } catch (_) {}
+  const btn = document.getElementById('btnToggleSidebar');
+  if (btn) btn.setAttribute('aria-expanded', String(!collapsed));
+}
+
+function initDesktopSidebar() {
+  let collapsed = false;
+  try { collapsed = localStorage.getItem('chkn_sb_collapsed') === '1'; } catch (_) {}
+  document.body.classList.toggle('sb-collapsed', collapsed);
+  const btn = document.getElementById('btnToggleSidebar');
+  if (btn) btn.setAttribute('aria-expanded', String(!collapsed));
+}
+
+function updateSidebarStepperState() {
+  const hasStaff = Array.isArray(state.staff) && state.staff.filter(p => p.active).length > 0;
+  const hasSched = state.schedDays && Object.keys(state.schedDays).length > 0;
+  const hasRecords = Array.isArray(records) && records.length > 0;
+  const mapDone = { hr: hasStaff, sched: hasSched, att: hasSched && hasStaff, search: hasRecords };
+  document.querySelectorAll('nav.tabs button[role="tab"]').forEach(btn => {
+    const t = btn.dataset.tab;
+    if (Object.prototype.hasOwnProperty.call(mapDone, t)) {
+      btn.classList.toggle('step-done', !!mapDone[t]);
+    }
+  });
+}
+
+/* ==========================================================================
+   BIỂU ĐỒ DONUT SVG, SO SÁNH 4 TỔ & BẢN ĐỒ NHIỆT ĐÀO TẠO 37×12
+   ========================================================================== */
+function renderDashboardDonutChart(totals) {
+  const box = document.getElementById('dashDonutBox');
+  if (!box) return;
+  const totalReq = (totals.valid || 0) + (totals.soon || 0) + (totals.expired || 0) + (totals.untrained || 0);
+  if (!records.length || totalReq === 0) {
+    box.innerHTML = '<div class="small muted" style="padding:18px 8px;text-align:center">Chưa có dữ liệu đào tạo. Nạp danh sách ở Tab 5 hoặc đồng bộ từ Tab 1 để xem biểu đồ.</div>';
+    return;
+  }
+  const passPct = Math.round(((totals.valid + totals.soon) / totalReq) * 100);
+  const R = 58, C = 2 * Math.PI * R;
+  const segs = [
+    { key: 'valid', lbl: 'Còn hạn', val: totals.valid, color: '#16a34a' },
+    { key: 'soon', lbl: 'Sắp hết hạn', val: totals.soon, color: '#f59e0b' },
+    { key: 'expired', lbl: 'Quá hạn', val: totals.expired, color: '#dc2626' },
+    { key: 'untrained', lbl: 'Chưa đào tạo', val: totals.untrained, color: '#94a3b8' }
+  ];
+  let offset = 0;
+  const circles = segs.filter(s => s.val > 0).map(s => {
+    const frac = s.val / totalReq;
+    const len = frac * C;
+    const dash = `${len.toFixed(2)} ${(C - len).toFixed(2)}`;
+    const el = `<circle cx="77" cy="77" r="${R}" fill="none" stroke="${s.color}" stroke-width="18" stroke-dasharray="${dash}" stroke-dashoffset="${(-offset).toFixed(2)}"><title>${s.lbl}: ${s.val} lượt (${Math.round(frac * 100)}%)</title></circle>`;
+    offset += len;
+    return el;
+  }).join('');
+
+  const legendHtml = segs.map(s => {
+    const p = Math.round((s.val / totalReq) * 100);
+    return `<button type="button" class="donut-leg-btn" onclick="switchTab('search');filterHrByStatus('${s.key}')">
+      <span class="donut-leg-left"><span class="donut-dot" style="background:${s.color}"></span>${s.lbl}</span>
+      <span class="donut-leg-val">${s.val} <span class="muted small" style="font-weight:500">(${p}%)</span></span>
+    </button>`;
+  }).join('');
+
+  box.innerHTML = `<div class="donut-layout">
+    <div class="donut-box">
+      <svg class="donut-svg" viewBox="0 0 154 154" aria-label="Biểu đồ tỷ lệ tuân thủ đào tạo">
+        <circle cx="77" cy="77" r="${R}" fill="none" stroke="var(--sf-3)" stroke-width="18"></circle>
+        ${circles}
+      </svg>
+      <div class="donut-center">
+        <span class="dc-pct">${passPct}%</span>
+        <span class="dc-lbl">Đạt yêu cầu</span>
+      </div>
+    </div>
+    <div class="donut-legend">${legendHtml}</div>
+  </div>`;
+}
+
+function renderDashboardTeamCompare() {
+  const box = document.getElementById('dashTeamBarsBox');
+  if (!box) return;
+  const teams = [
+    { num: 1, name: 'Tổ 1', cls: 't1', color: 'var(--t1)' },
+    { num: 2, name: 'Tổ 2', cls: 't2', color: 'var(--t2)' },
+    { num: 3, name: 'Tổ 3', cls: 't3', color: 'var(--t3)' },
+    { num: 4, name: 'Tổ 4', cls: 't4', color: 'var(--t4)' },
+    { num: 5, name: 'Hành chính', cls: 't5', color: 'var(--t5)' }
+  ];
+  let evByPid = new Map();
+  try {
+    if (typeof collectScheduleStatsAndWarnings === 'function' && state.schedDays && Object.keys(state.schedDays).length) {
+      evByPid = collectScheduleStatsAndWarnings().evByPid || new Map();
+    }
+  } catch (_) {}
+
+  const activeStaff = (state.staff || []).filter(p => p.active);
+  if (!activeStaff.length && !records.length) {
+    box.innerHTML = '<div class="small muted" style="padding:18px 8px;text-align:center">Chưa có danh sách nhân sự phân tổ.</div>';
+    return;
+  }
+
+  const rowsHtml = teams.map(tm => {
+    const members = activeStaff.filter(p => Number(p.team) === tm.num);
+    const tcCount = members.reduce((acc, p) => acc + (evByPid.get(p.id)?.length || 0), 0);
+    const recMembers = records.filter(r => {
+      const m = typeof enrichRecordWithStaffMeta === 'function' ? enrichRecordWithStaffMeta(r) : { teamNum: 0 };
+      return m.teamNum === tm.num;
+    });
+    let pass = 0, req = 0, exp = 0;
+    recMembers.forEach(r => {
+      const st = summarizeTrainingStats(r);
+      pass += st.valid + st.soon;
+      req += st.valid + st.soon + st.expired + st.untrained;
+      exp += st.expired;
+    });
+    const pct = req > 0 ? Math.round((pass / req) * 100) : (members.length ? 100 : 0);
+    const countShown = Math.max(members.length, recMembers.length);
+    return `<div class="team-bar-row">
+      <div class="team-bar-meta">
+        <span class="row center" style="gap:6px">
+          <span class="team-chip ${tm.cls}">${tm.name}</span>
+          <span class="muted"><b>${countShown}</b> người${tcCount ? ` · <b>${tcCount}</b> ca TC` : ''}${exp ? ` · <span style="color:var(--err);font-weight:700">${exp} quá hạn</span>` : ''}</span>
+        </span>
+        <strong style="color:${tm.color};font-variant-numeric:tabular-nums">${req > 0 ? `${pct}% ĐT` : `${countShown} NV`}</strong>
+      </div>
+      <div class="team-bar-track">
+        <div class="team-bar-fill" style="width:${req > 0 ? pct : (countShown ? Math.min(100, countShown * 10) : 0)}%;background:${tm.color}"></div>
+      </div>
+    </div>`;
+  }).join('');
+
+  box.innerHTML = `<div class="team-bar-list">${rowsHtml}</div>`;
+}
+
+function renderDashboardHeatmap() {
+  const wrap = document.getElementById('dashHeatmapWrap');
+  if (!wrap) return;
+  if (!records.length || !subjectCatalog.length) {
+    wrap.innerHTML = '<div class="small muted" style="padding:18px;text-align:center">Chưa có dữ liệu hồ sơ đào tạo để hiển thị Bản đồ nhiệt 37×12.</div>';
+    return;
+  }
+  const teamFilter = document.getElementById('selDashHmTeam')?.value || 'all';
+  const list = records.filter(r => {
+    if (teamFilter === 'all') return true;
+    const m = typeof enrichRecordWithStaffMeta === 'function' ? enrichRecordWithStaffMeta(r) : { teamNum: 0 };
+    return String(m.teamNum) === String(teamFilter);
+  });
+  if (!list.length) {
+    wrap.innerHTML = '<div class="small muted" style="padding:16px;text-align:center">Không có nhân sự thuộc Tổ đang chọn.</div>';
+    return;
+  }
+
+  const headCols = subjectCatalog.map(s =>
+    `<th title="${esc(s.stt + '. ' + s.name)}">M${s.stt}</th>`
+  ).join('');
+
+  const bodyRows = list.map(rawRec => {
+    const r = ensureRecordShape(rawRec);
+    const meta = typeof enrichRecordWithStaffMeta === 'function' ? enrichRecordWithStaffMeta(r) : { teamNum: 0, toTruc: '' };
+    const tCls = meta.teamNum >= 1 && meta.teamNum <= 5 ? `t${meta.teamNum}` : 't0';
+    const trMap = new Map((r.trainings || []).map(t => [Number(t.stt), t]));
+    const cells = subjectCatalog.map(s => {
+      const t = trMap.get(Number(s.stt)) || { stt: s.stt, chuyenDe: s.name, namHoc: '', daoTaoLai: '', canCu: '' };
+      const ev = evaluateTrainingItem(t);
+      const stLbl = ev.status === 'valid' ? 'Còn hạn' : ev.status === 'soon' ? 'Sắp hết hạn' : ev.status === 'expired' ? 'QUÁ HẠN' : ev.status === 'na' ? 'Miễn / K.YC' : 'Chưa đào tạo';
+      const sym = ev.status === 'valid' ? '✓' : ev.status === 'soon' ? '!' : ev.status === 'expired' ? '✕' : ev.status === 'na' ? '–' : '·';
+      const tip = `${r.hoTen} · ${s.stt}. ${s.name} — ${stLbl}${t.daoTaoLai ? ` (Hạn: ${t.daoTaoLai})` : ''}`;
+      return `<td><button type="button" class="hm-cell ${ev.status}" data-mnv="${esc(r.mnv)}" title="${esc(tip)}" onclick="openEditModal(this.dataset.mnv)">${sym}</button></td>`;
+    }).join('');
+    return `<tr>
+      <td class="hm-sticky" title="${esc(r.hoTen)} (${esc(meta.toTruc || 'Chưa phân tổ')})">
+        <span class="donut-dot" style="display:inline-block;margin-right:6px;background:var(--${tCls === 't0' ? 't5' : tCls})"></span><b>${esc(r.hoTen || '')}</b>
+      </td>
+      ${cells}
+    </tr>`;
+  }).join('');
+
+  wrap.innerHTML = `<table class="hm-table"><thead><tr><th class="hm-sticky">CBCNV (${list.length})</th>${headCols}</tr></thead><tbody>${bodyRows}</tbody></table>`;
 }
 
 function openQuickSearchModal() {
@@ -341,8 +536,8 @@ async function triggerPwaInstall() {
   const btn = document.getElementById('btnInstallPwa');
   if (btn) btn.hidden = true;
 }
-const APP_VERSION = '1.8.1';
-const APP_BUILD = '2026-11-28.7';
+const APP_VERSION = '1.9.0';
+const APP_BUILD = '2026-11-28.8';
 const PWA_INDEX_SIG_KEY = 'chkn_pwa_index_sig_v1';
 const isHttpHosted = typeof location !== 'undefined' && /^https?:/i.test(location.protocol || '');
 let swRegistration = null;
@@ -618,6 +813,7 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && isHttpHo
   setInterval(() => checkForAppUpdate(false), 30 * 60 * 1000);
 }
 
+initDesktopSidebar();
 loadDriveConfig();
 if (typeof startDriveAutoScanScheduler === 'function') startDriveAutoScanScheduler();
 loadFromDB().then(() => {

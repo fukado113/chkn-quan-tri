@@ -1,5 +1,5 @@
 {
-  "version": "1.8.1",
-  "build": "2026-11-28.7",
-  "notes": "Tối ưu giao diện toàn hệ thống (PC & Android PWA), đồng bộ Design Tokens, thu gọn thông minh và tối ưu phân hệ Quét Scan OCR."
+  "version": "1.9.0",
+  "build": "2026-11-28.8",
+  "notes": "Nâng cấp giao diện trực quan toàn diện: Sidebar SaaS thu gọn (PC), Biểu đồ Donut + So sánh 4 Tổ + Bản đồ nhiệt 37×12, Lịch Tháng (Tab 2) và Thẻ Hồ sơ 3×4 (Tab 5)."
 }
