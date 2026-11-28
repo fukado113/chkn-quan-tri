@@ -219,7 +219,7 @@
   align-items:center;
   justify-content:center;
   padding:14px;
-  z-index:55;
+  z-index:120;
 }
 .hr-modal{
   background:var(--sf);
@@ -556,6 +556,124 @@ tr.hr-row-selected td{background:rgba(220,38,38,.06) !important}
 .mobile-bnav button[aria-selected="true"]{color:var(--teal);background:var(--teal-soft)}
 
 /* ==========================================================================
+   TỐI ƯU GIAO DIỆN PHÂN HỆ QUÉT SCAN OCR (#tab-ocr & #ocrRawModal)
+   ========================================================================== */
+.ocr-dropzone-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.ocr-drop-card {
+  display: flex !important;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 15px !important;
+  border-radius: var(--radius-md) !important;
+  border: 1.5px dashed var(--teal) !important;
+  background: var(--teal-soft) !important;
+  color: var(--tx) !important;
+  text-align: left;
+  cursor: pointer;
+  transition: transform .12s var(--ease), box-shadow .15s var(--ease), background .15s;
+}
+.ocr-drop-card:hover {
+  background: var(--sf) !important;
+  box-shadow: var(--shadow-sm);
+  transform: translateY(-1px);
+}
+.ocr-drop-ico {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--teal);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  font-size: 19px;
+  flex-shrink: 0;
+}
+:root[data-theme="dark"] .ocr-drop-ico {
+  color: #042f2e;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .ocr-drop-ico {
+    color: #042f2e;
+  }
+}
+.ocr-drop-title {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--teal);
+  line-height: 1.3;
+}
+.ocr-drop-sub {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--tx-2);
+  margin-top: 2px;
+}
+.ocr-sub-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--ln);
+}
+.btn-save-json-ok {
+  border-color: var(--ok) !important;
+  background: var(--ok-soft) !important;
+  color: var(--ok) !important;
+}
+#ocrReviewSection {
+  flex-direction: column;
+}
+.ocr-section-block {
+  background: var(--sf-2);
+  border: 1px solid var(--ln-soft);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+}
+.ocr-block-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--mu);
+  margin-bottom: 8px;
+}
+.ocr-manual-add-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--sf-2);
+  border: 1px dashed var(--ln);
+}
+.ocr-rotate-bar {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: var(--sf-2);
+  border: 1px solid var(--ln);
+  border-radius: var(--radius-md);
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.ocr-rotate-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ==========================================================================
    RESPONSIVE & PRINT
    ========================================================================== */
 @media (max-width:900px){
@@ -564,22 +682,84 @@ tr.hr-row-selected td{background:rgba(220,38,38,.06) !important}
   .drive-cfg-grid{grid-template-columns:1fr}
 }
 @media (max-width:768px){
-  body{padding-bottom:calc(68px + env(safe-area-inset-bottom, 0px))}
+  body{padding-bottom:calc(72px + env(safe-area-inset-bottom, 0px))}
   .top-in,main{padding-left:10px;padding-right:10px}
   .brand-text p{display:none}
-  .brand-text h1{font-size:14px}
-  .qs-trigger{min-width:0;padding:6px 10px}
+  .brand-text h1{font-size:14.5px}
+  .qs-trigger{min-width:42px;min-height:42px;padding:6px 10px;justify-content:center}
   .qs-trigger .qs-txt,.qs-trigger .qs-kbd{display:none}
   nav.tabs{display:none !important}
-  .mobile-bnav{display:flex}
-  .card{padding:12px}
-  .seg{flex-wrap:wrap}
-  .duty-today-grid,.quick-act-grid{grid-template-columns:1fr}
-  .cmd-modal-bd{padding:0;align-items:flex-end}
-  .cmd-modal-box{max-width:100%;max-height:92vh;border-radius:16px 16px 0 0}
-  button,.btn,.file-btn{min-height:38px}
+  .mobile-bnav{display:flex;height:calc(58px + env(safe-area-inset-bottom, 0px))}
+  .mobile-bnav button{min-height:50px;font-size:11px;gap:3px}
+  .card{padding:12px;gap:12px}
+  .seg{flex-wrap:wrap;width:100%}
+  .seg button{flex:1;min-height:40px;text-align:center}
+  .duty-today-grid,.quick-act-grid,.ocr-dropzone-grid{grid-template-columns:1fr}
+  .cmd-modal-bd,.hr-modal-backdrop{padding:0;align-items:flex-end}
+  .cmd-modal-box,.hr-modal{max-width:100%;max-height:92vh;border-radius:16px 16px 0 0}
 
-  /* Responsive Card View cho bảng Hồ sơ Tab 5 trên điện thoại Android */
+  /* Chuẩn vùng chạm tối thiểu 42px–44px cho thao tác ngón cái Android */
+  button,.btn,.file-btn,.f-pill{min-height:42px}
+  .btn.sm{min-height:36px;padding:6px 10px}
+  input:not([type=checkbox]):not([type=radio]),select{min-height:42px;font-size:14px}
+
+  /* Bảng Chấm công (Tab 3): Thu gọn cột tên cố định để thấy nhiều ngày hơn */
+  table.grid th.sticky-col,table.grid td.sticky-col{
+    min-width:126px !important;
+    max-width:136px !important;
+    padding:5px 7px !important;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    font-size:11.5px;
+  }
+
+  /* Bảng Lịch trực 4 Tổ (Tab 2): Chuyển từng ngày thành Thẻ trực 2 cột trên Android */
+  #tab-sched .sc{border:0;background:transparent;overflow:visible}
+  table.sched-tbl,table.sched-tbl tbody{display:block;width:100%}
+  table.sched-tbl thead{display:none}
+  table.sched-tbl tbody tr{
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:8px;
+    background:var(--sf);
+    border:1px solid var(--ln);
+    border-radius:var(--radius-md);
+    padding:10px;
+    margin-bottom:10px;
+    box-shadow:var(--shadow-xs);
+  }
+  table.sched-tbl tbody tr.locked-row{border-color:var(--teal);background:var(--teal-soft)}
+  table.sched-tbl tbody td{
+    display:block;
+    border:0 !important;
+    padding:6px 8px !important;
+    background:var(--sf-2);
+    border-radius:var(--radius-sm);
+    min-width:0 !important;
+  }
+  table.sched-tbl tbody td:first-child,
+  table.sched-tbl tbody td.note-cell{
+    grid-column:1 / -1;
+    background:transparent;
+    padding:2px 0 !important;
+  }
+  table.sched-tbl tbody td:nth-child(2)::before,
+  table.sched-tbl tbody td:nth-child(3)::before,
+  table.sched-tbl tbody td:nth-child(4)::before,
+  table.sched-tbl tbody td:nth-child(5)::before{
+    display:block;
+    font-size:11px;
+    font-weight:700;
+    margin-bottom:4px;
+    letter-spacing:.01em;
+  }
+  table.sched-tbl tbody td:nth-child(2)::before{content:"☀️ Ca Ngày (06h–18h)";color:var(--d-fg)}
+  table.sched-tbl tbody td:nth-child(3)::before{content:"🌙 Ca Đêm (18h–06h)";color:var(--n-fg)}
+  table.sched-tbl tbody td:nth-child(4)::before{content:"🔄 Ra ca";color:var(--r-fg)}
+  table.sched-tbl tbody td:nth-child(5)::before{content:"🏠 Ngày nghỉ";color:var(--f-fg)}
+  .shift-box,.rest-box{min-width:0 !important}
+
+  /* Responsive Card View cho bảng Hồ sơ Tab 5 trên Android */
   #tab-search .table-wrap table{min-width:0 !important;width:100% !important}
   #tab-search .table-wrap thead{display:none}
   #tab-search .table-wrap tbody tr:not(.group-hdr-row){
@@ -595,6 +775,63 @@ tr.hr-row-selected td{background:rgba(220,38,38,.06) !important}
   }
   #tab-search .table-wrap tbody tr:not(.group-hdr-row) td.hr-col-stt{display:none}
   #tab-search .table-wrap tbody tr.group-hdr-row td{display:block;width:100%}
+
+  /* Responsive Card View cho bảng đối chiếu kết quả OCR Tab 6 trên Android */
+  #ocrReviewSection .table-wrap{border:0;background:transparent}
+  #ocrReviewSection .table-wrap table{min-width:0 !important;width:100% !important}
+  #ocrReviewSection .table-wrap thead{display:none}
+  #ocrReviewSection .table-wrap tbody tr{
+    display:grid;
+    grid-template-columns:36px 1fr auto;
+    gap:6px 8px;
+    align-items:center;
+    padding:11px;
+    margin-bottom:10px;
+    background:var(--sf);
+    border:1px solid var(--ln);
+    border-radius:var(--radius-md);
+    box-shadow:var(--shadow-xs);
+  }
+  #ocrReviewSection .table-wrap tbody td{
+    border:0 !important;
+    padding:2px 0 !important;
+  }
+  /* Cột 1: Checkbox Lưu */
+  #ocrReviewSection .table-wrap tbody td:nth-child(1){grid-column:1;grid-row:1}
+  /* Cột 4: Họ và tên */
+  #ocrReviewSection .table-wrap tbody td:nth-child(4){grid-column:2;grid-row:1;font-weight:700}
+  /* Cột 2: Trang */
+  #ocrReviewSection .table-wrap tbody td:nth-child(2){grid-column:3;grid-row:1;text-align:right}
+  /* Cột 3 (MNV) & Cột 5 (Cơ chế khớp) */
+  #ocrReviewSection .table-wrap tbody td:nth-child(3){grid-column:2;grid-row:2;font-size:12px;color:var(--mu)}
+  #ocrReviewSection .table-wrap tbody td:nth-child(5){grid-column:3;grid-row:2;text-align:right}
+  /* Cột 6: Ô nhập Mã khóa học riêng chiếm trọn chiều ngang */
+  #ocrReviewSection .table-wrap tbody td:nth-child(6){
+    grid-column:1 / -1;
+    grid-row:3;
+    margin-top:4px;
+  }
+  #ocrReviewSection .table-wrap tbody td:nth-child(6)::before{
+    content:"Mã khóa học riêng (sửa nếu OCR nhầm):";
+    display:block;
+    font-size:11px;
+    font-weight:600;
+    color:var(--mu);
+    margin-bottom:3px;
+  }
+  /* Cột 7: Ngữ cảnh gốc tìm thấy */
+  #ocrReviewSection .table-wrap tbody td:nth-child(7){
+    grid-column:1 / -1;
+    grid-row:4;
+    font-size:11.5px;
+    color:var(--tx-2);
+    background:var(--sf-2);
+    padding:6px 8px !important;
+    border-radius:var(--radius-sm);
+  }
+
+  /* Thanh xoay trang trên modal OCR raw text */
+  .ocr-rotate-btns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
 }
 
 /* ==========================================================================
@@ -866,8 +1103,8 @@ html[data-theme="dark"] .grp-badge.g-NV{background:#334155;color:#cbd5e1}
 
 .modal.modal-cv-wide{width:min(940px,96vw)!important;max-width:940px!important}
 .cv-preview-wrap{display:flex;flex-direction:column;gap:10px}
-.cv-preview-nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px}
-.cv-canvas-stage{background:#e2e8f0;padding:12px;border-radius:10px;border:1px solid #cbd5e1;display:flex;justify-content:center;align-items:flex-start;max-height:66vh;overflow:auto}
+.cv-preview-nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 10px;background:var(--sf-2);border:1px solid var(--ln);border-radius:10px}
+.cv-canvas-stage{background:var(--sf-3);padding:12px;border-radius:10px;border:1px solid var(--ln);display:flex;justify-content:center;align-items:flex-start;max-height:66vh;overflow:auto}
 #cvPreviewCanvas{width:min(100%,680px);height:auto;background:#fff;box-shadow:0 8px 28px rgba(15,23,42,.22);border-radius:4px;display:block}
 #cvPrintRoot{display:none}
 

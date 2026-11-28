@@ -2496,7 +2496,7 @@ async function exportTrainingDocx(targetList, scopeLabel = '') {
     const subHeaderParts = [
       r.chucVu || 'Nhân viên CHKN',
       meta.toTruc || '',
-      meta.station ? `Trạm ${meta.station}` : '',
+      meta.station ? (/^trạm\b/i.test(meta.station) ? meta.station : `Trạm ${meta.station}`) : '',
       meta.atv ? 'An toàn vệ sinh viên (ATVSV)' : ''
     ].filter(Boolean);
     const contactParts = [
@@ -2818,7 +2818,7 @@ async function renderPersonCvToCanvas(rawRec, canvasEl = null) {
   const pills = [];
   if (extractCleanMnv(r.mnv)) pills.push({ txt: `MNV: ${extractCleanMnv(r.mnv)}`, bg: 'rgba(255,255,255,0.16)', fg: '#FFFFFF' });
   if (meta.toTruc) pills.push({ txt: meta.toTruc, bg: 'rgba(255,255,255,0.16)', fg: '#FFFFFF' });
-  if (meta.station) pills.push({ txt: `Trạm ${meta.station}`, bg: 'rgba(255,255,255,0.16)', fg: '#FFFFFF' });
+  if (meta.station) pills.push({ txt: /^trạm\b/i.test(meta.station) ? meta.station : `Trạm ${meta.station}`, bg: 'rgba(255,255,255,0.16)', fg: '#FFFFFF' });
   if (meta.atv) pills.push({ txt: '★ ATVSV', bg: '#D97706', fg: '#FFFFFF' });
 
   let px = tx;

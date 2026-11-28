@@ -1,5 +1,5 @@
 {
-  "version": "1.8.0",
-  "build": "2026-11-28.6",
-  "notes": "Nâng cấp toàn bộ file xuất (Excel 4 Sheet, Lịch trực/Chấm công, Word CV .docx & CV Canvas PNG/ZIP/In PDF A4) chuẩn font Times New Roman, căn trang A4 ngay ngắn."
+  "version": "1.8.1",
+  "build": "2026-11-28.7",
+  "notes": "Tối ưu giao diện toàn hệ thống (PC & Android PWA), đồng bộ Design Tokens, thu gọn thông minh và tối ưu phân hệ Quét Scan OCR."
 }

@@ -341,8 +341,8 @@ async function triggerPwaInstall() {
   const btn = document.getElementById('btnInstallPwa');
   if (btn) btn.hidden = true;
 }
-const APP_VERSION = '1.8.0';
-const APP_BUILD = '2026-11-28.6';
+const APP_VERSION = '1.8.1';
+const APP_BUILD = '2026-11-28.7';
 const PWA_INDEX_SIG_KEY = 'chkn_pwa_index_sig_v1';
 const isHttpHosted = typeof location !== 'undefined' && /^https?:/i.test(location.protocol || '');
 let swRegistration = null;

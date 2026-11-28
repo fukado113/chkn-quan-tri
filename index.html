@@ -64,7 +64,7 @@
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v1.8.0</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v1.8.1</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden>📲 Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()">🔄 Kiểm tra cập nhật ứng dụng</button>
@@ -340,36 +340,41 @@
         </div>
       </div>
 
-      <div class="panel-band">
-        <div class="band-label">1. Thời gian, định biên &amp; pha 4 Tổ ngày đầu kỳ</div>
-        <div class="row">
-          <label class="fld">Từ ngày bắt đầu<input type="date" id="inpSchedStart"></label>
-          <label class="fld">Số ngày lập lịch<input type="number" id="inpSchedDays" value="30" min="1" max="366" style="width:92px"></label>
-          <label class="fld">Quân số tối thiểu / ca<input type="number" id="inpMinH" value="9" min="1" max="50" style="width:105px"></label>
-          <div class="row" id="boxPhases" style="margin:0;flex:1"></div>
-        </div>
-      </div>
+      <details class="smart-fold">
+        <summary>⚙️ Thiết lập định biên, pha 4 Tổ &amp; quy tắc điều động tăng cường</summary>
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div class="panel-band">
+            <div class="band-label">1. Thời gian, định biên &amp; pha 4 Tổ ngày đầu kỳ</div>
+            <div class="row">
+              <label class="fld">Từ ngày bắt đầu<input type="date" id="inpSchedStart"></label>
+              <label class="fld">Số ngày lập lịch<input type="number" id="inpSchedDays" value="30" min="1" max="366" style="width:92px"></label>
+              <label class="fld">Quân số tối thiểu / ca<input type="number" id="inpMinH" value="9" min="1" max="50" style="width:105px"></label>
+              <div class="row" id="boxPhases" style="margin:0;flex:1"></div>
+            </div>
+          </div>
 
-      <div class="panel-band">
-        <div class="band-label">2. Quy tắc điều động tăng cường tự động</div>
-        <div class="opt-grid">
-          <label class="chk"><input type="checkbox" id="chkForceCB" checked> Cán bộ (CB) vắng luôn có CB thay</label>
-          <label class="chk"><input type="checkbox" id="chkForceATV" checked> ATVSV vắng luôn thay bằng ATVSV</label>
-          <label class="chk"><input type="checkbox" id="chkFlexATV" checked> Cho phép ATVSV bù quân số thường khi thiếu</label>
-          <label class="chk"><input type="checkbox" id="chkNo24h" checked> Chống trực thông 24h (tránh TC Đêm → TC Ngày)</label>
-          <label class="chk"><input type="checkbox" id="chkUseHist" checked> Cộng lịch sử tăng cường đầu kỳ để chia đều</label>
-        </div>
-      </div>
+          <div class="panel-band">
+            <div class="band-label">2. Quy tắc điều động tăng cường tự động</div>
+            <div class="opt-grid">
+              <label class="chk"><input type="checkbox" id="chkForceCB" checked> Cán bộ (CB) vắng luôn có CB thay</label>
+              <label class="chk"><input type="checkbox" id="chkForceATV" checked> ATVSV vắng luôn thay bằng ATVSV</label>
+              <label class="chk"><input type="checkbox" id="chkFlexATV" checked> Cho phép ATVSV bù quân số thường khi thiếu</label>
+              <label class="chk"><input type="checkbox" id="chkNo24h" checked> Chống trực thông 24h (tránh TC Đêm → TC Ngày)</label>
+              <label class="chk"><input type="checkbox" id="chkUseHist" checked> Cộng lịch sử tăng cường đầu kỳ để chia đều</label>
+            </div>
+          </div>
 
-      <div class="toolbar-strip">
-        <div class="row center">
-          <span class="small muted"><b>Khóa lịch đã thực hiện:</b></span>
-          <input type="date" id="inpLockUntil" aria-label="Khóa đến hết ngày">
-          <button class="btn sm" type="button" id="btnLockUntil">🔒 Khóa đến ngày này</button>
-          <button class="btn sm" type="button" id="btnUnlockAll">🔓 Mở khóa tất cả</button>
+          <div class="toolbar-strip">
+            <div class="row center">
+              <span class="small muted"><b>Khóa lịch đã thực hiện:</b></span>
+              <input type="date" id="inpLockUntil" aria-label="Khóa đến hết ngày">
+              <button class="btn sm" type="button" id="btnLockUntil">🔒 Khóa đến ngày này</button>
+              <button class="btn sm" type="button" id="btnUnlockAll">🔓 Mở khóa tất cả</button>
+            </div>
+            <span class="small muted">💡 Bấm <b>"✏️ Tùy biến"</b> ở bất kỳ ca nào dưới bảng để đổi người trực hoặc thêm người cao điểm.</span>
+          </div>
         </div>
-        <span class="small muted">💡 Bấm <b>"✏️ Tùy biến"</b> ở bất kỳ ca nào dưới bảng để đổi người trực hoặc thêm người cao điểm.</span>
-      </div>
+      </details>
     </section>
 
     <section class="card">
@@ -429,29 +434,32 @@
         </div>
       </div>
 
-      <div class="panel-band">
-        <div class="row">
-          <label class="fld">Tháng chấm công<select id="selAttMonth"></select></label>
-          <label class="fld">Năm<input type="number" id="inpAttYear" min="2020" max="2100" style="width:90px"></label>
-          <label class="fld">Định mức giờ chuẩn (Mẫu 2)<input type="number" id="inpNormHours" min="80" max="260" style="width:110px"></label>
-          <label class="fld" style="min-width:255px;flex:1">Khi Ra ca (0h–6h) trùng ngày bắt đầu Nghỉ (F/CT/OM)
-            <select id="selConflictPolicy">
-              <option value="leave">Ưu tiên ghi mã Nghỉ (F/CT/OM) &amp; cảnh báo</option>
-              <option value="hours">Giữ 6h ra ca sáng hôm đó (tính phép từ hôm sau)</option>
-            </select>
-          </label>
-          <label class="fld" style="min-width:210px;flex:1">Ngày Lễ / Tết trong tháng (VD: 1, 2)
-            <input type="text" id="inpHolidays" placeholder="Nhập ngày cách nhau dấu phẩy...">
-          </label>
-        </div>
-        <div class="row center between" style="padding-top:4px;border-top:1px dashed var(--ln-soft)">
-          <label class="chk small"><input type="checkbox" id="chkInferDay1" checked> Tự suy 6h ra ca cho tổ Ra ca ở ngày đầu kỳ lịch (khi chưa có lịch ngày liền trước)</label>
-          <div class="row center">
-            <button class="btn sm" type="button" id="btnClearCellOverrides" hidden>↩ Hoàn tác các ô sửa tay</button>
-            <span class="small muted">💡 Click vào bất kỳ ô ngày nào ở Mẫu 1 / Mẫu 3 để chỉnh tay.</span>
+      <details class="smart-fold">
+        <summary>⚙️ Tùy chọn tháng, định mức giờ chuẩn &amp; quy tắc Ra ca trùng Nghỉ</summary>
+        <div class="panel-band" style="border:0;padding:0;background:transparent">
+          <div class="row">
+            <label class="fld">Tháng chấm công<select id="selAttMonth"></select></label>
+            <label class="fld">Năm<input type="number" id="inpAttYear" min="2020" max="2100" style="width:90px"></label>
+            <label class="fld">Định mức giờ chuẩn (Mẫu 2)<input type="number" id="inpNormHours" min="80" max="260" style="width:110px"></label>
+            <label class="fld" style="min-width:255px;flex:1">Khi Ra ca (0h–6h) trùng ngày bắt đầu Nghỉ (F/CT/OM)
+              <select id="selConflictPolicy">
+                <option value="leave">Ưu tiên ghi mã Nghỉ (F/CT/OM) &amp; cảnh báo</option>
+                <option value="hours">Giữ 6h ra ca sáng hôm đó (tính phép từ hôm sau)</option>
+              </select>
+            </label>
+            <label class="fld" style="min-width:210px;flex:1">Ngày Lễ / Tết trong tháng (VD: 1, 2)
+              <input type="text" id="inpHolidays" placeholder="Nhập ngày cách nhau dấu phẩy...">
+            </label>
+          </div>
+          <div class="row center between" style="padding-top:4px;border-top:1px dashed var(--ln-soft)">
+            <label class="chk small"><input type="checkbox" id="chkInferDay1" checked> Tự suy 6h ra ca cho tổ Ra ca ở ngày đầu kỳ lịch (khi chưa có lịch ngày liền trước)</label>
+            <div class="row center">
+              <button class="btn sm" type="button" id="btnClearCellOverrides" hidden>↩ Hoàn tác các ô sửa tay</button>
+              <span class="small muted">💡 Click vào bất kỳ ô ngày nào ở Mẫu 1 / Mẫu 3 để chỉnh tay.</span>
+            </div>
           </div>
         </div>
-      </div>
+      </details>
 
       <div class="stats-bar" id="attStatsBar"></div>
     </section>
@@ -576,34 +584,36 @@
       <div id="smartImportReport" class="import-report-box"></div>
     </div>
 
-    <div class="card">
-      <div style="font-weight:700; font-size:0.94rem;">Trích xuất thông tin nhân sự &amp; kết quả đào tạo bằng câu lệnh (100% Offline)</div>
-      <div class="cmd-row">
-        <input type="text" id="cmdInput" class="cmd-input"
-          placeholder="VD: trích xuất Trần Văn Thanh Tùng, TRẦN VĂN THỌ, NGUYỄN BỘI | đào tạo Trần Văn Thanh Tùng | hết hạn đào tạo"
-          onkeydown="if(event.key==='Enter') executeCommand()" />
-        <button class="primary" onclick="executeCommand()">Thực thi</button>
-      </div>
-      <div class="hints">
-        <span class="hint-chip" onclick="quickCmd('trích xuất Trần Văn Thanh Tùng, TRẦN VĂN THỌ, NGUYỄN BỘI')">trích xuất Trần Văn Thanh Tùng, TRẦN VĂN THỌ, NGUYỄN BỘI</span>
-        <span class="hint-chip" onclick="quickCmd('đào tạo Trần Văn Thanh Tùng')">đào tạo Trần Văn Thanh Tùng</span>
-        <span class="hint-chip" onclick="quickCmd('xuất Họ tên, Ngày sinh, CCCD, Ngày cấp của Tổ trưởng')">xuất CCCD, Ngày cấp Tổ trưởng</span>
-        <span class="hint-chip" onclick="quickCmd('hết hạn đào tạo')">hết hạn đào tạo</span>
-        <span class="hint-chip" onclick="quickCmd('kiểm tra lỗi')">kiểm tra lỗi</span>
-      </div>
-
-      <div class="result-panel" id="resultPanel">
-        <div class="result-header">
-          <strong id="resultTitle" style="color:var(--teal); font-size:0.88rem;">Kết quả trích xuất</strong>
-          <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <button onclick="copyResult()">Copy kết quả</button>
-            <button onclick="exportFilteredDocx()">Xuất Word (.docx) nhóm này</button>
-            <button onclick="document.getElementById('resultPanel').style.display='none'">Đóng</button>
-          </div>
+    <details class="smart-fold">
+      <summary>⚡ Trích xuất nhanh bằng câu lệnh Offline (CCCD, Đào tạo, Hết hạn)</summary>
+      <div class="card" style="border:0;padding:0;background:transparent;box-shadow:none">
+        <div class="cmd-row">
+          <input type="text" id="cmdInput" class="cmd-input"
+            placeholder="VD: trích xuất Trần Văn Thanh Tùng, TRẦN VĂN THỌ, NGUYỄN BỘI | đào tạo Trần Văn Thanh Tùng | hết hạn đào tạo"
+            onkeydown="if(event.key==='Enter') executeCommand()" />
+          <button class="primary" onclick="executeCommand()">Thực thi</button>
         </div>
-        <pre class="output-text" id="resultOutput"></pre>
+        <div class="hints">
+          <span class="hint-chip" onclick="quickCmd('trích xuất Trần Văn Thanh Tùng, TRẦN VĂN THỌ, NGUYỄN BỘI')">trích xuất Trần Văn Thanh Tùng, TRẦN VĂN THỌ, NGUYỄN BỘI</span>
+          <span class="hint-chip" onclick="quickCmd('đào tạo Trần Văn Thanh Tùng')">đào tạo Trần Văn Thanh Tùng</span>
+          <span class="hint-chip" onclick="quickCmd('xuất Họ tên, Ngày sinh, CCCD, Ngày cấp của Tổ trưởng')">xuất CCCD, Ngày cấp Tổ trưởng</span>
+          <span class="hint-chip" onclick="quickCmd('hết hạn đào tạo')">hết hạn đào tạo</span>
+          <span class="hint-chip" onclick="quickCmd('kiểm tra lỗi')">kiểm tra lỗi</span>
+        </div>
+
+        <div class="result-panel" id="resultPanel">
+          <div class="result-header">
+            <strong id="resultTitle" style="color:var(--teal); font-size:0.88rem;">Kết quả trích xuất</strong>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button onclick="copyResult()">Copy kết quả</button>
+              <button onclick="exportFilteredDocx()">Xuất Word (.docx) nhóm này</button>
+              <button onclick="document.getElementById('resultPanel').style.display='none'">Đóng</button>
+            </div>
+          </div>
+          <pre class="output-text" id="resultOutput"></pre>
+        </div>
       </div>
-    </div>
+    </details>
 
     <div class="card">
       <div class="toolbar-strip">
@@ -683,61 +693,83 @@
     </div>
   </div>
 
-  <!-- TAB 2: QUÉT VĂN BẢN SCAN 15-20 TRANG & TỰ ĐỘNG TẠO KHÓA HỌC MỚI -->
+  <!-- TAB 6: QUÉT VĂN BẢN SCAN 15-20 TRANG & TỰ ĐỘNG TẠO KHÓA HỌC MỚI -->
   <div id="tab-ocr" class="tab-pane hr-mod" hidden>
     <div class="card">
-      <h3 style="margin:0 0 8px 0; color:var(--accent); font-size:1rem;">Đọc Văn Bản Scan Tiếng Việt (300 DPI + Tự Xoay Bảng Điểm Ngang) &amp; Tự Tạo Khóa Học Mới</h3>
-      <p style="font-size:0.84rem; color:var(--muted); margin:0 0 12px 0;">
-        Bộ nhận diện Tiếng Việt thế hệ mới: <strong>tự động phát hiện &amp; xoay trang Bảng điểm khổ ngang bị scan dọc (±90°/180°)</strong>, khử dấu mộc đỏ / dấu giáp lai, xóa đường kẻ ô bảng không làm mất dấu Tiếng Việt, ghép dòng theo tọa độ hàng và đối chiếu đa tầng cho 37 CBCNV Đội CHKN.
-      </p>
+      <div class="card-h">
+        <div class="card-title-group">
+          <h2>📷 Đọc Văn Bản Scan Tiếng Việt (300 DPI) &amp; Tự Tạo Khóa Học</h2>
+          <p class="muted small">Tự phát hiện &amp; xoay trang bảng điểm khổ ngang bị scan dọc (±90°/180°), khử dấu mộc đỏ, xóa đường kẻ ô bảng và đối chiếu tự động cho 37 CBCNV Đội CHKN.</p>
+        </div>
+      </div>
 
-      <div class="toolbar">
-        <label class="file-btn primary">
-          1. Chọn File PDF Scan (15–20 trang)
+      <!-- Vùng tải tệp trực quan 2 lựa chọn chính -->
+      <div class="ocr-dropzone-grid">
+        <label class="file-btn ocr-drop-card">
+          <span class="ocr-drop-ico">📄</span>
+          <span>
+            <span class="ocr-drop-title">1. Chọn File PDF Scan (15–20 trang)</span>
+            <span class="ocr-drop-sub">Hỗ trợ PDF scan hỗn hợp trang dọc &amp; bảng điểm ngang</span>
+          </span>
           <input type="file" id="scanPdfInput" accept=".pdf" />
         </label>
-        <label class="file-btn primary">
-          Hoặc Chọn Nhiều Ảnh Trang Scan (.jpg/.png)
+
+        <label class="file-btn ocr-drop-card">
+          <span class="ocr-drop-ico">🖼️</span>
+          <span>
+            <span class="ocr-drop-title">2. Chọn Nhiều Ảnh Trang Scan (.jpg/.png)</span>
+            <span class="ocr-drop-sub">Chọn cùng lúc nhiều ảnh chụp Quyết định &amp; danh sách</span>
+          </span>
           <input type="file" id="scanImagesInput" accept="image/*" multiple />
         </label>
-        <label class="file-btn" title="Mở tệp .json đã lưu trước đó để nạp ngay Hồ sơ + Kết quả quét mà không cần quét lại PDF">
-          📂 Mở JSON đã lưu
-          <input type="file" id="ocrJsonInput" accept=".json" />
-        </label>
-        <button onclick="exportJsonBackup()" title="Lưu toàn bộ Hồ sơ + Kết quả quét ra file .json">💾 Lưu Toàn Bộ JSON</button>
-        <button onclick="togglePasteRawBox()">Dán / Phân tích lại văn bản OCR thô</button>
       </div>
 
-      <div class="ocr-opt-grid">
-        <div class="field">
-          <label>Chiều xoay trang khi quét PDF / Ảnh</label>
-          <select id="ocrRotateMode">
-            <option value="auto" selected>Tự động phát hiện từng trang (Khuyên dùng: QĐ dọc + Bảng điểm ngang)</option>
-            <option value="0">Giữ nguyên chiều gốc (0°)</option>
-            <option value="90">Xoay phải +90° (Bảng ngang nghiêng trái)</option>
-            <option value="270">Xoay trái -90° / 270° (Bảng ngang nghiêng phải)</option>
-            <option value="180">Xoay ngược 180°</option>
-          </select>
+      <!-- Các công cụ phụ trợ tách riêng gọn gàng -->
+      <div class="ocr-sub-toolbar">
+        <div class="toolbar">
+          <label class="file-btn" title="Mở tệp .json đã lưu trước đó để nạp ngay Hồ sơ + Kết quả quét mà không cần quét lại PDF">
+            📂 Mở JSON đã lưu
+            <input type="file" id="ocrJsonInput" accept=".json" />
+          </label>
+          <button type="button" onclick="exportJsonBackup()" title="Lưu toàn bộ Hồ sơ + Kết quả quét ra file .json">💾 Lưu Toàn Bộ JSON</button>
         </div>
-        <div class="field">
-          <label>Chế độ xử lý tệp PDF</label>
-          <select id="ocrPdfTextMode">
-            <option value="auto" selected>Thông minh (Tự bỏ lớp chữ lỗi/nghiêng để quét OCR ảnh 300 DPI)</option>
-            <option value="force_ocr">Luôn quét bằng OCR hình ảnh 300 DPI (Khử dấu đỏ &amp; xóa kẻ bảng)</option>
-          </select>
-        </div>
+        <button type="button" onclick="togglePasteRawBox()">📋 Dán / Phân tích văn bản OCR thô</button>
       </div>
 
-      <div id="pasteRawBox" style="display:none; margin-top:12px;">
+      <!-- Thu gọn tùy chọn kỹ thuật nâng cao để tiết kiệm diện tích màn hình -->
+      <details class="smart-fold">
+        <summary>⚙️ Tùy chọn chiều xoay trang &amp; chế độ xử lý PDF nâng cao</summary>
+        <div class="ocr-opt-grid" style="margin-top:0;padding-top:0;border-top:0">
+          <div class="field">
+            <label>Chiều xoay trang khi quét PDF / Ảnh</label>
+            <select id="ocrRotateMode">
+              <option value="auto" selected>Tự động phát hiện từng trang (Khuyên dùng: QĐ dọc + Bảng điểm ngang)</option>
+              <option value="0">Giữ nguyên chiều gốc (0°)</option>
+              <option value="90">Xoay phải +90° (Bảng ngang nghiêng trái)</option>
+              <option value="270">Xoay trái -90° / 270° (Bảng ngang nghiêng phải)</option>
+              <option value="180">Xoay ngược 180°</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Chế độ xử lý tệp PDF</label>
+            <select id="ocrPdfTextMode">
+              <option value="auto" selected>Thông minh (Tự bỏ lớp chữ lỗi/nghiêng để quét OCR ảnh 300 DPI)</option>
+              <option value="force_ocr">Luôn quét bằng OCR hình ảnh 300 DPI (Khử dấu đỏ &amp; xóa kẻ bảng)</option>
+            </select>
+          </div>
+        </div>
+      </details>
+
+      <div id="pasteRawBox" style="display:none; margin-top:4px;">
         <textarea id="rawOcrTextarea" rows="6" style="width:100%;" placeholder="Dán toàn bộ nội dung văn bản vào đây rồi bấm Phân tích..."></textarea>
         <div style="margin-top:8px;">
-          <button class="primary" onclick="reanalyzeRawTextarea()">Phân tích văn bản đã dán</button>
+          <button type="button" class="primary" onclick="reanalyzeRawTextarea()">Phân tích văn bản đã dán</button>
         </div>
       </div>
 
-      <div class="progress-wrap" id="ocrProgressWrap">
+      <div class="progress-wrap" id="ocrProgressWrap" style="border-color:var(--teal)">
         <div style="display:flex; justify-content:space-between; font-size:0.84rem;">
-          <span id="ocrProgressText">Đang khởi tạo bộ đọc văn bản...</span>
+          <span id="ocrProgressText" style="font-weight:600">Đang khởi tạo bộ đọc văn bản...</span>
           <strong id="ocrProgressPct" style="color:var(--accent);">0%</strong>
         </div>
         <div class="progress-bar-bg">
@@ -746,62 +778,73 @@
       </div>
     </div>
 
+    <!-- KHU VỰC DUYỆT KẾT QUẢ SAU KHI QUÉT -->
     <div id="ocrReviewSection" style="display:none; gap:16px;">
       <div class="ocr-alert-banner" id="ocrNoRosterBanner">
-        <strong>Lưu ý:</strong> Bạn chưa nạp danh sách 37 nhân sự gốc (ở Tab 9 (Đồng bộ Hồ sơ) hoặc nút <em>📂 Mở JSON</em> trên đầu trang), nên hệ thống mới chỉ trích xuất <strong>Văn bản Tiếng Việt chuẩn + Số Quyết định + Tên khóa học</strong>. Hãy bấm <em>"Xem văn bản Tiếng Việt quét được"</em> để kiểm tra chữ, hoặc nạp danh sách CBCNV để tự động khớp tên!
+        <strong>Lưu ý:</strong> Bạn chưa nạp danh sách 37 nhân sự gốc (ở Tab 9 hoặc nút <em>📂 Mở JSON đã lưu</em>), nên hệ thống mới trích xuất <strong>Văn bản Tiếng Việt chuẩn + Số Quyết định + Tên khóa học</strong>. Hãy bấm <em>"Xem văn bản Tiếng Việt quét được"</em> để kiểm tra chữ, hoặc nạp danh sách CBCNV để tự động khớp tên!
       </div>
 
       <div class="card">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-          <h3 style="margin:0; color:var(--accent); font-size:0.98rem;">Bước 2: Xác Nhận Thông Tin Khóa Học Nhận Diện Từ Văn Bản</h3>
+        <div class="card-h">
+          <div class="card-title-group">
+            <h2>Bước 2: Xác Nhận Thông Tin Khóa Học &amp; Danh Sách Khớp Tên</h2>
+            <p class="muted small">Kiểm tra lại tên chuyên đề, số Quyết định và tích chọn nhân sự cần lưu vào hồ sơ đào tạo.</p>
+          </div>
           <span id="courseTypeBadge" class="pill new-tag">Đang kiểm tra danh mục</span>
         </div>
 
-        <div id="ocrPagesSummaryWrap" style="display:none; margin-bottom:12px;">
-          <div style="font-size:0.78rem; color:var(--muted);">Trạng thái nhận diện &amp; góc xoay từng trang (bấm vào trang bất kỳ để xem văn bản hoặc xoay lại):</div>
-          <div class="ocr-pages-bar" id="ocrPagesSummary"></div>
+        <div id="ocrPagesSummaryWrap" style="display:none;" class="ocr-section-block">
+          <div class="ocr-block-label">Trạng thái nhận diện &amp; góc xoay từng trang (bấm vào trang bất kỳ để xem hoặc xoay lại)</div>
+          <div class="ocr-pages-bar" id="ocrPagesSummary" style="margin-top:0"></div>
         </div>
 
-        <div class="grid-2">
-          <div class="field">
-            <label>Chế độ áp dụng chuyên đề</label>
-            <select id="ocrCourseMode" onchange="onOcrCourseModeChange()">
-              <option value="new">+ TẠO CHUYÊN ĐỀ MỚI (Tự thêm STT mới cho cả 37 người)</option>
-            </select>
+        <div class="ocr-section-block">
+          <div class="ocr-block-label">Thông tin chuyên đề &amp; căn cứ pháp lý trích xuất</div>
+          <div class="grid-2">
+            <div class="field">
+              <label>Chế độ áp dụng chuyên đề</label>
+              <select id="ocrCourseMode" onchange="onOcrCourseModeChange()">
+                <option value="new">+ TẠO CHUYÊN ĐỀ MỚI (Tự thêm STT mới cho cả 37 người)</option>
+              </select>
+            </div>
+            <div class="field" id="newCourseNameWrap">
+              <label>Tên chuyên đề / Khóa học mới (Có thể sửa lại)</label>
+              <input type="text" id="ocrNewCourseName" placeholder="VD: Huấn luyện vận hành xe chữa cháy Rosenbauer Panther" />
+            </div>
+            <div class="field" id="newCourseCycleWrap">
+              <label>Chu kỳ đào tạo lại (Số năm — nhập 0 nếu không thời hạn)</label>
+              <input type="number" id="ocrNewCourseCycle" value="3" min="0" max="10" oninput="recalcOcrRetrainDate()" />
+            </div>
+            <div class="field">
+              <label>Năm học / Năm cấp</label>
+              <input type="text" id="ocrYear" value="2026" oninput="recalcOcrRetrainDate()" />
+            </div>
+            <div class="field">
+              <label>Hạn đào tạo lại (Tự bóc tách từ QĐ hoặc tính theo chu kỳ)</label>
+              <input type="text" id="ocrRetrain" placeholder="VD: 11/2027 hoặc 25/05/2029" />
+            </div>
+            <div class="field">
+              <label>Số Quyết định / Căn cứ pháp lý chung</label>
+              <input type="text" id="ocrDecision" placeholder="VD: 9430/QĐ-CHKNB ngày 06/11/2026" />
+            </div>
           </div>
-          <div class="field" id="newCourseNameWrap">
-            <label>Tên chuyên đề / Khóa học mới (Tự bóc tách từ văn bản — có thể sửa lại)</label>
-            <input type="text" id="ocrNewCourseName" placeholder="VD: Huấn luyện vận hành xe chữa cháy Rosenbauer Panther" />
-          </div>
-          <div class="field" id="newCourseCycleWrap">
-            <label>Chu kỳ đào tạo lại (Số năm — nhập 0 nếu không thời hạn)</label>
-            <input type="number" id="ocrNewCourseCycle" value="3" min="0" max="10" oninput="recalcOcrRetrainDate()" />
-          </div>
-          <div class="field">
-            <label>Năm học / Năm cấp</label>
-            <input type="text" id="ocrYear" value="2026" oninput="recalcOcrRetrainDate()" />
-          </div>
-          <div class="field">
-            <label>Hạn đào tạo lại (Tự bóc tách từ QĐ hoặc tính theo chu kỳ, có thể sửa)</label>
-            <input type="text" id="ocrRetrain" placeholder="VD: 11/2027 hoặc 25/05/2029" />
-          </div>
-          <div class="field">
-            <label>Số Quyết định / Căn cứ pháp lý chung</label>
-            <input type="text" id="ocrDecision" placeholder="VD: 9430/QĐ-CHKNB ngày 06/11/2026" />
+
+          <div class="ocr-manual-add-bar">
+            <strong style="font-size:0.82rem; color:var(--tx-2);">➕ Bổ sung thủ công nếu sót tên:</strong>
+            <select id="manualAddStaffSelect" style="flex:1; min-width:220px;"></select>
+            <button type="button" onclick="manualAddStaffToOcr()">+ Thêm vào danh sách</button>
           </div>
         </div>
 
-        <div style="margin-top:14px; padding-top:12px; border-top:1px dashed var(--border); display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
-          <strong style="font-size:0.84rem; color:var(--muted);">Bổ sung thủ công nếu sót tên:</strong>
-          <select id="manualAddStaffSelect" style="min-width:260px;"></select>
-          <button onclick="manualAddStaffToOcr()">+ Thêm vào danh sách bên dưới</button>
-        </div>
-
-        <div class="toolbar" style="margin-top:14px;">
-          <button class="primary" onclick="commitOcrResultsToDb()">Xác Nhận Lưu Vào Dữ Liệu Quản Lý (37 CBCNV)</button>
-          <button onclick="exportJsonBackup()" style="border-color:var(--ok);color:#95ebb8;">💾 Lưu Toàn Bộ Ra JSON (Khỏi chạy lại lần sau)</button>
-          <button onclick="exportOcrSessionJson()">Lưu riêng bản quét OCR (.json)</button>
-          <button onclick="openOcrRawModal()">Xem văn bản Tiếng Việt quét được &amp; Xoay trang</button>
+        <div class="toolbar" style="justify-content:space-between">
+          <div class="toolbar">
+            <button type="button" class="primary" onclick="commitOcrResultsToDb()">✅ Xác Nhận Lưu Vào Dữ Liệu Quản Lý (37 CBCNV)</button>
+            <button type="button" onclick="openOcrRawModal()">📄 Xem văn bản Tiếng Việt quét được &amp; Xoay trang</button>
+          </div>
+          <div class="toolbar">
+            <button type="button" class="btn-save-json-ok" onclick="exportJsonBackup()">💾 Lưu Toàn Bộ Ra JSON</button>
+            <button type="button" onclick="exportOcrSessionJson()">Lưu riêng bản quét (.json)</button>
+          </div>
         </div>
       </div>
 
@@ -1127,24 +1170,28 @@
 <div class="hr-modal-backdrop hr-mod" id="ocrRawModal">
   <div class="hr-modal">
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-      <h3 style="margin:0; color:var(--accent);">Văn bản Tiếng Việt trích xuất từ từng trang</h3>
+      <h3 style="margin:0; color:var(--accent);">📄 Văn bản Tiếng Việt trích xuất từ từng trang</h3>
       <div style="display:flex; gap:6px; flex-wrap:wrap;">
-        <button onclick="copyRawOcrText()">Copy toàn bộ văn bản</button>
-        <button onclick="document.getElementById('ocrRawModal').style.display='none'">Đóng</button>
+        <button type="button" onclick="copyRawOcrText()">📋 Copy toàn bộ</button>
+        <button type="button" onclick="document.getElementById('ocrRawModal').style.display='none'">✕ Đóng</button>
       </div>
     </div>
 
-    <div id="ocrModalRotateBar" style="display:none; margin-top:10px; padding:10px; background:var(--bg); border:1px solid var(--border); border-radius:6px; flex-wrap:wrap; gap:8px; align-items:center;">
-      <span style="font-size:0.82rem; color:var(--muted);">Nếu có trang bị ngược/nghiêng đặc biệt, chọn trang để xoay &amp; quét lại riêng:</span>
-      <select id="ocrModalPageSelect" style="min-width:170px;"></select>
-      <button onclick="rescanSinglePageWithAngle(90)">Xoay phải +90° &amp; Quét lại</button>
-      <button onclick="rescanSinglePageWithAngle(270)">Xoay trái -90° &amp; Quét lại</button>
-      <button onclick="rescanSinglePageWithAngle(180)">Xoay 180° &amp; Quét lại</button>
-      <button onclick="rescanSinglePageWithAngle(0)">Góc gốc 0° &amp; Quét lại</button>
-      <span id="ocrModalRescanStatus" style="font-size:0.8rem; color:var(--accent);"></span>
+    <div id="ocrModalRotateBar" class="ocr-rotate-bar" style="display:none;">
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; flex:1; min-width:220px;">
+        <span style="font-size:0.82rem; font-weight:600; color:var(--tx-2);">Chọn trang bị nghiêng/ngược:</span>
+        <select id="ocrModalPageSelect" style="min-width:165px;"></select>
+      </div>
+      <div class="ocr-rotate-btns">
+        <button type="button" onclick="rescanSinglePageWithAngle(90)">↻ Xoay +90° &amp; Quét lại</button>
+        <button type="button" onclick="rescanSinglePageWithAngle(270)">↺ Xoay -90° &amp; Quét lại</button>
+        <button type="button" onclick="rescanSinglePageWithAngle(180)">⇅ Xoay 180° &amp; Quét lại</button>
+        <button type="button" onclick="rescanSinglePageWithAngle(0)">⟲ Góc gốc 0° &amp; Quét lại</button>
+      </div>
+      <span id="ocrModalRescanStatus" style="font-size:0.8rem; font-weight:600; color:var(--accent); width:100%;"></span>
     </div>
 
-    <pre class="output-text" id="ocrRawTextPreview" style="margin-top:12px; max-height:68vh; overflow-y:auto; background:var(--bg); padding:12px; border-radius:6px;"></pre>
+    <pre class="output-text" id="ocrRawTextPreview" style="margin-top:12px; max-height:66vh; overflow-y:auto; background:var(--sf-2); border:1px solid var(--ln); padding:12px; border-radius:8px;"></pre>
   </div>
 </div>
 
@@ -1314,7 +1361,7 @@
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('batch')"><span class="qa-ico">📝</span><span><span class="qa-t">7. Cập nhật ĐT loạt</span><span class="qa-s">Cập nhật nhiều người</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('radar')"><span class="qa-ico">🎯</span><span><span class="qa-t">8. Radar hết hạn</span><span class="qa-s">Theo dõi quá hạn/sắp hạn</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('sync')"><span class="qa-ico">☁️</span><span><span class="qa-t">9. Drive &amp; Sao lưu</span><span class="qa-s">Đồng bộ &amp; cấu hình PIN</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico">🔄</span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v1.8.0</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico">🔄</span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v1.8.1</span></span></button>
       </div>
     </div>
   </div>
