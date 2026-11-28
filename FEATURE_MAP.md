@@ -1,0 +1,41 @@
+# FEATURE_MAP — Bản đồ tính năng Hệ thống Quản trị Đội CHKN
+
+> **Mục đích:** Giúp trợ lý AI và người phát triển đi **thẳng vào đúng tệp cần sửa** theo tên tính năng mà không phải quét toàn bộ kho mã nguồn.
+
+---
+
+## 1. Tra cứu nhanh theo tính năng
+
+| Tính năng / Màn hình | Tệp JS chính | Tệp CSS | Vùng HTML (`index.html`) | Hàm / Biểu tượng chính |
+| --- | --- | --- | --- | --- |
+| **Tab 0 — Tổng quan nhanh (Dashboard) & Trực hôm nay** | `js/12-dashboard-pwa.js` | `css/hr-training-mobile.css` | `#tab-dash` | `renderDashboardTab` |
+| **Tìm nhanh 360° (`Ctrl+K`)** | `js/12-dashboard-pwa.js` | `css/hr-training-mobile.css` | `#quickSearchModal` | `openQuickSearchModal`, `runQuickSearch` |
+| **Tab 1 — Quản lý nhân sự từng Tổ (Thêm / Sửa / Xóa / Chuyển tổ / Đổi chéo)** | `js/07-sched-ui-modals.js`, `js/03-hr-teams.js` | `css/hr-training-mobile.css` (Team Board), `css/core.css` | `#tab-hr`, `#staffEditModal`, `#staffSwapModal` | `renderHrTab`, `renderTeamBoard`, `openStaffEditModal`, `saveStaffEditModal`, `openStaffSwapModal`, `confirmStaffSwap`, `syncStaffListToHrRecords` |
+| **Tab 1 — Nạp danh sách Excel, phân loại CB/TT/LX/NV, chia đều 4 Tổ & Đăng ký nghỉ phép** | `js/03-hr-teams.js`, `js/07-sched-ui-modals.js` | `css/core.css` | `#tab-hr`, `#boxLeaves` | `applyRosterImport`, `classifyRole`, `autoDivideTeams`, `loadSampleCHKN`, `#btnAddLeave` |
+| **Tab 2 — Thuật toán chia lịch 4 Tổ, tăng cường thông minh, ghi chú vắng** | `js/04-schedule-engine.js` | — | `#tab-sched` | `generateSchedule`, `getEffectiveShiftRoster`, `getRestTeamRoster`, `sortStaffByRank`, `getDayLeaveNotes`, `collectScheduleStatsAndWarnings` |
+| **Tab 2 — Hiển thị bảng Lịch trực, In A4 ngang & Modal tùy biến ca trực** | `js/07-sched-ui-modals.js` | `css/schedule-att.css`, `css/hr-training-mobile.css` (`@media print`) | `#tab-sched`, `#tblSched`, `#modalWrap` | `renderScheduleTab`, `openShiftModal`, `printScheduleA4` (`#btnPrintSched`) |
+| **Tab 2 — Nhập lịch trực từ file Word `.docx` / Excel `.xlsx` ngoài** | `js/06-export-excel.js`, `js/07-sched-ui-modals.js` | `css/schedule-att.css` | `#modalWrap` | `parseExternalScheduleFile`, `openImportScheduleModal` |
+| **Tab 3 — Bảng chấm công Mẫu 1 · Mẫu 2 · Mẫu 3 & quy đổi giờ** | `js/05-attendance-engine.js`, `js/07-sched-ui-modals.js` | `css/schedule-att.css` | `#tab-att`, `#tblAtt` | `computeAttendanceMonth`, `renderAttendanceTab`, `openCellModal` |
+| **Tab 4 — Xuất Excel Lịch trực (3 sheet) & Xuất Chấm công (Độc lập / Mẫu đơn vị)** | `js/06-export-excel.js`, `js/02-zip-openxml.js` | `css/schedule-att.css` | `#tab-exp` | `buildScheduleSheetsForExport`, `exportStandaloneAttendanceXlsx`, `exportIntoUnitTemplateXlsx` |
+| **Tab 5 — Hồ sơ nhân sự & Đào tạo (IndexedDB, tìm kiếm, phân tầng, xóa loạt)** | `js/08-training-db-ui.js` | `css/hr-training-mobile.css` | `#tab-search` | `loadFromDB`, `saveAllToDB`, `evaluateExpiry`, `renderMainTable`, `renderHrStaffRow`, `deleteSelectedHrRecords` |
+| **Tab 6 — Quét Scan OCR tiếng Việt (PDF/Ảnh) & duyệt nhập kết quả** | `js/09-ocr-import-export.js` | `css/hr-training-mobile.css` | `#tab-ocr`, `#ocrRawModal` | `recognizeCanvasSmart`, `analyzeScannedPages`, `renderOcrMatchesTable`, `commitOcrResultsToDb` |
+| **Nhập Word/Excel Hồ sơ thông minh & Xuất Excel 3 sheet / Word 3×4** | `js/09-ocr-import-export.js` | — | `#tab-search` | `smartImportFiles`, `parseSmartDocxFile`, `parseSmartExcelFile`, `exportFullXlsx`, `exportTrainingDocx` |
+| **Tab 7 — Cập nhật đào tạo hàng loạt** | `js/10-batch-radar-backup.js` | `css/hr-training-mobile.css` | `#tab-batch` | `initBatchSubjects`, `renderBatchTable`, `applyBatchCourseUpdate` |
+| **Tab 8 — Radar hết hạn & Lệnh tra cứu nhanh & Modal sửa hồ sơ ĐT** | `js/10-batch-radar-backup.js` | `css/hr-training-mobile.css` | `#tab-radar`, `#editModal` | `renderRadar`, `executeCommand`, `openEditModal`, `saveModalRecord` |
+| **Sao lưu / Khôi phục JSON, Đồng bộ Tab 1↔5 & Tải bản HTML độc lập** | `js/10-batch-radar-backup.js` | — | `#tab-sync`, `#moreMenuPop` | `exportJsonBackup`, `importUniversalJsonFile`, `syncRecordsToScheduleStaff`, `syncScheduleStaffToRecords`, `downloadSelfHtml` |
+| **Tab 9 — Đồng bộ Google Drive 2 chiều & Hộp thư Quyết định tự động** | `js/11-drive-sync-inbox.js`, `CHKN_Drive_Bridge.gs` | `css/hr-training-mobile.css` | `#tab-sync`, `#inboxModal` | `loadDriveConfig`, `pushAllToDrive`, `pullAllFromDrive`, `checkDriveInbox`, `openInboxModal` |
+| **Xuất / Chia sẻ file thông minh trên Android (`navigator.share` / Drive / Tải)** | `js/12-dashboard-pwa.js` | `css/hr-training-mobile.css` | `#smartExportModal` | `openSmartExportModal`, `runSmartExportAction` |
+| **PWA Offline, Thanh đáy Android & Nút tự động cập nhật phiên bản** | `js/12-dashboard-pwa.js`, `sw.js`, `version.json` | `css/hr-training-mobile.css` | `#pwaUpdateBanner`, `#btnTopUpdate`, `#mobileBottomNav` | `checkForAppUpdate`, `applyAppUpdate`, `markUpdateAvailable`, `wireServiceWorkerLifecycle` |
+| **Lõi trạng thái, lưu `localStorage`/IDB & chuẩn hóa tiếng Việt** | `js/01-core-state.js` | `css/core.css` | — | `state`, `uiState`, `saveState`, `loadState`, `strip`, `normVN`, `showToast` |
+
+---
+
+## 2. Lưu ý phụ thuộc chéo khi chỉnh sửa
+
+- **Sửa hiển thị Lịch trực:** Kiểm tra đủ 3 nơi nếu cần đồng nhất — `renderScheduleTab` (`js/07-sched-ui-modals.js`), `buildScheduleSheetsForExport` (`js/06-export-excel.js`), và `renderDashboardTab` (`js/12-dashboard-pwa.js`).
+- **Thêm/xóa tệp CSS hoặc JS mới:** Nhớ thêm vào `index.html`, `APP_SHELL` trong `sw.js` và cập nhật bảng trong `FEATURE_MAP.md`.
+- **Phát hành phiên bản mới (để điện thoại tự hiện nút Cập nhật):** Chạy duy nhất 1 lệnh:
+  ```bash
+  node scripts/bump-version.mjs 1.4.1 "Mô tả ngắn tính năng vừa cập nhật"
+  ```
+  Script sẽ tự kiểm tra cú pháp toàn bộ file JS, kiểm tra `sw.js`, và cập nhật đồng bộ `version.json`, `sw.js`, `js/12-dashboard-pwa.js`, `index.html`.

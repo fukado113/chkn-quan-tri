@@ -1,0 +1,935 @@
+/* ==========================================================================
+   TRUNG TÂM ĐIỀU HÀNH CHKN: TỔNG QUAN · TÌM NHANH 360° · ĐỒNG BỘ DRIVE
+   HỘP THƯ QUYẾT ĐỊNH TỰ ĐỘNG · XUẤT FILE ANDROID · PWA OFFLINE
+   ========================================================================== */
+const DRIVE_CFG_KEY = 'chkn_drive_bridge_cfg_v1';
+let driveCfg = {
+  url: '',
+  pin: '',
+  autoCheckInbox: true,
+  autoApplyInbox: false,
+  lastSyncAt: '',
+  lastMediaHash: '',
+  folders: {}
+};
+let pendingInboxItems = [];
+let pendingSmartExport = null;
+let deferredPwaPrompt = null;
+
+function loadDriveConfig() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(DRIVE_CFG_KEY) || 'null');
+    if (raw && typeof raw === 'object') driveCfg = { ...driveCfg, ...raw };
+  } catch (_) {}
+  const u = document.getElementById('inpDriveBridgeUrl');
+  const p = document.getElementById('inpDriveBridgePin');
+  const c1 = document.getElementById('chkDriveAutoCheckInbox');
+  const c2 = document.getElementById('chkDriveAutoApplyInbox');
+  if (u) u.value = driveCfg.url || '';
+  if (p) p.value = driveCfg.pin || '';
+  if (c1) c1.checked = driveCfg.autoCheckInbox !== false;
+  if (c2) c2.checked = !!driveCfg.autoApplyInbox;
+  updateDriveBadgesUi();
+}
+
+function saveDriveConfigLocal() {
+  const u = document.getElementById('inpDriveBridgeUrl');
+  const p = document.getElementById('inpDriveBridgePin');
+  const c1 = document.getElementById('chkDriveAutoCheckInbox');
+  const c2 = document.getElementById('chkDriveAutoApplyInbox');
+  if (u) driveCfg.url = u.value.trim();
+  if (p) driveCfg.pin = p.value.trim();
+  if (c1) driveCfg.autoCheckInbox = c1.checked;
+  if (c2) driveCfg.autoApplyInbox = c2.checked;
+  try { localStorage.setItem(DRIVE_CFG_KEY, JSON.stringify(driveCfg)); } catch (_) {}
+  updateDriveBadgesUi();
+}
+
+function isDriveBridgeConfigured() {
+  return !!(driveCfg.url && /^https?:\/\//i.test(driveCfg.url) && driveCfg.pin);
+}
+
+function updateDriveBadgesUi() {
+  const ready = isDriveBridgeConfigured();
+  const topLbl = document.getElementById('topDriveLabel');
+  const connBdg = document.getElementById('driveConnBadge');
+  const dkpi = document.getElementById('dkpiDrive');
+  const dkpiSub = document.getElementById('dkpiDriveSub');
+  if (topLbl) topLbl.textContent = ready ? 'Đồng bộ' : 'Drive';
+  if (connBdg) {
+    connBdg.textContent = ready ? (driveCfg.lastSyncAt ? `Drive: Đã nối (${driveCfg.lastSyncAt})` : 'Drive: Sẵn sàng') : 'Drive: Chưa cấu hình';
+    connBdg.className = ready ? 'badge ok' : 'badge';
+  }
+  if (dkpi) dkpi.textContent = ready ? 'Đã kết nối' : 'Chưa nối';
+  if (dkpiSub) dkpiSub.textContent = ready ? (driveCfg.lastSyncAt ? `Đồng bộ lúc ${driveCfg.lastSyncAt}` : 'Bấm để đẩy/kéo dữ liệu Drive') : 'Bấm để cấu hình cầu nối Drive';
+}
+
+function quickHashStr(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16);
+}
+
+function fmtBytesKB(n) {
+  if (!n) return '0 KB';
+  if (n >= 1048576) return (n / 1048576).toFixed(2) + ' MB';
+  return Math.max(1, Math.round(n / 1024)) + ' KB';
+}
+
+function normalizeDriveBridgeUrl(raw) {
+  let u = String(raw || '').trim();
+  // Loại bỏ đoạn /u/0/, /u/1/ do Chrome đa tài khoản Google chèn vào link Apps Script
+  u = u.replace(/^(https:\/\/script\.google\.com\/macros)\/u\/\d+(\/s\/)/i, '$1$2');
+  return u;
+}
+
+function validateDriveBridgeUrl(raw) {
+  const u = normalizeDriveBridgeUrl(raw);
+  if (!u) return { ok: false, reason: 'Chưa nhập đường link Google Apps Script Web App URL.' };
+  if (/drive\.google\.com|docs\.google\.com/i.test(u)) {
+    return {
+      ok: false,
+      reason: 'Bạn đang dán <b>link thư mục/tệp Google Drive</b> (<code>drive.google.com</code>). Ô này bắt buộc dán <b>link Web App của Google Apps Script</b> (có dạng <code>https://script.google.com/macros/s/.../exec</code>) lấy sau khi bấm <b>Triển khai (Deploy)</b> file <code>CHKN_Drive_Bridge.gs</code> tại <a href="https://script.google.com" target="_blank" rel="noopener">script.google.com</a>!'
+    };
+  }
+  if (/script\.google\.com/i.test(u) && (/\/edit\b/i.test(u) || /\/home\/projects\//i.test(u))) {
+    return {
+      ok: false,
+      reason: 'Đây là <b>link trình soạn thảo Apps Script</b>, không phải link Web App. Hãy bấm <b>Triển khai (Deploy) → Tùy chọn triển khai mới → Ứng dụng web</b> rồi copy link kết thúc bằng <code>/exec</code>!'
+    };
+  }
+  if (/script\.google\.com/i.test(u) && /\/dev(\?|$)/i.test(u)) {
+    return {
+      ok: false,
+      reason: 'Đây là link bản thử nghiệm (<code>/dev</code>) bị Google chặn CORS. Hãy copy link bản triển khai chính thức kết thúc bằng <code>/exec</code>!'
+    };
+  }
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec/i.test(u) && !/^https?:\/\//i.test(u)) {
+    return { ok: false, reason: 'Đường link không hợp lệ (phải có dạng <code>https://script.google.com/macros/s/.../exec</code>).' };
+  }
+  return { ok: true, url: u };
+}
+
+async function callDriveBridge(action, body = {}) {
+  if (!isDriveBridgeConfigured()) {
+    throw new Error('Chưa cấu hình Google Apps Script URL & Mã PIN ở Tab 9.');
+  }
+  const chk = validateDriveBridgeUrl(driveCfg.url);
+  if (!chk.ok) throw new Error(chk.reason.replace(/<[^>]+>/g, ''));
+
+  const targetUrl = chk.url;
+  const payloadStr = JSON.stringify({ action, pin: driveCfg.pin, ...body });
+
+  let resp;
+  try {
+    // Dùng credentials:'omit' để tránh xung đột đa tài khoản Google trên Chrome,
+    // và không gửi header tùy biến để không phát sinh CORS preflight OPTIONS!
+    resp = await fetch(targetUrl, {
+      method: 'POST',
+      mode: 'cors',
+      credentials: 'omit',
+      redirect: 'follow',
+      body: payloadStr
+    });
+  } catch (netErr) {
+    // Nếu là lỗi mạng/CORS với lệnh ping, thử fallback GET đơn giản để chẩn đoán chính xác
+    if (action === 'ping') {
+      try {
+        const gResp = await fetch(`${targetUrl}?action=ping&pin=${encodeURIComponent(driveCfg.pin)}`, {
+          method: 'GET',
+          mode: 'cors',
+          credentials: 'omit',
+          redirect: 'follow'
+        });
+        const gText = await gResp.text();
+        const gData = JSON.parse(gText);
+        if (gData && gData.ok) return gData;
+      } catch (_) {}
+    }
+    throw netErr;
+  }
+
+  const text = await resp.text();
+  let data;
+  try { data = JSON.parse(text); } catch (_) {
+    throw new Error('Apps Script trả về trang HTML thay vì JSON — hãy kiểm tra mục "Người có quyền truy cập" (Who has access) khi Deploy đã chọn "Bất kỳ ai" (Anyone) chưa.');
+  }
+  if (!data || !data.ok) throw new Error((data && data.error) || 'Lỗi không xác định từ Google Drive Bridge.');
+  return data;
+}
+
+/* --- PHÂN LOẠI LƯU TRỮ 3 TẦNG (CORE NHẸ vs MEDIA PACK vs SAO LƯU) --- */
+function buildCoreSyncPayload() {
+  const lightRecords = records.map(r => {
+    const copy = { ...r };
+    delete copy.avatar;
+    return copy;
+  });
+  const schedSuite = {
+    nextUid: state.nextUid,
+    staff: state.staff,
+    leaves: state.leaves,
+    config: state.config,
+    schedDays: state.schedDays,
+    cellOverrides: state.cellOverrides,
+    noteText: state.noteText,
+    noteEdited: state.noteEdited
+  };
+  return {
+    type: 'chkn_core_sync_v1',
+    version: 4,
+    updatedAt: new Date().toISOString(),
+    lastSheetTitle,
+    subjectCatalog,
+    records: lightRecords,
+    schedSuite
+  };
+}
+
+function buildMediaSyncPayload() {
+  const avatars = {};
+  for (const r of records) {
+    if (r.mnv && r.avatar && r.avatar.startsWith('data:image/')) {
+      avatars[r.mnv] = r.avatar;
+    }
+  }
+  const rawStr = JSON.stringify({ avatars });
+  return {
+    type: 'chkn_media_pack_v1',
+    updatedAt: new Date().toISOString(),
+    mediaHash: quickHashStr(rawStr),
+    avatarCount: Object.keys(avatars).length,
+    avatars
+  };
+}
+
+async function applyCoreSyncPayload(data) {
+  if (!data || typeof data !== 'object') return;
+  if (Array.isArray(data.subjectCatalog) && data.subjectCatalog.length) {
+    subjectCatalog = data.subjectCatalog;
+  }
+  if (data.lastSheetTitle) lastSheetTitle = data.lastSheetTitle;
+
+  // Giữ lại ảnh thẻ 3x4 cục bộ đang có khi kéo Core nhẹ từ Drive
+  const localAvatars = new Map(records.filter(r => r.avatar).map(r => [r.mnv, r.avatar]));
+  if (Array.isArray(data.records)) {
+    const mergedList = data.records.map(r => ({
+      ...r,
+      avatar: r.avatar || localAvatars.get(extractCleanMnv(r.mnv)) || ''
+    }));
+    await saveAllToDB(mergedList);
+  }
+  if (data.schedSuite && typeof data.schedSuite === 'object') {
+    const s = data.schedSuite;
+    state.nextUid = s.nextUid || state.nextUid;
+    state.staff = Array.isArray(s.staff) ? s.staff : [];
+    state.leaves = Array.isArray(s.leaves) ? s.leaves : [];
+    if (s.config) state.config = Object.assign(state.config, s.config);
+    state.schedDays = s.schedDays || {};
+    state.cellOverrides = s.cellOverrides || {};
+    state.noteText = s.noteText || '';
+    state.noteEdited = !!s.noteEdited;
+    saveState();
+    syncControlsFromState();
+    renderAll();
+  }
+}
+
+async function applyMediaSyncPayload(mediaData) {
+  if (!mediaData || !mediaData.avatars) return 0;
+  let applied = 0;
+  const updatedList = records.map(r => {
+    const av = mediaData.avatars[r.mnv];
+    if (av && av !== r.avatar) { applied++; return { ...r, avatar: av }; }
+    return r;
+  });
+  if (applied > 0) await saveAllToDB(updatedList);
+  if (mediaData.mediaHash) {
+    driveCfg.lastMediaHash = mediaData.mediaHash;
+    try { localStorage.setItem(DRIVE_CFG_KEY, JSON.stringify(driveCfg)); } catch (_) {}
+  }
+  return applied;
+}
+
+function renderStorageTierStats() {
+  const box = document.getElementById('storageTierStats');
+  if (!box) return;
+  const coreBytes = new Blob([JSON.stringify(buildCoreSyncPayload())]).size;
+  const mediaObj = buildMediaSyncPayload();
+  const mediaBytes = new Blob([JSON.stringify(mediaObj)]).size;
+  const ocrBytes = lastScannedPages.length ? new Blob([JSON.stringify(lastScannedPages)]).size : 0;
+  box.innerHTML = [
+    `<span class="pill teal">⚡ Tầng 1 Core: <b>${fmtBytesKB(coreBytes)}</b> (${records.length} hồ sơ · ${state.staff.length} đội trực · ${Object.keys(state.schedDays || {}).length} ngày lịch)</span>`,
+    `<span class="pill">🖼️ Tầng 2 Media: <b>${fmtBytesKB(mediaBytes)}</b> (${mediaObj.avatarCount} ảnh thẻ 3×4)</span>`,
+    `<span class="pill none">📷 OCR tạm cục bộ: <b>${fmtBytesKB(ocrBytes)}</b> (${lastScannedPages.length} trang)</span>`
+  ].join('');
+}
+
+function setDriveBanner(msg, type = '') {
+  const el = document.getElementById('driveStatusBanner');
+  if (!el) return;
+  el.className = 'drive-status-banner' + (type ? ' ' + type : '');
+  el.innerHTML = msg;
+}
+
+async function saveAndTestDriveConfig() {
+  const uEl = document.getElementById('inpDriveBridgeUrl');
+  if (uEl) uEl.value = normalizeDriveBridgeUrl(uEl.value);
+  saveDriveConfigLocal();
+
+  const chk = validateDriveBridgeUrl(driveCfg.url);
+  if (!chk.ok) {
+    setDriveBanner(`⚠️ <b>Đường link chưa đúng định dạng:</b> ${chk.reason}`, 'warn');
+    return;
+  }
+  if (!driveCfg.pin) {
+    setDriveBanner('⚠️ Vui lòng nhập <b>Mã PIN bí mật</b> (khớp với <code>SECRET_PIN</code> trong file <code>CHKN_Drive_Bridge.gs</code>).', 'warn');
+    return;
+  }
+
+  setDriveBanner('⏳ Đang kết nối Google Drive &amp; kiểm tra 5 thư mục chuẩn...', '');
+  try {
+    const res = await callDriveBridge('ping');
+    driveCfg.folders = res.folders || {};
+    driveCfg.lastSyncAt = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+    try { localStorage.setItem(DRIVE_CFG_KEY, JSON.stringify(driveCfg)); } catch (_) {}
+    updateDriveBadgesUi();
+    const ocrNote = res.driveOcrEnabled
+      ? '<span class="pill valid">Google Drive OCR tiếng Việt: ĐÃ BẬT</span>'
+      : '<span class="pill soon">Drive OCR chưa bật (sẽ dùng OCR tích hợp của App)</span>';
+    setDriveBanner(
+      `✅ <b>Kết nối thành công!</b> Thư mục gốc: <a href="${esc(res.rootFolder?.url || '#')}" target="_blank" rel="noopener"><b>📁 ${esc(res.rootFolder?.name || 'CHKN_QuanTri_DuLieu')}</b></a> · ` +
+      `<a href="${esc(res.folders?.inbox || '#')}" target="_blank" rel="noopener">📥 Mở Hộp thư QĐ</a> · ${ocrNote}` +
+      (res.pendingInboxCount ? ` · <b style="color:var(--err)">Có ${res.pendingInboxCount} file QĐ đang chờ duyệt!</b>` : ''),
+      'ok'
+    );
+    showToast('Đã kết nối thành công với Google Drive!');
+    refreshDriveBackupList();
+    // Máy mới / điện thoại chưa có dữ liệu → TỰ ĐỘNG kéo dữ liệu từ Drive về ngay
+    if (isLocalDataEmpty() && res.coreUpdatedAt) {
+      await pullAllFromDrive();
+    } else if (res.coreUpdatedAt) {
+      setDriveBanner(document.getElementById('driveStatusBanner').innerHTML +
+        `<div style="margin-top:6px">☁️ Drive đang có dữ liệu (cập nhật ${esc(new Date(res.coreUpdatedAt).toLocaleString('vi-VN'))}). ` +
+        `<button class="btn sm teal" onclick="pullAllFromDrive()">⬇️ Tải dữ liệu từ Drive về máy này</button></div>`, 'ok');
+    }
+    if (res.pendingInboxCount > 0) checkDriveInbox(false);
+  } catch (err) {
+    const rawMsg = String(err && err.message ? err.message : err);
+    if (/failed to fetch|networkerror|load failed/i.test(rawMsg)) {
+      const testUrl = `${chk.url}?action=ping&pin=${encodeURIComponent(driveCfg.pin)}`;
+      setDriveBanner(
+        `❌ <b>Không kết nối được Apps Script (Failed to fetch)</b> — Thường do 1 trong 3 nguyên nhân sau:<br>` +
+        `1️⃣ Khi Deploy Apps Script, mục <b>"Người có quyền truy cập" (Who has access)</b> chưa chọn <b>"Bất kỳ ai" (Anyone)</b> (nếu để <i>Chỉ mình tôi</i> Google sẽ chặn CORS).<br>` +
+        `2️⃣ Link chưa phải link <code>.../exec</code> chính thức hoặc chưa cấp quyền Google Drive sau khi Deploy.<br>` +
+        `3️⃣ Trình duyệt chặn kết nối từ tệp cục bộ hoặc mất mạng.<br>` +
+        `<div style="margin-top:6px"><a class="btn sm teal" href="${esc(testUrl)}" target="_blank" rel="noopener">🔍 Bấm mở thử link Web App trong tab mới ↗</a> <span class="small muted">(Nếu tab mới hiện <code>{"ok":true,...}</code> là Bridge đã sống; nếu bắt đăng nhập Google nghĩa là Deploy chưa chọn <b>Anyone</b>!)</span></div>`,
+        'err'
+      );
+    } else {
+      setDriveBanner(`❌ <b>Không kết nối được Drive:</b> ${esc(rawMsg)}`, 'err');
+    }
+  }
+}
+
+async function pushAllToDrive(alsoBackup = true) {
+  if (!isDriveBridgeConfigured()) { switchTab('sync'); return alert('Hãy cấu hình Web App URL & Mã PIN Google Drive ở Tab 9 trước.'); }
+  try {
+    // Chống ghi đè: máy đang TRỐNG mà Drive đã có dữ liệu → không cho đẩy dữ liệu rỗng lên
+    if (isLocalDataEmpty()) {
+      const meta = await callDriveBridge('getMeta');
+      if (meta.coreUpdatedAt) {
+        if (confirm('⚠️ Máy này CHƯA có dữ liệu nhân sự, trong khi Google Drive đã có dữ liệu.\n\nBấm OK để TẢI dữ liệu từ Drive về máy này (khuyến nghị).\nBấm Hủy để dừng (không ghi đè Drive).')) {
+          return pullAllFromDrive();
+        }
+        setDriveBanner('⛔ Đã dừng: không đẩy dữ liệu rỗng lên Drive để tránh mất dữ liệu.', 'warn');
+        return;
+      }
+    }
+    setDriveBanner('⏳ Đang kiểm tra phiên bản & đồng bộ Tầng 1 (Core) lên Google Drive...', '');
+    const core = buildCoreSyncPayload();
+    const res = await callDriveBridge('pushCore', { payload: core, alsoBackup: !!alsoBackup });
+
+    let mediaMsg = '';
+    const media = buildMediaSyncPayload();
+    if (media.avatarCount > 0 && media.mediaHash !== driveCfg.lastMediaHash) {
+      await callDriveBridge('pushMedia', { payload: media });
+      driveCfg.lastMediaHash = media.mediaHash;
+      mediaMsg = ` + cập nhật ${media.avatarCount} ảnh thẻ 3×4`;
+    }
+    driveCfg.lastSyncAt = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+    try { localStorage.setItem(DRIVE_CFG_KEY, JSON.stringify(driveCfg)); } catch (_) {}
+    updateDriveBadgesUi();
+    markSynced(`Đã đồng bộ Drive (${driveCfg.lastSyncAt})`);
+    setDriveBanner(`✅ <b>Đẩy dữ liệu lên Drive thành công</b> lúc ${driveCfg.lastSyncAt}${mediaMsg}${res.backupName ? ` · Đã lưu thêm bản dự phòng <code>${esc(res.backupName)}</code>` : ''}.`, 'ok');
+    showToast(`Đã đồng bộ lên Google Drive${mediaMsg}!`);
+    renderDashboardTab();
+  } catch (err) {
+    setDriveBanner(`❌ Lỗi đẩy dữ liệu lên Drive: ${esc(err.message || err)}`, 'err');
+    alert('Lỗi đồng bộ lên Drive: ' + (err.message || err));
+  }
+}
+
+async function pullAllFromDrive() {
+  if (!isDriveBridgeConfigured()) { switchTab('sync'); return alert('Hãy cấu hình Web App URL & Mã PIN Google Drive ở Tab 9 trước.'); }
+  try {
+    setDriveBanner('⏳ Đang tải dữ liệu mới nhất từ Google Drive...', '');
+    const coreRes = await callDriveBridge('pullCore');
+    if (!coreRes.data) {
+      setDriveBanner('⚠️ Chưa có file <code>CHKN_Core_Latest.json</code> trên Drive. Hãy bấm <b>Đẩy dữ liệu lên Drive</b> từ máy chính trước.', 'warn');
+      return;
+    }
+    await applyCoreSyncPayload(coreRes.data);
+
+    let mediaNote = '';
+    const meta = await callDriveBridge('getMeta');
+    if (meta.mediaHash && meta.mediaHash !== driveCfg.lastMediaHash) {
+      const mRes = await callDriveBridge('pullMedia');
+      if (mRes.data) {
+        const cnt = await applyMediaSyncPayload(mRes.data);
+        if (cnt) mediaNote = ` + ${cnt} ảnh thẻ 3×4`;
+      }
+    }
+    driveCfg.lastSyncAt = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+    try { localStorage.setItem(DRIVE_CFG_KEY, JSON.stringify(driveCfg)); } catch (_) {}
+    updateDriveBadgesUi();
+    markSynced(`Đã kéo từ Drive (${driveCfg.lastSyncAt})`);
+    setDriveBanner(`✅ <b>Đã tải dữ liệu mới nhất từ Drive</b> (${records.length} hồ sơ, ${state.staff.length} nhân sự trực${mediaNote}).`, 'ok');
+    showToast(`Đã đồng bộ về máy (${records.length} hồ sơ${mediaNote})!`);
+    renderDashboardTab();
+  } catch (err) {
+    setDriveBanner(`❌ Lỗi tải dữ liệu từ Drive: ${esc(err.message || err)}`, 'err');
+    alert('Lỗi tải từ Drive: ' + (err.message || err));
+  }
+}
+
+function quickDriveSyncAction() {
+  if (!isDriveBridgeConfigured()) {
+    switchTab('sync');
+    showToast('Hãy dán Web App URL & Mã PIN để kích hoạt đồng bộ Google Drive', 'warn');
+    return;
+  }
+  if (isLocalDataEmpty()) return pullAllFromDrive();
+  pushAllToDrive(true);
+}
+
+function isLocalDataEmpty() {
+  return (!Array.isArray(records) || records.length === 0) && (!state.staff || state.staff.length === 0);
+}
+
+async function createDriveSnapshotBackup() {
+  if (!isDriveBridgeConfigured()) return alert('Hãy kết nối Google Drive ở trên trước.');
+  try {
+    const res = await callDriveBridge('createBackup', { payload: buildCoreSyncPayload() });
+    showToast(`Đã tạo bản sao lưu ${res.name} trên Drive!`);
+    refreshDriveBackupList();
+  } catch (err) {
+    alert('Lỗi tạo bản sao lưu: ' + (err.message || err));
+  }
+}
+
+async function refreshDriveBackupList() {
+  const box = document.getElementById('driveBackupsList');
+  if (!box || !isDriveBridgeConfigured()) return;
+  box.innerHTML = '⏳ Đang tải danh sách bản sao lưu từ <code>02_SaoLuu_DinhKy/</code>...';
+  try {
+    const res = await callDriveBridge('listBackups');
+    const list = res.backups || [];
+    if (!list.length) {
+      box.innerHTML = 'Chưa có bản sao lưu nào trong <code>02_SaoLuu_DinhKy/</code>. Bấm <b>"📸 Tạo bản sao lưu ngay"</b> để lưu bản đầu tiên.';
+      return;
+    }
+    box.innerHTML = `<div style="display:flex;flex-direction:column;gap:6px">${list.slice(0, 12).map(b => `
+      <div class="row center between" style="padding:7px 10px;border:1px solid var(--ln);border-radius:8px;background:var(--sf-2)">
+        <div>
+          <b>${esc(b.name)}</b> <span class="muted">(${fmtBytesKB(b.size)} · ${new Date(b.updatedAt).toLocaleString('vi-VN')})</span>
+        </div>
+        <div class="row center" style="gap:6px">
+          <a class="btn sm ghost" href="${esc(b.url)}" target="_blank" rel="noopener">Mở Drive</a>
+          <button type="button" class="btn sm teal" data-bid="${esc(b.id)}" data-bname="${esc(b.name)}" onclick="restoreDriveBackupById(this.dataset.bid, this.dataset.bname)">↩️ Khôi phục</button>
+        </div>
+      </div>
+    `).join('')}</div>`;
+  } catch (err) {
+    box.innerHTML = `<span style="color:var(--err)">Lỗi tải danh sách sao lưu: ${esc(err.message || err)}</span>`;
+  }
+}
+
+async function restoreDriveBackupById(fileId, name) {
+  if (!confirm(`Khôi phục toàn bộ dữ liệu từ bản sao lưu "${name}" trên Google Drive?\n(Dữ liệu hiện tại trên máy sẽ được thay thế bằng bản sao lưu này.)`)) return;
+  try {
+    const res = await callDriveBridge('restoreBackup', { fileId });
+    if (res.data) {
+      await applyCoreSyncPayload(res.data);
+      showToast(`Đã khôi phục thành công từ ${name}!`);
+      renderDashboardTab();
+    }
+  } catch (err) {
+    alert('Lỗi khôi phục bản sao lưu: ' + (err.message || err));
+  }
+}
+
+function copyDriveBridgeHint() {
+  alert(
+    'HƯỚNG DẪN CÀI CẦU NỐI GOOGLE DRIVE (CHỈ 3 PHÚT):\n\n' +
+    '1. Mở file CHKN_Drive_Bridge.gs trên Google Drive (hoặc GitHub) -> Copy toàn bộ mã.\n' +
+    '2. Truy cập https://script.google.com -> bấm "Dự án mới" -> dán mã -> đổi SECRET_PIN thành mã riêng của bạn.\n' +
+    '3. (Để đọc PDF scan/Ảnh siêu chuẩn) Cột trái mục Dịch vụ (Services) -> bấm "+" -> chọn "Drive API" -> Thêm.\n' +
+    '4. Bấm "Triển khai" (Deploy) -> "Ứng dụng web" -> Thực thi: Tôi | Truy cập: Bất kỳ ai -> Copy link dán vào ô Web App URL ở Tab 9!\n' +
+    '5. (Tùy chọn tự quét ngầm Hộp thư QĐ) Vào "Trình kích hoạt" (Triggers) -> thêm hàm scanInboxTrigger chạy mỗi 5–10 phút.'
+  );
+}
+
+/* ==========================================================================
+   HỘP THƯ QUYẾT ĐỊNH ĐÀO TẠO TỰ ĐỘNG (05_HopThu_QuyetDinh_DaoTao)
+   Tự phát hiện biến động · Đọc văn bản · Đối chiếu nhân sự · Tự tạo môn mới
+   ========================================================================== */
+function extractNewSubjectNameFromText(fullText, fileName = '') {
+  const clean = String(fullText || '').replace(/\r/g, '\n');
+  const patterns = [
+    /(?:về việc|v\/v)\s*(?:công nhận kết quả|cấp chứng chỉ|hoàn thành)[^.\n]{4,110}/i,
+    /(?:khóa\s*(?:đào tạo|huấn luyện|bồi dưỡng)|chuyên đề|lớp\s*(?:đào tạo|huấn luyện))\s*[:\-–]?\s*([^\n.;(]{5,95})/i,
+    /(?:môn học|nội dung huấn luyện)\s*[:\-–]?\s*([^\n.;(]{5,95})/i
+  ];
+  for (const rx of patterns) {
+    const m = clean.match(rx);
+    if (m) {
+      let cand = (m[1] || m[0]).replace(/^(về việc|v\/v)\s*/i, '').replace(/^(công nhận kết quả|cấp chứng chỉ|hoàn thành)\s*/i, '').replace(/\s+/g, ' ').trim();
+      if (cand.length >= 6 && cand.length <= 95) return cand.charAt(0).toUpperCase() + cand.slice(1);
+    }
+  }
+  const baseName = String(fileName || '').replace(/\.[^.]+$/, '').replace(/[_\-]+/g, ' ').trim();
+  return baseName || 'Chuyên đề đào tạo mới';
+}
+
+function analyzeInboxDecisionItem(rawItem) {
+  const text = String(rawItem.text || '');
+  const normTxt = norm(text);
+
+  // 1. Trích Số Quyết định & Ngày ký
+  const qdMatch = text.match(/(\d{1,5}\s*\/\s*QĐ[\w\-–Đđ]+)/i) || text.match(/Số\s*[:.]?\s*([\w\/\-–Đđ]{4,30})/i);
+  const decisionNo = qdMatch ? qdMatch[1].replace(/\s+/g, '') : '';
+  const dateVi = text.match(/ngày\s*(\d{1,2})\s*tháng\s*(\d{1,2})\s*năm\s*(20\d{2})/i);
+  const dateSlash = text.match(/\b(\d{1,2})\/(\d{1,2})\/(20\d{2})\b/);
+  let signDate = '';
+  let year = String(new Date().getFullYear());
+  if (dateVi) {
+    signDate = `${pad2(+dateVi[1])}/${pad2(+dateVi[2])}/${dateVi[3]}`;
+    year = dateVi[3];
+  } else if (dateSlash) {
+    signDate = `${pad2(+dateSlash[1])}/${pad2(+dateSlash[2])}/${dateSlash[3]}`;
+    year = dateSlash[3];
+  } else {
+    const yAny = text.match(/\b(202[2-9]|203\d)\b/);
+    if (yAny) year = yAny[1];
+  }
+
+  // 2. Nhận diện Chuyên đề / Môn học (đã có trong subjectCatalog hay MÔN HỌC MỚI?)
+  let matchedSubject = null;
+  const kwRules = [
+    [1, /ly thuyet chua chay/],
+    [2, /thuc hanh chua chay/],
+    [3, /kien thuc chung hang khong|ktchkdd/],
+    [4, /an toan ve sinh lao dong|atvsld/],
+    [5, /hang hoa nguy hiem|\bhnh\b|hnh7r/],
+    [6, /an toan hang khong|an toan san do|\bathk\b/],
+    [7, /an ninh hang khong|an kvhc|an-kvhc/],
+    [8, /dieu khien xe o to|qlc2/],
+    [9, /dieu khien xe chua chay|qlc6/],
+    [10, /quan ly an toan|\bsms\b/],
+    [11, /resqtec|cuu ho tau bay/],
+    [12, /kiem tra pccc|dh pccc|t06-tt1/]
+  ];
+  for (const [sttId, rx] of kwRules) {
+    if (rx.test(normTxt)) {
+      matchedSubject = subjectCatalog.find(s => s.stt === sttId) || null;
+      if (matchedSubject) break;
+    }
+  }
+  if (!matchedSubject) {
+    for (const s of subjectCatalog) {
+      const core = norm(s.name).replace(/\([^)]*\)/g, '').trim();
+      if (core.length >= 8 && normTxt.includes(core)) { matchedSubject = s; break; }
+    }
+  }
+
+  const cycMatch = text.match(/(?:định kỳ|đk|hiệu lực|chu kỳ)\s*[:.]?\s*(\d)\s*năm/i);
+  const detectedCycle = matchedSubject ? (matchedSubject.cycle || 3) : (cycMatch ? Number(cycMatch[1]) : 3);
+  const isNewSubject = !matchedSubject;
+  const proposedSubjectName = matchedSubject ? matchedSubject.name : extractNewSubjectNameFromText(text, rawItem.name);
+
+  let retrain = '';
+  const yrNum = Number(year);
+  if (signDate && /^\d{2}\/\d{2}\/\d{4}$/.test(signDate)) {
+    retrain = `${signDate.slice(0, 6)}${yrNum + detectedCycle}`;
+  } else if (yrNum >= 2000) {
+    retrain = String(yrNum + detectedCycle);
+  }
+
+  // 3. Đối chiếu danh sách nhân sự đang quản lý (records)
+  const lines = text.split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const matches = [];
+  const seenMnv = new Set();
+  for (const r of records) {
+    const cleanM = extractCleanMnv(r.mnv);
+    const nName = norm(r.hoTen);
+    if (!nName || nName.length < 4) continue;
+    let hitLine = '';
+    let confidence = '';
+    for (const ln of lines) {
+      const nLn = norm(ln);
+      if (cleanM && !/^AUTO/i.test(cleanM) && nLn.includes(cleanM.replace(/^0+/, '')) && nLn.includes(nName.split(' ').pop())) {
+        hitLine = ln; confidence = '100% (MNV + Tên)'; break;
+      }
+      if (nLn.includes(nName)) {
+        hitLine = ln; confidence = '100% (Khớp họ tên)'; break;
+      }
+    }
+    if (!hitLine) continue;
+    if (seenMnv.has(r.mnv)) continue;
+    seenMnv.add(r.mnv);
+
+    const codeMatch = hitLine.match(/(\b20\d{2}\/[A-Z0-9\-Đđ\/]{5,40}\b)/i) || hitLine.match(/(?:Mã\s*[:.]?\s*)([A-Z0-9\-Đđ\/]{4,35})/i);
+    const curTr = matchedSubject ? (r.trainings || []).find(t => t.stt === matchedSubject.stt) : null;
+    const prevYr = curTr ? Number((String(curTr.namHoc || '').match(/\b(20\d{2})\b/) || [])[1] || 0) : 0;
+    const isDowngrade = prevYr > 0 && yrNum > 0 && prevYr > yrNum;
+
+    matches.push({
+      mnv: r.mnv,
+      hoTen: r.hoTen,
+      chucVu: r.chucVu || '',
+      confidence,
+      courseCode: codeMatch ? codeMatch[1].trim() : '',
+      prevYear: curTr?.namHoc || 'Chưa học',
+      prevRetrain: curTr?.daoTaoLai || '',
+      isDowngrade,
+      checked: !isDowngrade,
+      rawLine: hitLine.slice(0, 140)
+    });
+  }
+
+  return {
+    ...rawItem,
+    decisionNo,
+    signDate,
+    year,
+    retrain,
+    detectedCycle,
+    isNewSubject,
+    matchedSubjectStt: matchedSubject ? matchedSubject.stt : null,
+    proposedSubjectName,
+    matches
+  };
+}
+
+function updateInboxBadges() {
+  const cnt = pendingInboxItems.length;
+  const bdg = document.getElementById('bdgInbox');
+  if (bdg) { bdg.textContent = String(cnt); bdg.hidden = cnt === 0; }
+  const dashBox = document.getElementById('dashInboxAlert');
+  if (dashBox) {
+    if (cnt > 0) {
+      const totalMatched = pendingInboxItems.reduce((s, it) => s + (it.matches ? it.matches.length : 0), 0);
+      dashBox.innerHTML = `
+        <div class="row center between">
+          <div>
+            <b>🔔 Phát hiện ${cnt} file Quyết định đào tạo mới trong Hộp thư Google Drive!</b>
+            — Tự động đối chiếu khớp <b>${totalMatched} lượt nhân sự</b> đang quản lý.
+          </div>
+          <button type="button" class="btn sm teal" onclick="openInboxModal()">📥 Xem &amp; Xác nhận ngay</button>
+        </div>
+      `;
+      dashBox.classList.add('show');
+    } else {
+      dashBox.classList.remove('show');
+    }
+  }
+}
+
+async function checkDriveInbox(showFeedback = false) {
+  if (!isDriveBridgeConfigured()) {
+    if (showFeedback) {
+      const st = document.getElementById('inboxModalStatus');
+      if (st) st.innerHTML = '⚠️ Chưa kết nối Google Drive Bridge. Hãy vào <b>Tab 9 (Drive &amp; Sao lưu)</b> để dán Web App URL &amp; Mã PIN.';
+    }
+    return;
+  }
+  const st = document.getElementById('inboxModalStatus');
+  if (st) st.textContent = '⏳ Đang quét thư mục 05_HopThu_QuyetDinh_DaoTao trên Google Drive...';
+  try {
+    const res = await callDriveBridge('checkInbox');
+    const rawItems = res.items || [];
+    pendingInboxItems = rawItems.map(analyzeInboxDecisionItem);
+    updateInboxBadges();
+    renderInboxModalBody(res.inboxUrl || driveCfg.folders?.inbox || '');
+
+    // Tùy chọn tự động ghi khi khớp 100% (nếu người dùng chủ động bật)
+    if (driveCfg.autoApplyInbox && pendingInboxItems.length) {
+      for (let i = pendingInboxItems.length - 1; i >= 0; i--) {
+        const it = pendingInboxItems[i];
+        const solidMatches = it.matches.filter(m => m.checked && m.confidence.startsWith('100%'));
+        if (it.ocrOk && !it.isNewSubject && it.decisionNo && solidMatches.length > 0) {
+          await commitInboxDecisionObject(it, { silent: true });
+          pendingInboxItems.splice(i, 1);
+        }
+      }
+      updateInboxBadges();
+      renderInboxModalBody(res.inboxUrl || driveCfg.folders?.inbox || '');
+    }
+
+    if (showFeedback) {
+      showToast(pendingInboxItems.length ? `Phát hiện ${pendingInboxItems.length} Quyết định mới trong Hộp thư Drive!` : 'Hộp thư Quyết định hiện không có file mới.');
+    }
+  } catch (err) {
+    if (st) st.innerHTML = `<span style="color:var(--err)">❌ Không quét được Hộp thư Drive: ${esc(err.message || err)}</span>`;
+  }
+}
+
+function renderInboxModalBody(inboxUrl = '') {
+  const st = document.getElementById('inboxModalStatus');
+  const box = document.getElementById('inboxItemsContainer');
+  if (!box) return;
+  if (st) {
+    const linkHtml = inboxUrl ? ` · <a href="${esc(inboxUrl)}" target="_blank" rel="noopener">Mở thư mục 05_HopThu_QuyetDinh_DaoTao trên Drive ↗</a>` : '';
+    st.innerHTML = `Tìm thấy <b>${pendingInboxItems.length}</b> tệp chưa xử lý${linkHtml}`;
+  }
+  if (!pendingInboxItems.length) {
+    box.innerHTML = `<div class="drive-status-banner">✅ <b>Hộp thư trống.</b> Khi có file Quyết định công nhận kết quả đào tạo mới (PDF, ảnh chụp, Word, Excel), hãy tải vào thư mục <code>05_HopThu_QuyetDinh_DaoTao</code> trên Google Drive hoặc bấm nút <b>"⬆️ Thả file QĐ"</b> ở góc trên.</div>`;
+    return;
+  }
+
+  box.innerHTML = pendingInboxItems.map((it, idx) => {
+    const subOptions = [
+      `<option value="new"${it.isNewSubject ? ' selected' : ''}>🆕 TẠO CHUYÊN ĐỀ / CỘT MỚI (#${subjectCatalog.length + 1})</option>`,
+      ...subjectCatalog.map(s => `<option value="${s.stt}"${it.matchedSubjectStt === s.stt ? ' selected' : ''}>${s.stt}. ${esc(s.name)}</option>`)
+    ].join('');
+
+    const matchesHtml = it.matches.length
+      ? `<div class="table-wrap" style="max-height:220px"><table style="min-width:560px"><thead><tr><th style="width:32px">Chọn</th><th>MNV</th><th>Họ và tên</th><th>Hiện tại</th><th>Mã khóa học</th><th>Độ khớp</th></tr></thead><tbody>${it.matches.map((m, mi) => `
+          <tr>
+            <td style="text-align:center"><input type="checkbox" class="ibx-chk-${idx}" data-mi="${mi}" ${m.checked ? 'checked' : ''} style="width:15px;height:15px" /></td>
+            <td class="mono">${esc(m.mnv)}</td>
+            <td><b>${esc(m.hoTen)}</b><div class="small muted">${esc(m.chucVu)}</div></td>
+            <td class="small">${esc(m.prevYear)}${m.isDowngrade ? ' <span class="pill expired">Mới hơn QĐ này</span>' : ''}</td>
+            <td><input type="text" class="ibx-code-${idx}" data-mi="${mi}" value="${esc(m.courseCode)}" placeholder="Mã khóa (nếu có)" style="width:100%;padding:4px 6px" /></td>
+            <td class="small"><span class="pill valid">${esc(m.confidence)}</span></td>
+          </tr>
+        `).join('')}</tbody></table></div>`
+      : `<div class="drive-status-banner warn">${it.needsClientParse ? '⚠️ File này chưa được Google OCR đọc (hãy bật Drive API Service trong Apps Script hoặc nạp ở Tab 6 OCR).' : '⚠️ Đã đọc nội dung file nhưng chưa khớp tên nhân sự nào đang quản lý trong Tab 5.'}</div>`;
+
+    return `<div class="inbox-item-card" id="inboxCard_${idx}">
+      <div class="row center between" style="flex-wrap:wrap;gap:6px">
+        <div>
+          <b>📄 ${esc(it.name)}</b>
+          ${it.isNewSubject ? ' <span class="inbox-new-badge">🆕 Phát hiện MÔN HỌC MỚI</span>' : ' <span class="pill valid">Khớp môn đã có</span>'}
+          <span class="pill teal">Khớp ${it.matches.length}/${records.length} nhân sự</span>
+        </div>
+        <div class="row center" style="gap:6px">
+          ${it.url ? `<a class="btn sm ghost" href="${esc(it.url)}" target="_blank" rel="noopener">Xem gốc ↗</a>` : ''}
+          <button type="button" class="btn sm ghost" onclick="dismissInboxDecision(${idx})" title="Chuyển sang Da_Xu_Ly mà không sửa hồ sơ">Bỏ qua</button>
+        </div>
+      </div>
+
+      <div class="grid-2" style="gap:8px">
+        <div class="field">
+          <label>Ghi vào Chuyên đề / Môn học</label>
+          <select id="ibxSubMode_${idx}" onchange="document.getElementById('ibxNewWrap_${idx}').hidden = this.value !== 'new'">${subOptions}</select>
+        </div>
+        <div class="field">
+          <label>Số Quyết định &amp; Ngày ký</label>
+          <input type="text" id="ibxDec_${idx}" value="${esc(it.decisionNo ? `${it.decisionNo}${it.signDate ? ' ngày ' + it.signDate : ''}` : it.name)}" />
+        </div>
+        <div class="field" id="ibxNewWrap_${idx}" ${it.isNewSubject ? '' : 'hidden'}>
+          <label>Tên môn học mới (sẽ tự tạo cột mới cho toàn Đội)</label>
+          <input type="text" id="ibxNewName_${idx}" value="${esc(it.proposedSubjectName)}" />
+        </div>
+        <div class="field">
+          <label>Năm học · Hạn đào tạo lại · Chu kỳ (năm)</label>
+          <div class="row" style="gap:6px">
+            <input type="text" id="ibxYear_${idx}" value="${esc(it.year)}" placeholder="Năm học" style="width:90px" />
+            <input type="text" id="ibxRetrain_${idx}" value="${esc(it.retrain)}" placeholder="Hạn ĐT lại" style="flex:1" />
+            <input type="number" id="ibxCycle_${idx}" value="${it.detectedCycle || 3}" min="1" max="10" style="width:68px" title="Chu kỳ năm" />
+          </div>
+        </div>
+      </div>
+
+      <div class="row center between" style="flex-wrap:wrap;gap:8px">
+        <label class="small muted">Người <b>không có tên</b> trong QĐ (nếu là môn mới) gắn trạng thái:
+          <select id="ibxDefaultOther_${idx}" style="margin-left:6px;width:auto;padding:3px 6px">
+            <option value="Chưa đào tạo">Chưa đào tạo (môn bắt buộc toàn đội)</option>
+            <option value="Không đào tạo">Không đào tạo / Miễn (môn chuyên biệt)</option>
+          </select>
+        </label>
+      </div>
+
+      ${matchesHtml}
+
+      <div class="row center" style="justify-content:flex-end;gap:8px">
+        <button type="button" class="btn teal" onclick="confirmInboxDecision(${idx})">✅ Xác nhận ghi vào Hồ sơ &amp; Đồng bộ Drive</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function commitInboxDecisionObject(item, opts = {}) {
+  const {
+    subMode = item.isNewSubject ? 'new' : String(item.matchedSubjectStt),
+    newSubName = item.proposedSubjectName,
+    cycle = item.detectedCycle || 3,
+    decisionStr = item.decisionNo ? `${item.decisionNo}${item.signDate ? ' ngày ' + item.signDate : ''}` : item.name,
+    year = item.year,
+    retrain = item.retrain,
+    defaultOther = 'Chưa đào tạo',
+    selectedMatches = item.matches.filter(m => m.checked),
+    silent = false
+  } = opts;
+
+  if (!selectedMatches.length) {
+    if (!silent) alert('Chưa có nhân sự nào được tích chọn để cập nhật.');
+    return false;
+  }
+
+  // Lưu snapshot để Hoàn tác nếu cần
+  lastDeletedHrBackup = {
+    recordsSnapshot: records.map(r => JSON.parse(JSON.stringify(r))),
+    label: `cập nhật từ QĐ ${item.decisionNo || item.name}`
+  };
+
+  let targetSub;
+  let createdNew = false;
+  if (subMode === 'new') {
+    let finalName = String(newSubName || 'Chuyên đề mới').trim();
+    if (cycle > 0 && !/\(\s*ĐK/i.test(finalName) && !/\d+\s*năm/i.test(finalName)) {
+      finalName = `${finalName} (ĐK ${cycle} năm)`;
+    }
+    const nextStt = subjectCatalog.reduce((m, s) => Math.max(m, s.stt), 0) + 1;
+    targetSub = { stt: nextStt, name: finalName, cycle: Number(cycle) || 3 };
+    subjectCatalog.push(targetSub);
+    createdNew = true;
+  } else {
+    targetSub = subjectCatalog.find(s => s.stt === Number(subMode));
+  }
+  if (!targetSub) return false;
+
+  const selMap = new Map(selectedMatches.map(m => [m.mnv, m]));
+  const updatedRecords = records.map(r => {
+    const shaped = ensureRecordShape(r);
+    const trIdx = shaped.trainings.findIndex(t => t.stt === targetSub.stt);
+    const hit = selMap.get(r.mnv);
+    if (hit && trIdx >= 0) {
+      const canCuFull = hit.courseCode ? `${decisionStr} (Mã: ${hit.courseCode})` : decisionStr;
+      shaped.trainings[trIdx] = {
+        stt: targetSub.stt,
+        chuyenDe: targetSub.name,
+        namHoc: year,
+        daoTaoLai: retrain,
+        canCu: canCuFull
+      };
+      shaped.updatedAt = new Date().toISOString();
+    } else if (createdNew && trIdx >= 0) {
+      shaped.trainings[trIdx] = {
+        stt: targetSub.stt,
+        chuyenDe: targetSub.name,
+        namHoc: defaultOther,
+        daoTaoLai: defaultOther,
+        canCu: defaultOther
+      };
+    }
+    return shaped;
+  });
+
+  await saveAllToDB(updatedRecords);
+
+  // Đánh dấu xong trên Drive (chuyển file sang Da_Xu_Ly) + tự đồng bộ Core lên Drive
+  if (isDriveBridgeConfigured() && item.id) {
+    try { await callDriveBridge('markInboxDone', { fileId: item.id }); } catch (_) {}
+    try { await callDriveBridge('pushCore', { payload: buildCoreSyncPayload(), alsoBackup: false }); } catch (_) {}
+  }
+
+  const msg = createdNew
+    ? `Đã tạo chuyên đề mới #${targetSub.stt} "${targetSub.name}" & cập nhật cho ${selectedMatches.length} nhân sự!`
+    : `Đã cập nhật môn "${shortSubjectLabel(targetSub.name, targetSub.stt)}" cho ${selectedMatches.length} nhân sự!`;
+  markSynced(msg);
+  if (typeof showToast === 'function') showToast(msg);
+  return true;
+}
+
+async function confirmInboxDecision(idx) {
+  const item = pendingInboxItems[idx];
+  if (!item) return;
+  const subMode = document.getElementById(`ibxSubMode_${idx}`)?.value || 'new';
+  const newSubName = document.getElementById(`ibxNewName_${idx}`)?.value.trim() || item.proposedSubjectName;
+  const decisionStr = document.getElementById(`ibxDec_${idx}`)?.value.trim() || '';
+  const year = document.getElementById(`ibxYear_${idx}`)?.value.trim() || item.year;
+  const retrain = document.getElementById(`ibxRetrain_${idx}`)?.value.trim() || item.retrain;
+  const cycle = Number(document.getElementById(`ibxCycle_${idx}`)?.value || item.detectedCycle || 3);
+  const defaultOther = document.getElementById(`ibxDefaultOther_${idx}`)?.value || 'Chưa đào tạo';
+
+  const selectedMatches = [];
+  document.querySelectorAll(`.ibx-chk-${idx}`).forEach(chk => {
+    if (!chk.checked) return;
+    const mi = Number(chk.dataset.mi);
+    const codeEl = document.querySelector(`.ibx-code-${idx}[data-mi="${mi}"]`);
+    if (item.matches[mi]) {
+      selectedMatches.push({
+        ...item.matches[mi],
+        courseCode: codeEl ? codeEl.value.trim() : item.matches[mi].courseCode
+      });
+    }
+  });
+
+  const ok = await commitInboxDecisionObject(item, {
+    subMode, newSubName, cycle, decisionStr, year, retrain, defaultOther, selectedMatches
+  });
+  if (ok) {
+    pendingInboxItems.splice(idx, 1);
+    updateInboxBadges();
+    renderInboxModalBody(driveCfg.folders?.inbox || '');
+    renderDashboardTab();
+  }
+}
+
+async function dismissInboxDecision(idx) {
+  const item = pendingInboxItems[idx];
+  if (!item) return;
+  if (!confirm(`Chuyển file "${item.name}" sang thư mục Da_Xu_Ly mà không cập nhật hồ sơ?`)) return;
+  if (isDriveBridgeConfigured() && item.id) {
+    try { await callDriveBridge('markInboxDone', { fileId: item.id }); } catch (_) {}
+  }
+  pendingInboxItems.splice(idx, 1);
+  updateInboxBadges();
+  renderInboxModalBody(driveCfg.folders?.inbox || '');
+}
+
+function openInboxModal() {
+  document.getElementById('inboxModal')?.classList.add('open');
+  renderInboxModalBody(driveCfg.folders?.inbox || '');
+  if (isDriveBridgeConfigured()) checkDriveInbox(false);
+}
+
+function closeInboxModal() {
+  document.getElementById('inboxModal')?.classList.remove('open');
+}
+
+document.getElementById('inpInboxDirectUpload')?.addEventListener('change', async function(e) {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  if (!isDriveBridgeConfigured()) {
+    alert('Hãy cấu hình Google Drive Bridge ở Tab 9 trước (hoặc quét trực tiếp tại Tab 6 OCR).');
+    return;
+  }
+  const st = document.getElementById('inboxModalStatus');
+  if (st) st.textContent = `⏳ Đang tải "${file.name}" vào 05_HopThu_QuyetDinh_DaoTao & chạy Google OCR...`;
+  try {
+    const b64 = await blobToBase64(file);
+    await callDriveBridge('uploadToInbox', { fileName: file.name, mimeType: file.type || 'application/octet-stream', base64: b64 });
+    await checkDriveInbox(true);
+  } catch (err) {
+    alert('Lỗi tải file lên Hộp thư Drive: ' + (err.message || err));
+  }
+});
+

@@ -1,5 +1,5 @@
 {
-  "version": "1.3.1",
-  "build": "2026-11-27.4",
-  "notes": "Cập nhật hiển thị Lịch trực (màn hình, bản in A4, xuất Excel & Tổng quan): chỉ ghi tên nhân sự trực và chức danh, bỏ hiển thị số Tổ."
+  "version": "1.4.0",
+  "build": "2026-11-28.1",
+  "notes": "Tái cấu trúc mã nguồn theo từng tính năng (module CSS/JS + FEATURE_MAP.md) giúp sửa nhanh gọn, tiết kiệm token và giữ nguyên PWA offline."
 }

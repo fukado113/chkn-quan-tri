@@ -1,0 +1,1463 @@
+'use strict';
+/* ==========================================================================
+   9. CÁC HỘP THOẠI TÙY BIẾN (MODALS)
+   ========================================================================== */
+function openModal(title, bodyHtml, footHtml){
+  $('#modalTitle').textContent = title;
+  $('#modalBody').innerHTML = bodyHtml;
+  $('#modalFoot').innerHTML = footHtml;
+  $('#modalWrap').hidden = false;
+}
+function closeModal(){ $('#modalWrap').hidden = true; $('#modalBody').innerHTML = ''; $('#modalFoot').innerHTML = ''; }
+$('#btnCloseModal').onclick = closeModal;
+$('#modalWrap').addEventListener('click', e => { if (e.target === $('#modalWrap')) closeModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modalWrap').hidden) closeModal(); });
+
+/* Modal 1: Tùy biến trực tiếp 1 Ca trực (Ngày hoặc Đêm) của ngày bất kỳ */
+function openShiftCustomModal(iso, shiftIdx){
+  const dayObj = state.schedDays[iso];
+  if (!dayObj) return;
+  const sh = dayObj.shifts[shiftIdx];
+  const { evByPid } = collectScheduleStatsAndWarnings();
+  const prevNightSet = new Set();
+  const prevDay = state.schedDays[isoOf(toDayNum(iso) - 1)];
+  if (prevDay && prevDay.shifts[1]){
+    getEffectiveShiftRoster(prevDay, 1).allPresentIds.forEach(id => prevNightSet.add(id));
+  }
+
+  const mainMembers = activeMembersOfTeam(sh.team + 1);
+  const manualAbsSet = new Set(sh.manualAbsentIds || []);
+  const poolTeamNum = sh.poolTeam + 1;
+  const allOtherStaff = state.staff.filter(p => p.active && p.team !== sh.team + 1 && p.team !== 5);
+
+  const buildCandidateOptions = selectedId => {
+    const optGroupPool = [], optGroupOthers = [];
+    for (const p of allOtherStaff){
+      const lv = getLeaveOnDate(p.id, iso);
+      if (lv && p.id !== selectedId) continue;
+      const cnt = evByPid.get(p.id)?.length || 0;
+      const warn24 = shiftIdx === 0 && prevNightSet.has(p.id) ? ' ⚠️ vừa trực đêm qua' : '';
+      const label = `${p.name} (Tổ ${p.team} · ${GROUP_SHORT[p.group]}${p.atv ? ' · ATVSV' : ''} · đã TC: ${cnt}${warn24})`;
+      const tag = `<option value="${p.id}"${p.id === selectedId ? ' selected' : ''}>${esc(label)}</option>`;
+      if (p.team === poolTeamNum) optGroupPool.push(tag);
+      else optGroupOthers.push(tag);
+    }
+    return `<option value="">-- Không gán người thay --</option>` +
+      `<optgroup label="Tổ ${poolTeamNum} (${sh.poolName} - Nguồn dự phòng chuẩn)">${optGroupPool.join('')}</optgroup>` +
+      `<optgroup label="Các tổ khác (Đổi ca / Điều động đặc biệt)">${optGroupOthers.join('')}</optgroup>`;
+  };
+
+  let subsDraft = (sh.subs || []).map(s => ({ ...s }));
+  const renderModalContent = () => {
+    const staffMap = new Map(state.staff.map(p => [p.id, p]));
+    const body = `
+      <div class="row center" style="justify-content:space-between;background:var(--sf-2);padding:10px 12px;border-radius:8px">
+        <div>
+          <span class="sh-tag ${shiftIdx === 0 ? 'd' : 'n'}">Ca ${esc(sh.name)}</span>
+          <b>Ngày ${fmtDMY(iso)}</b> · Trực chính: <b>Tổ ${sh.team + 1}</b> · Dự phòng: <b>Tổ ${poolTeamNum} (${esc(sh.poolName)})</b>
+        </div>
+        <div class="row center">
+          <label class="fld" style="flex-direction:row;align-items:center;gap:6px">Quân số tối thiểu ca này:
+            <input type="number" id="mdlMinH" value="${sh.minH}" min="1" max="40" style="width:68px">
+          </label>
+          <label class="chk"><input type="checkbox" id="mdlLockDay"${dayObj.locked ? ' checked' : ''}> 🔒 Khóa ngày này</label>
+        </div>
+      </div>
+
+      <div>
+        <h3>1. Quân số Tổ ${sh.team + 1} trong ca này <span class="small muted">(bỏ tick nếu vắng đột xuất / đổi ca nghỉ)</span></h3>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:6px;margin-top:8px">
+          ${mainMembers.map(p => {
+            const lv = getLeaveOnDate(p.id, iso);
+            const checked = !lv && !manualAbsSet.has(p.id);
+            return `<label class="chk" style="padding:5px 8px;border:1px solid var(--ln-soft);border-radius:6px;background:var(--sf-2)">
+              <input type="checkbox" class="mdl-main-chk" data-pid="${p.id}" ${checked ? 'checked' : ''} ${lv ? 'disabled' : ''}>
+              <span>${esc(p.name)} <span class="muted small">(${GROUP_SHORT[p.group]}${p.atv ? '·ATV' : ''})</span> ${lv ? `<span class="pill bad">${esc(lv.code)}</span>` : ''}</span>
+            </label>`;
+          }).join('')}
+        </div>
+      </div>
+
+      <div>
+        <div class="row center" style="justify-content:space-between">
+          <h3>2. Danh sách người Tăng cường / Trực thay (${subsDraft.filter(s => s.rPid).length} người)</h3>
+          <button class="btn sm teal" type="button" id="mdlAddExtraSub">+ Thêm người trực bổ sung (cao điểm / đổi ca)</button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px" id="mdlSubsList">
+          ${subsDraft.length ? subsDraft.map((s, idx) => {
+            const aP = s.aPid ? staffMap.get(s.aPid) : null;
+            return `<div class="row center" style="padding:8px;border:1px solid var(--ln);border-radius:7px;background:var(--sf-2)">
+              <div style="min-width:170px;font-size:12.5px">
+                ${aP ? `Thay cho: <b>${esc(aP.name)}</b> <span class="muted">(${GROUP_SHORT[aP.group]}${aP.atv ? '·ATV' : ''})</span>` : `<b>Tăng cường bổ sung</b>`}
+              </div>
+              <div style="flex:1;min-width:240px">
+                <select class="mdl-sub-sel" data-idx="${idx}">${buildCandidateOptions(s.rPid)}</select>
+              </div>
+              <input type="text" class="mdl-sub-why" data-idx="${idx}" value="${esc(s.why || 'Tăng cường')}" placeholder="Lý do" style="width:130px;font-size:12px">
+              ${!aP ? `<button type="button" class="btn ghost sm mdl-sub-del" data-idx="${idx}">✕</button>` : ''}
+            </div>`;
+          }).join('') : '<p class="small muted">Chưa có lượt tăng cường nào trong ca này.</p>'}
+        </div>
+      </div>
+    `;
+    const foot = `
+      <button type="button" class="btn" id="mdlCancel">Hủy</button>
+      <button type="button" class="btn primary" id="mdlSaveShift">Lưu tùy biến &amp; Cập nhật Chấm công</button>
+    `;
+    openModal(`Tùy biến Ca ${sh.name} – Ngày ${fmtDMY(iso)}`, body, foot);
+
+    $('#mdlCancel').onclick = closeModal;
+    $$('.mdl-main-chk').forEach(chk => {
+      chk.onchange = () => {
+        const pid = +chk.dataset.pid;
+        if (!chk.checked){
+          manualAbsSet.add(pid);
+          if (!subsDraft.some(s => s.aPid === pid)) subsDraft.push({ aPid: pid, rPid: null, why: 'Đổi ca / Vắng đột xuất', manual: true });
+        } else {
+          manualAbsSet.delete(pid);
+          subsDraft = subsDraft.filter(s => s.aPid !== pid);
+        }
+        renderModalContent();
+      };
+    });
+    $$('.mdl-sub-sel').forEach(sel => {
+      sel.onchange = () => {
+        const idx = +sel.dataset.idx;
+        subsDraft[idx].rPid = sel.value ? +sel.value : null;
+        subsDraft[idx].manual = true;
+      };
+    });
+    $$('.mdl-sub-why').forEach(inp => {
+      inp.oninput = () => { subsDraft[+inp.dataset.idx].why = inp.value; };
+    });
+    $$('.mdl-sub-del').forEach(btn => {
+      btn.onclick = () => { subsDraft.splice(+btn.dataset.idx, 1); renderModalContent(); };
+    });
+    $('#mdlAddExtraSub').onclick = () => {
+      subsDraft.push({ aPid: null, rPid: null, why: 'Tăng cường cao điểm', manual: true });
+      renderModalContent();
+    };
+    $('#mdlSaveShift').onclick = () => {
+      sh.minH = Math.max(1, +$('#mdlMinH').value || 9);
+      dayObj.locked = $('#mdlLockDay').checked;
+      sh.manualAbsentIds = Array.from(manualAbsSet);
+      sh.subs = subsDraft;
+      saveState();
+      closeModal();
+      renderAll();
+    };
+  };
+  renderModalContent();
+}
+
+/* Modal 2: Chỉnh sửa cá biệt 1 ô trên bảng chấm công Mẫu 1 hoặc Mẫu 3 */
+function openCellOverrideModal(pid, dom, sheetKind){
+  const person = state.staff.find(p => p.id === pid);
+  if (!person) return;
+  const y = state.config.attYear, m = state.config.attMonth;
+  const ovKey = `${pid}:${y}-${m}:${dom}:${sheetKind}`;
+  const curOv = state.cellOverrides[ovKey];
+  const presets = sheetKind === 'm1'
+    ? ['12', '6', '8', 'NB', 'F', 'CT', 'OM', 'TS', 'LE', 'KO', '']
+    : ['2', '6', '8', ''];
+
+  openModal(
+    `Chỉnh ô chấm công ${sheetKind === 'm1' ? 'Mẫu 1' : 'Mẫu 3'} – Ngày ${pad2(dom)}/${pad2(m)}/${y}`,
+    `<p>Nhân sự: <b>${esc(person.name)}</b> (${person.team === 5 ? 'Hành chính' : 'Tổ ' + person.team})</p>
+     <label class="fld">Giá trị ghi vào ô (để trống nếu muốn xóa trắng ô này):
+       <input id="mdlCellVal" value="${esc(curOv !== undefined ? curOv : '')}" placeholder="Nhập số giờ (12, 6, 8, 4...) hoặc ký hiệu (F, CT, OM, NB...)">
+     </label>
+     <div class="row center">
+       <span class="small muted">Chọn nhanh:</span>
+       ${presets.map(v => `<button type="button" class="btn sm mdl-preset" data-v="${v}">${v === '' ? 'Để trống' : v}</button>`).join('')}
+     </div>`,
+    `${curOv !== undefined ? `<button type="button" class="btn ghost" id="mdlResetCell">Khôi phục theo Lịch trực</button>` : ''}
+     <button type="button" class="btn" id="mdlCancelCell">Hủy</button>
+     <button type="button" class="btn primary" id="mdlSaveCell">Lưu ô này</button>`
+  );
+  $('#mdlCancelCell').onclick = closeModal;
+  $$('.mdl-preset').forEach(b => { b.onclick = () => { $('#mdlCellVal').value = b.dataset.v; }; });
+  if ($('#mdlResetCell')){
+    $('#mdlResetCell').onclick = () => {
+      delete state.cellOverrides[ovKey];
+      saveState(); closeModal(); renderAttendanceTab();
+    };
+  }
+  $('#mdlSaveCell').onclick = () => {
+    const raw = $('#mdlCellVal').value.trim().toUpperCase();
+    state.cellOverrides[ovKey] = raw;
+    saveState(); closeModal(); renderAttendanceTab();
+  };
+}
+
+/* Modal 3: Nhập lịch trực từ file .docx / .xlsx bên ngoài vào hệ thống */
+function openImportScheduleModal(){
+  openModal(
+    'Nhập lịch trực từ file Word (.docx) hoặc Excel (.xlsx)',
+    `<p class="small muted">Tính năng dùng khi bạn có sẵn file lịch tuần/tháng trên Word hoặc Excel. Hệ thống sẽ đọc bảng (xử lý cả ô gộp), đối chiếu chính xác dấu tiếng Việt với danh bạ hiện tại và chuyển thành các ngày lịch đã khóa.</p>
+     <input type="file" id="mdlExtSchedFiles" accept=".docx,.xlsx" multiple>
+     <div id="mdlExtPreview"></div>`,
+    `<button type="button" class="btn" id="mdlExtClose">Đóng</button>
+     <button type="button" class="btn primary" id="mdlExtApply" disabled>Áp dụng vào Lịch trực</button>`
+  );
+  $('#mdlExtClose').onclick = closeModal;
+  let parsedDays = [], manualMap = {};
+
+  const splitRawNames = txt => {
+    const out = [];
+    for (let line of String(txt || '').split(/\r?\n/)){
+      line = line.replace(/\u00a0/g, ' ').trim();
+      if (!line || /^(?:tr[aạ]m|t[oổ]|k[ií]p)\s*\d*$/iu.test(line)) continue;
+      line = line.replace(/^(?:tr[aạ]m|t[oổ]|k[ií]p)\s*\d+\s*[:\-–]?\s*/iu, '').replace(/^\d+[.)/]\s*/, '');
+      for (let part of line.split(/\s+[-–—]\s*|\s*[;,]\s*/)){
+        part = part.replace(/[\(\[][^\)\]]*[\)\]]/g, '').replace(/^[\s\-–—•*·:+]+|[\s\-–—•*·:+]+$/g, '').trim();
+        if (part.length >= 2 && /\p{L}/u.test(part)) out.push(part);
+      }
+    }
+    return out;
+  };
+
+  const refreshExtPreview = () => {
+    if (!parsedDays.length) return;
+    const byNorm = new Map();
+    state.staff.filter(p => p.active).forEach(p => {
+      const k = normVN(p.name);
+      (byNorm.get(k) || byNorm.set(k, []).get(k)).push(p);
+    });
+    const rawNames = new Map();
+    parsedDays.forEach(d => {
+      splitRawNames(d.ngay).forEach(n => rawNames.set(normVN(n), n));
+      splitRawNames(d.dem).forEach(n => rawNames.set(normVN(n), n));
+    });
+    const unresolved = [];
+    for (const [nk, raw] of rawNames){
+      if (manualMap[nk]) continue;
+      const hits = byNorm.get(nk) || [];
+      if (hits.length !== 1) unresolved.push({ nk, raw, hits });
+    }
+    let h = `<div class="msg ${unresolved.length ? 'warn' : 'ok'} small">Đọc được <b>${parsedDays.length} ngày</b> (${fmtDMY(parsedDays[0].iso)} → ${fmtDMY(parsedDays[parsedDays.length - 1].iso)}). ${unresolved.length ? `Cần xác nhận <b>${unresolved.length} tên</b> bên dưới:` : 'Tất cả họ tên đã khớp chính xác 100%!'}</div>`;
+    if (unresolved.length){
+      const opts = `<option value="">-- Chọn nhân sự --</option><option value="skip">Bỏ qua người này</option>` +
+        state.staff.filter(p => p.active).map(p => `<option value="${p.id}">${esc(p.name)} (Tổ ${p.team}${p.code ? ' · ' + p.code : ''})</option>`).join('');
+      h += `<div class="sc" style="max-height:240px;margin-top:8px"><table><tr><th>Tên trong file</th><th>Gán vào nhân sự</th></tr>${unresolved.map(u =>
+        `<tr><td><b>${esc(u.raw)}</b><br><span class="small muted">${u.hits.length > 1 ? 'Trùng nhiều người cùng tên' : 'Chưa khớp chính xác dấu'}</span></td><td><select class="ext-map-sel" data-nk="${esc(u.nk)}">${opts}</select></td></tr>`
+      ).join('')}</table></div>`;
+    }
+    $('#mdlExtPreview').innerHTML = h;
+    $('#mdlExtApply').disabled = unresolved.length > 0;
+    $$('.ext-map-sel').forEach(sel => {
+      sel.onchange = () => { if (sel.value) manualMap[sel.dataset.nk] = sel.value; refreshExtPreview(); };
+    });
+  };
+
+  $('#mdlExtSchedFiles').onchange = async e => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    try {
+      const map = new Map();
+      for (const f of files){
+        const ds = await parseExternalScheduleDoc(f);
+        ds.forEach(d => map.set(d.iso, d));
+      }
+      parsedDays = Array.from(map.values()).sort((a, b) => a.dn - b.dn);
+      if (!parsedDays.length) throw new Error('Không tìm thấy dòng ngày hợp lệ trong bảng.');
+      refreshExtPreview();
+    } catch (err){
+      $('#mdlExtPreview').innerHTML = `<div class="msg bad small">${esc(err.message || err)}</div>`;
+    }
+  };
+
+  $('#mdlExtApply').onclick = () => {
+    const byNorm = new Map();
+    state.staff.filter(p => p.active).forEach(p => { const k = normVN(p.name); (byNorm.get(k) || byNorm.set(k, []).get(k)).push(p); });
+    const resolvePid = raw => {
+      const nk = normVN(raw);
+      if (manualMap[nk]) return manualMap[nk] === 'skip' ? null : +manualMap[nk];
+      const hits = byNorm.get(nk) || [];
+      return hits.length === 1 ? hits[0].id : null;
+    };
+    const staffMap = new Map(state.staff.map(p => [p.id, p]));
+
+    for (const d of parsedDays){
+      const dayPids = Array.from(new Set(splitRawNames(d.ngay).map(resolvePid).filter(Boolean)));
+      const nightPids = Array.from(new Set(splitRawNames(d.dem).map(resolvePid).filter(Boolean)));
+      // Đoán Tổ chính của Ca Ngày & Ca Đêm dựa trên đa số thành viên có mặt
+      const guessTeam = pids => {
+        const cnt = [0, 0, 0, 0];
+        pids.forEach(id => { const tm = staffMap.get(id)?.team; if (tm >= 1 && tm <= 4) cnt[tm - 1]++; });
+        return cnt.indexOf(Math.max(...cnt));
+      };
+      const tDay = guessTeam(dayPids), tNight = (tDay === guessTeam(nightPids) ? (tDay + 1) % 4 : guessTeam(nightPids));
+      const rem = [0, 1, 2, 3].filter(t => t !== tDay && t !== tNight);
+      const buildImportedShift = (sIdx, sName, pName, mainT, poolT, pids) => {
+        const mainMembers = activeMembersOfTeam(mainT + 1);
+        const mainSet = new Set(mainMembers.map(p => p.id));
+        const presentSet = new Set(pids);
+        const manualAbsentIds = mainMembers.filter(p => !presentSet.has(p.id) && !getLeaveOnDate(p.id, d.iso)).map(p => p.id);
+        const subs = pids.filter(id => !mainSet.has(id)).map(id => ({ aPid: null, rPid: id, why: 'Nhập từ file lịch', manual: true }));
+        return { idx: sIdx, name: sName, poolName: pName, team: mainT, poolTeam: poolT, minH: state.config.minH, manualAbsentIds, subs };
+      };
+      state.schedDays[d.iso] = {
+        iso: d.iso, locked: true,
+        teams: [tDay, tNight, rem[0] ?? 2, rem[1] ?? 3],
+        shifts: [
+          buildImportedShift(0, 'Ngày', 'Nghỉ', tDay, rem[1] ?? 3, dayPids),
+          buildImportedShift(1, 'Đêm', 'Ra ca', tNight, rem[0] ?? 2, nightPids)
+        ]
+      };
+    }
+    state.config.schedStart = parsedDays[0].iso;
+    state.config.schedDays = parsedDays[parsedDays.length - 1].dn - parsedDays[0].dn + 1;
+    const o = fromDayNum(parsedDays[0].dn);
+    state.config.attMonth = o.m; state.config.attYear = o.y;
+    saveState(); syncControlsFromState(); closeModal(); renderAll();
+  };
+}
+
+/* ==========================================================================
+   10. HIỂN THỊ GIAO DIỆN 4 PHÂN HỆ & SỰ KIỆN TƯƠNG TÁC
+   ========================================================================== */
+function switchTab(tabId){
+  const cleanId = String(tabId || '').replace(/^tab-/, '');
+  state.activeTab = cleanId;
+  $$('nav.tabs button[role="tab"]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === cleanId)));
+  const primaryMobile = new Set(['dash', 'sched', 'att', 'search']);
+  $$('#mobileBottomNav button[data-mtab]').forEach(b => {
+    const mt = b.dataset.mtab;
+    const active = primaryMobile.has(cleanId) ? (mt === cleanId) : (mt === 'more');
+    b.setAttribute('aria-selected', String(active));
+  });
+  $$('.tab-pane').forEach(p => { p.hidden = p.id !== 'tab-' + cleanId; });
+  if (cleanId === 'dash' && typeof renderDashboardTab === 'function') renderDashboardTab();
+  else if (cleanId === 'sched') renderScheduleTab();
+  else if (cleanId === 'att') renderAttendanceTab();
+  else if (cleanId === 'exp') renderTemplateStatus();
+  else if (cleanId === 'radar' && typeof renderRadar === 'function') renderRadar('all');
+  else if (cleanId === 'batch' && typeof renderBatchTable === 'function') renderBatchTable();
+  else if (cleanId === 'search' && typeof renderMainTable === 'function') renderMainTable();
+  else if (cleanId === 'sync' && typeof renderStorageTierStats === 'function') renderStorageTierStats();
+  if (typeof window !== 'undefined' && window.scrollTo) window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+function syncControlsFromState(){
+  const c = state.config;
+  $('#inpKw').value = c.kw;
+  $('#chkOnlyKw').checked = !!c.onlyKw;
+  $('#inpLeaveCodes').value = c.leaveCodes;
+  $('#inpSchedStart').value = c.schedStart;
+  $('#inpSchedDays').value = c.schedDays;
+  $('#inpMinH').value = c.minH;
+  $('#chkForceCB').checked = !!c.forceCB;
+  $('#chkForceATV').checked = !!c.forceATV;
+  $('#chkFlexATV').checked = !!c.flexATV;
+  $('#chkNo24h').checked = !!c.no24h;
+  $('#chkUseHist').checked = !!c.useHist;
+  $('#chkShowRoster').checked = c.showRoster !== false;
+  $('#chkShowStation').checked = !!c.showStation;
+  $('#selAttMonth').value = String(c.attMonth);
+  $('#inpAttYear').value = String(c.attYear);
+  $('#inpNormHours').value = String(c.normHours);
+  $('#selConflictPolicy').value = c.conflictPolicy;
+  $('#chkInferDay1').checked = !!c.inferDay1;
+  $('#inpHolidays').value = c.holidaysText || '';
+  $('#inpUnitName').value = c.unitName || 'ĐỘI CỨU HỎA KHẨN NGUY';
+}
+
+function renderRoleRules(){
+  $('#boxRoleRules').innerHTML = ['CB', 'TT', 'LX'].map(k =>
+    `<label class="fld">${esc(GROUP_NAMES[k])}<input data-rrule="${k}" value="${esc(state.config.rules[k] || '')}"></label>`
+  ).join('') + `<label class="fld">Nhân viên (NV)<input value="Tất cả chức danh còn lại" disabled></label>`;
+}
+
+function teamLabelText(t, short = false){
+  const n = Number(t) || 0;
+  if (n >= 1 && n <= 4) return short ? `Tổ ${n}` : `Tổ trực ${n}`;
+  if (n === 5) return short ? 'HC' : 'Hành chính (HC)';
+  return short ? 'Chưa xếp' : 'Chưa phân tổ';
+}
+
+function renderTeamBoard(shown, leaveDaysOf){
+  const board = $('#hrTeamBoard');
+  if (!board) return;
+  const curTf = uiState.hrTeamFilter;
+  const q = strip($('#inpFilterStaff').value || '');
+  const minH = Number(state.config.minH) || 0;
+
+  let teamKeys;
+  if (curTf === '1' || curTf === '2' || curTf === '3' || curTf === '4' || curTf === '5' || curTf === '0') {
+    teamKeys = [Number(curTf)];
+  } else {
+    teamKeys = [1, 2, 3, 4];
+    const hasHc = shown.some(p => p.team === 5) || (!q && state.staff.some(p => p.team === 5));
+    const hasUnassigned = shown.some(p => !p.team || p.team === 0);
+    if (hasHc) teamKeys.push(5);
+    if (hasUnassigned) teamKeys.push(0);
+  }
+
+  board.classList.toggle('single-team', teamKeys.length === 1);
+
+  if (!state.staff.length) {
+    board.classList.add('single-team');
+    board.innerHTML = `<div class="team-card"><div class="team-empty" style="padding:32px 16px">Chưa có nhân sự nào. Hãy bấm <b>"+ Thêm nhân sự"</b>, <b>"📂 Nạp từ Excel"</b>, <b>"🔄 Lấy từ Hồ sơ ĐT"</b> hoặc <b>"Nạp đội mẫu (37 người)"</b> ở góc trên.</div></div>`;
+    return;
+  }
+
+  const cardsHtml = teamKeys.map(t => {
+    const inTeam = shown.filter(p => (Number(p.team) || 0) === t);
+    const activeMembers = sortStaffByRank(inTeam.filter(p => p.active));
+    const inactiveMembers = sortStaffByRank(inTeam.filter(p => !p.active));
+    const ordered = activeMembers.concat(inactiveMembers);
+
+    const allTeamActive = state.staff.filter(p => p.active && (Number(p.team) || 0) === t);
+    const cbCnt = allTeamActive.filter(x => x.group === 'CB').length;
+    const ttCnt = allTeamActive.filter(x => x.group === 'TT').length;
+    const lxCnt = allTeamActive.filter(x => x.group === 'LX').length;
+    const nvCnt = allTeamActive.filter(x => x.group === 'NV').length;
+    const atvCnt = allTeamActive.filter(x => x.atv).length;
+
+    let statusPill = '';
+    if (t >= 1 && t <= 4) {
+      if (minH > 0 && allTeamActive.length < minH) {
+        statusPill = `<span class="pill warn" title="Quân số đang trực thấp hơn định biên tối thiểu (${minH} người/ca)">Thiếu ${minH - allTeamActive.length} người</span>`;
+      } else if (allTeamActive.length > 0 && ttCnt === 0 && cbCnt === 0) {
+        statusPill = `<span class="pill warn">Chưa có TT/CB</span>`;
+      } else if (allTeamActive.length > 0) {
+        statusPill = `<span class="pill ok">${allTeamActive.length} đang trực</span>`;
+      }
+    } else {
+      statusPill = `<span class="pill">${allTeamActive.length} người</span>`;
+    }
+
+    const cardCls = t === 5 ? 't-hc' : (t === 0 ? 't-unassigned' : '');
+    const rowsHtml = ordered.length
+      ? ordered.map((p, idx) => {
+          const lvD = leaveDaysOf(p.id);
+          const grp = GROUP_SHORT[p.group] || 'NV';
+          return `<div class="tm-row ${p.active ? '' : 'inactive'}" data-pid="${p.id}">
+            <div class="tm-main">
+              <span class="tm-idx">${idx + 1}.</span>
+              <div class="tm-info">
+                <div class="tm-name-line">
+                  <span class="tm-name" data-editstaff="${p.id}" title="Bấm để chỉnh sửa thông tin">${esc(p.name)}</span>
+                  <span class="grp-badge g-${esc(grp)}">${esc(grp)}</span>
+                  ${p.atv ? '<span class="tm-atv">ATVSV</span>' : ''}
+                  ${p.station ? `<span class="pill">${esc(p.station)}</span>` : ''}
+                  ${lvD ? `<span class="pill warn">Vắng ${lvD} ngày</span>` : ''}
+                  ${!p.active ? '<span class="pill">Tạm ngưng trực</span>' : ''}
+                </div>
+                <div class="tm-sub">
+                  ${p.code ? `<span>MNV: <b>${esc(p.code)}</b></span>` : ''}
+                  <span>${esc(p.title || 'Chưa nhập chức danh')}</span>
+                </div>
+              </div>
+            </div>
+            <div class="tm-actions">
+              <select class="tm-move-sel" data-quickteam="${p.id}" title="Chuyển nhanh sang tổ khác" aria-label="Chuyển tổ cho ${esc(p.name)}">
+                ${[1, 2, 3, 4].map(n => `<option value="${n}"${p.team === n ? ' selected' : ''}>Tổ ${n}</option>`).join('')}
+                <option value="5"${p.team === 5 ? ' selected' : ''}>Hành chính</option>
+                <option value="0"${!p.team ? ' selected' : ''}>Chưa xếp</option>
+              </select>
+              <button type="button" class="btn sm ghost tm-icon-btn" data-editstaff="${p.id}" title="Chỉnh sửa thông tin nhân sự">✏️</button>
+              <button type="button" class="btn sm ghost tm-icon-btn" data-delstaff="${p.id}" title="Xóa nhân sự khỏi danh sách" style="color:var(--bad)">🗑️</button>
+            </div>
+          </div>`;
+        }).join('')
+      : `<div class="team-empty">${q || curTf === 'atv' ? 'Không có nhân sự khớp bộ lọc trong tổ này.' : 'Chưa có nhân sự nào trong tổ này. Bấm <b>"+ Thêm vào Tổ"</b> ở góc phải.'}</div>`;
+
+    return `<div class="team-card ${cardCls}" data-teamcard="${t}">
+      <div class="team-card-hd">
+        <div class="team-card-title">
+          <div class="tc-name">${esc(teamLabelText(t))} ${statusPill}</div>
+          <div class="tc-meta">CB:${cbCnt} · TT:${ttCnt} · LX:${lxCnt} · NV:${nvCnt} · ATVSV:${atvCnt}${inactiveMembers.length ? ` · Ngưng trực:${inactiveMembers.length}` : ''}</div>
+        </div>
+        <button type="button" class="btn sm teal" data-addtoteam="${t}" title="Thêm nhân sự trực tiếp vào ${esc(teamLabelText(t))}">+ Thêm vào ${esc(teamLabelText(t, true))}</button>
+      </div>
+      <div class="team-card-list">${rowsHtml}</div>
+    </div>`;
+  }).join('');
+
+  board.innerHTML = cardsHtml;
+}
+
+function renderHrTab(){
+  const activeList = state.staff.filter(p => p.active);
+  $('#bdgHr').textContent = `${activeList.length} người`;
+
+  // Cảnh báo trùng tên
+  const dups = getDuplicateNameGroups();
+  $('#dupNameWarn').innerHTML = dups.length
+    ? `<div class="msg warn small">Phát hiện <b>${dups.length} cặp nhân sự trùng khít họ tên</b>: ${dups.map(g => `<b>${esc(g[0].name)}</b> (${g.map(x => esc(x.code || 'Tổ ' + x.team)).join(', ')})`).join('; ')}. Hệ thống quản lý bằng ID riêng và tự gắn [Mã NV / Tổ] cạnh tên để không bao giờ nhầm lẫn!</div>`
+    : '';
+
+  // Thống kê nhanh 4 Tổ (click để lọc nhanh)
+  const curTf = uiState.hrTeamFilter;
+  const boxes = [1, 2, 3, 4].map(t => {
+    const m = activeList.filter(p => p.team === t);
+    const brk = ['CB', 'TT', 'LX', 'NV'].map(k => `${k}:${m.filter(x => x.group === k).length}`).join(' · ');
+    return `<div class="stat-box clickable ${curTf === String(t) ? 'active' : ''}" data-hrteam="${t}" title="Click để lọc riêng Tổ ${t}"><div class="k">Tổ trực ${t}</div><div class="v">${m.length} người</div><div class="s">${brk} · ATVSV: ${m.filter(x => x.atv).length}</div></div>`;
+  });
+  const hcCount = activeList.filter(p => p.team === 5).length;
+  const unCount = activeList.filter(p => !p.team || p.team === 0).length;
+  boxes.push(`<div class="stat-box clickable ${curTf === 'all' ? 'active' : ''}" data-hrteam="all" title="Click để xem tất cả nhân sự"><div class="k">Tổng toàn Đội</div><div class="v">${activeList.length} người</div><div class="s">ATVSV: ${activeList.filter(x => x.atv).length}${hcCount ? ` · HC: ${hcCount}` : ''}${unCount ? ` · Chưa xếp: ${unCount}` : ''}</div></div>`);
+  $('#hrStats').innerHTML = boxes.join('');
+
+  $$('#hrTeamPills [data-hrteam]').forEach(btn => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.hrteam === curTf));
+  });
+  $$('#hrViewToggle [data-hrview]').forEach(btn => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.hrview === uiState.hrViewMode));
+  });
+
+  // Lọc danh sách nhân sự
+  const q = strip($('#inpFilterStaff').value || '');
+  const leaveDaysOf = pid => state.leaves.filter(l => l.pid === pid).reduce((s, l) => s + (toDayNum(l.to) - toDayNum(l.from) + 1), 0);
+
+  const shown = state.staff.filter(p => {
+    if (curTf === 'atv' && !p.atv) return false;
+    if (curTf !== 'all' && curTf !== 'atv' && String(Number(p.team) || 0) !== curTf) return false;
+    return !q || strip(`${p.code} ${p.name} ${p.title} to ${p.team} ${p.station}`).includes(q);
+  });
+
+  const isTeamsView = uiState.hrViewMode !== 'table';
+  const boardEl = $('#hrTeamBoard');
+  const tblWrapEl = $('#hrTableWrap');
+  if (boardEl) boardEl.hidden = !isTeamsView;
+  if (tblWrapEl) tblWrapEl.hidden = isTeamsView;
+
+  if (isTeamsView) {
+    renderTeamBoard(shown, leaveDaysOf);
+  } else {
+    let html = `<thead><tr>
+      <th style="width:42px">#</th>
+      <th style="width:95px">Mã NV</th>
+      <th style="min-width:185px">Họ và tên</th>
+      <th style="min-width:170px">Chức danh</th>
+      <th style="width:145px">Nhóm</th>
+      <th style="width:105px">Tổ</th>
+      <th style="width:105px">Trạm</th>
+      <th style="width:62px;text-align:center">ATVSV</th>
+      <th style="width:76px;text-align:center">Ngày vắng</th>
+      <th style="width:68px;text-align:center">Đang trực</th>
+      <th style="width:46px"></th>
+    </tr></thead><tbody>`;
+
+    shown.forEach((p, idx) => {
+      const lvD = leaveDaysOf(p.id);
+      html += `<tr data-pid="${p.id}" class="${p.active ? '' : 'inactive'}">
+        <td class="muted">${idx + 1}</td>
+        <td><input data-sf="code" value="${esc(p.code || '')}" placeholder="Mã NV"></td>
+        <td><input data-sf="name" value="${esc(p.name)}" style="font-weight:600"></td>
+        <td><input data-sf="title" value="${esc(p.title || '')}"></td>
+        <td><select data-sf="group">${Object.keys(GROUP_NAMES).map(k => `<option value="${k}"${p.group === k ? ' selected' : ''}>${GROUP_SHORT[k]} – ${GROUP_NAMES[k].split(' (')[0]}</option>`).join('')}</select></td>
+        <td><select data-sf="team">
+          <option value="0"${!p.team ? ' selected' : ''}>-- Chọn --</option>
+          ${[1, 2, 3, 4].map(t => `<option value="${t}"${p.team === t ? ' selected' : ''}>Tổ ${t}</option>`).join('')}
+          <option value="5"${p.team === 5 ? ' selected' : ''}>HC (Hành chính)</option>
+        </select></td>
+        <td><select data-sf="station">
+          <option value=""${!p.station ? ' selected' : ''}>Chung</option>
+          <option value="Trạm 1"${p.station === 'Trạm 1' ? ' selected' : ''}>Trạm 1</option>
+          <option value="Trạm 2"${p.station === 'Trạm 2' ? ' selected' : ''}>Trạm 2</option>
+        </select></td>
+        <td style="text-align:center"><input type="checkbox" data-sf="atv"${p.atv ? ' checked' : ''}></td>
+        <td style="text-align:center">${lvD ? `<span class="pill warn">${lvD} ngày</span>` : '<span class="muted">–</span>'}</td>
+        <td style="text-align:center"><input type="checkbox" data-sf="active"${p.active ? ' checked' : ''}></td>
+        <td><button type="button" class="btn ghost sm" data-delstaff="${p.id}" title="Xóa">✕</button></td>
+      </tr>`;
+    });
+    if (!shown.length){
+      html += `<tr><td colspan="11" class="muted" style="text-align:center;padding:28px">${state.staff.length ? 'Không tìm thấy nhân sự phù hợp bộ lọc hiện tại.' : 'Chưa có nhân sự nào. Hãy bấm <b>"+ Thêm nhân sự"</b>, <b>"📂 Nạp từ Excel"</b> hoặc <b>"Nạp đội mẫu (37 người)"</b> ở góc trên bên phải.'}</td></tr>`;
+    }
+    html += `</tbody>`;
+    $('#tblStaff').innerHTML = html;
+  }
+
+  // Cập nhật dropdown chọn người vắng
+  const sel = $('#selLvStaff'), curVal = sel.value;
+  sel.innerHTML = activeList.map(p => `<option value="${p.id}">${esc(staffDisplayName(p))} (${p.team === 5 ? 'HC' : 'Tổ ' + (p.team || '?')})</option>`).join('');
+  if (curVal && activeList.some(p => String(p.id) === curVal)) sel.value = curVal;
+
+  // Danh sách đợt nghỉ phép
+  const staffMap = new Map(state.staff.map(p => [p.id, p]));
+  const sortedLeaves = state.leaves.slice().sort((a, b) => a.from.localeCompare(b.from));
+  $('#boxLeaves').innerHTML = sortedLeaves.length
+    ? sortedLeaves.map(l => {
+        const p = staffMap.get(l.pid);
+        if (!p) return '';
+        const nDays = (toDayNum(l.to) - toDayNum(l.from)) + 1;
+        const cCls = `c${String(l.code || '').toUpperCase()}`;
+        return `<span class="lv-chip">
+          <span class="lv-code ${cCls}">${esc(l.code)}</span>
+          <b>${esc(staffDisplayName(p))}</b> <span class="muted">(${p.team === 5 ? 'HC' : 'Tổ ' + p.team})</span>
+          <span>${fmtDM(l.from)}${l.to !== l.from ? ' – ' + fmtDM(l.to) : ''}</span>
+          <span class="muted">(${nDays}N${l.doc ? ' · ' + esc(l.doc) : ''})</span>
+          <button type="button" data-dellv="${l.id}" title="Xóa đợt vắng này">✕</button>
+        </span>`;
+      }).join('')
+    : '<span class="small muted">Chưa có đợt nghỉ phép / công tác / ốm nào được ghi nhận.</span>';
+}
+
+function renderPhasesControl(){
+  $('#boxPhases').innerHTML = [0, 1, 2, 3].map(t =>
+    `<label class="fld">Tổ ${t + 1} ngày đầu ở ca
+      <select class="ph-sel" data-t="${t}">${SHIFT_NAMES.map((nm, i) => `<option value="${i}"${state.config.phases[t] === i ? ' selected' : ''}>${nm}</option>`).join('')}</select>
+    </label>`
+  ).join('');
+}
+
+function renderScheduleTab(){
+  renderPhasesControl();
+  const { daysList, evByPid, warns, totalSubs } = collectScheduleStatsAndWarnings();
+  $('#bdgSched').textContent = `${daysList.length} ngày`;
+  const lockedCnt = daysList.filter(d => d.locked).length;
+  $('#schedSummaryPill').textContent = daysList.length
+    ? `${daysList.length} ngày · ${totalSubs} lượt tăng cường${lockedCnt ? ` · Đã khóa ${lockedCnt} ngày` : ''}`
+    : 'Chưa tạo lịch';
+
+  $('#schedWarnings').innerHTML = warns.length
+    ? `<div class="msg warn small"><b>Cần lưu ý (${warns.length}):</b><ul style="margin:4px 0 0;padding-left:18px">${warns.slice(0, 18).map(w => `<li>${esc(w)}</li>`).join('')}${warns.length > 18 ? `<li>… và ${warns.length - 18} cảnh báo khác</li>` : ''}</ul></div>`
+    : '';
+
+  const staffMap = new Map(state.staff.map(p => [p.id, p]));
+  const showSt = state.config.showStation;
+  const showRoster = state.config.showRoster !== false;
+  const findQ = strip(uiState.schedFind || '');
+
+  const hlCls = p => {
+    if (!findQ) return '';
+    return strip(`${p.name} ${p.code || ''} to ${p.team}`).includes(findQ) ? ' hl-hit' : ' hl-dim';
+  };
+
+  const fmtBadges = p => {
+    const atvTag = p.atv ? `<span class="m-atv">ATVSV</span>` : '';
+    const stTag = showSt && p.station ? ` <span class="m-st">[${esc(p.station)}]</span>` : '';
+    return `${atvTag}${stTag}`;
+  };
+
+  const renderShiftCell = (d, sIdx) => {
+    const sh = d.shifts[sIdx];
+    const eff = getEffectiveShiftRoster(d, sIdx);
+    const low = eff.presentCount < sh.minH;
+
+    const formatMemberLine = (p, isAbs, absCode, isSub) => {
+      const cls = (isAbs ? 'abs' : (isSub ? 'sub sub-red' : '')) + hlCls(p);
+      const role = isSub ? `– ${GROUP_SHORT[p.group]} (TC)` : `– ${GROUP_SHORT[p.group]}`;
+      return `<li class="${cls.trim()}">${isSub ? '+ ' : ''}${esc(staffDisplayName(p))} <span class="m-role">${role}</span>${fmtBadges(p)}${isAbs ? `<span class="m-code">${esc(absCode)}</span>` : ''}</li>`;
+    };
+
+    // Gộp người chính + người tăng cường, sắp chuẩn CB → TT → LX → NV
+    const subIdSet = new Set(eff.subPersons.map(p => p.id));
+    const merged = sortStaffByRank([...eff.mainMembers, ...eff.subPersons.filter(p => !eff.mainMembers.some(m => m.id === p.id))]);
+    const listItems = merged.map(p => subIdSet.has(p.id) && !eff.mainMembers.some(m => m.id === p.id)
+      ? formatMemberLine(p, false, '', true)
+      : formatMemberLine(p, eff.absentMap.has(p.id), eff.absentMap.get(p.id), false)
+    ).join('');
+
+    const subNotes = (sh.subs || []).filter(s => s.rPid || (s.aPid && s.why !== 'Vắng (đủ quân số)')).map(s => {
+      const aP = s.aPid ? staffMap.get(s.aPid) : null;
+      const rP = s.rPid ? staffMap.get(s.rPid) : null;
+      return `<div class="tc-note ${s.manual ? 'manual' : ''}">
+        ${aP ? `Vắng: <b>${esc(staffDisplayName(aP))}</b> (${esc(eff.absentMap.get(aP.id) || GROUP_SHORT[aP.group])})<br>` : ''}
+        ${rP ? `→ <b class="sub-red">TC: ${esc(staffDisplayName(rP))}</b> <span class="muted">(${esc(s.why || 'TC')}${s.manual ? ' · sửa tay' : ''})</span>` : `<span style="color:var(--bad);font-weight:600">⚠️ Chưa có người thay (${esc(s.why)})</span>`}
+      </div>`;
+    }).join('');
+
+    if (showRoster){
+      return `<div class="shift-box">
+        <div class="shift-top no-print">
+          <span class="shift-head"><span class="pill ${low ? 'bad' : 'ok'}">${eff.presentCount}/${sh.minH} người</span></span>
+          <button type="button" class="btn sm no-print" data-editshift="${d.iso}:${sIdx}">✏️ Tùy biến</button>
+        </div>
+        ${subNotes}
+        <ul class="mem-list">${listItems}</ul>
+      </div>`;
+    }
+
+    return `<div class="shift-box">
+      <div class="shift-top">
+        <details>
+          <summary style="font-size:13px">Quân số <span class="pill ${low ? 'bad' : 'ok'}">${eff.presentCount}/${sh.minH}</span></summary>
+          <ul class="mem-list">${listItems}</ul>
+        </details>
+        <button type="button" class="btn sm no-print" data-editshift="${d.iso}:${sIdx}">✏️ Tùy biến</button>
+      </div>
+      ${subNotes}
+    </div>`;
+  };
+
+  const renderRestCell = (d, teamIdx) => {
+    const info = getRestTeamRoster(d, (d.teams?.[teamIdx] ?? teamIdx) + 1);
+    const metaParts = [];
+    if (info.tcOutCount) metaParts.push(`TC: ${info.tcOutCount}`);
+    if (info.leaveCount) metaParts.push(`Vắng: ${info.leaveCount}`);
+
+    const listItems = info.items.map(({ person: p, leaveCode, tcShifts }) => {
+      const hCls = hlCls(p);
+      if (tcShifts.length){
+        return `<li class="${('tc-out' + hCls).trim()}">${esc(staffDisplayName(p))} <span class="m-role">– ${GROUP_SHORT[p.group]}</span>${fmtBadges(p)}<span class="m-tc">→ TC Ca ${esc(tcShifts.join('+'))}</span></li>`;
+      }
+      if (leaveCode){
+        return `<li class="${('abs' + hCls).trim()}">${esc(staffDisplayName(p))} <span class="m-role">– ${GROUP_SHORT[p.group]}</span>${fmtBadges(p)}<span class="m-code">${esc(leaveCode)}</span></li>`;
+      }
+      return `<li class="${hCls.trim()}">${esc(staffDisplayName(p))} <span class="m-role">– ${GROUP_SHORT[p.group]}</span>${fmtBadges(p)}</li>`;
+    }).join('');
+
+    const countPill = `<span class="pill ${info.tcOutCount ? 'warn' : ''}">${info.restingCount}/${info.totalCount} người</span>`;
+    const metaHtml = metaParts.length ? `<span class="small muted">${esc(metaParts.join(' · '))}</span>` : '';
+
+    if (showRoster){
+      return `<div class="rest-box">
+        <div class="shift-top no-print">
+          <span class="shift-head">${countPill}</span>
+          ${metaHtml}
+        </div>
+        <ul class="mem-list">${listItems}</ul>
+      </div>`;
+    }
+
+    return `<div class="rest-box">
+      <div class="shift-top">
+        <details>
+          <summary style="font-size:13px">${countPill}</summary>
+          <ul class="mem-list">${listItems}</ul>
+        </details>
+        ${metaHtml}
+      </div>
+    </div>`;
+  };
+
+  if (!daysList.length){
+    $('#tblSched').innerHTML = `<tr><td class="muted" style="padding:28px;text-align:center">Chưa có lịch trực cho kỳ này. Hãy bấm nút <b>"⚡ Tạo / Cập nhật lịch trực"</b> phía trên.</td></tr>`;
+  } else {
+    let h = `<thead><tr>
+      <th style="width:112px">Ngày</th>
+      <th class="th-d"><span class="sh-tag d">Ca Ngày</span> 06h–18h</th>
+      <th class="th-n"><span class="sh-tag n">Ca Đêm</span> 18h–06h</th>
+      <th class="th-r"><span class="sh-tag r">Ra ca</span></th>
+      <th class="th-off"><span class="sh-tag off">Ngày nghỉ</span></th>
+      <th class="th-note">Ghi chú <span class="small muted">(Phép · Công tác · Ốm…)</span></th>
+    </tr></thead><tbody>`;
+    const renderNoteCell = iso => {
+      const notes = getDayLeaveNotes(iso);
+      if (!notes.length) return `<span class="muted small">—</span>`;
+      return `<ul class="mem-list note-list">${notes.map(n =>
+        `<li class="note-${esc(n.code)}"><span class="nw"><b>${esc(staffDisplayName(n.person))}</b> <span class="m-role">– ${GROUP_SHORT[n.person.group] || ''}</span>:</span> <span class="note-why">${esc(n.label)}${n.doc ? ` (${esc(n.doc)})` : ''}</span></li>`
+      ).join('')}</ul>`;
+    };
+    for (const d of daysList){
+      const o = fromDayNum(toDayNum(d.iso));
+      const isWknd = o.wd === 0 || o.wd === 6;
+      h += `<tr class="${d.locked ? 'locked-row' : ''}">
+        <td class="date-cell">
+          <div class="date-main">
+            <span class="date-wd ${isWknd ? 'wknd' : ''}">${WD_SHORT[o.wd]}</span>
+            <span>${fmtDM(d.iso)}<span class="muted" style="font-weight:500">/${String(o.y).slice(2)}</span></span>
+          </div>
+          <div style="margin-top:6px">
+            <button type="button" class="btn sm ghost no-print" data-togglelock="${d.iso}" title="Khóa / Mở khóa ngày này">${d.locked ? '🔒 Đã khóa' : '🔓 Mở'}</button>
+          </div>
+        </td>
+        <td>${renderShiftCell(d, 0)}</td>
+        <td>${renderShiftCell(d, 1)}</td>
+        <td>${renderRestCell(d, 2)}</td>
+        <td>${renderRestCell(d, 3)}</td>
+        <td class="note-cell">${renderNoteCell(d.iso)}</td>
+      </tr>`;
+    }
+    h += `</tbody>`;
+    $('#tblSched').innerHTML = h;
+  }
+
+  // Bảng thống kê tăng cường
+  const subRows = state.staff.filter(p => p.active && (evByPid.get(p.id)?.length || 0) > 0)
+    .sort((a, b) => (evByPid.get(b.id).length - evByPid.get(a.id).length) || a.team - b.team);
+  let stHtml = `<thead><tr><th>Họ và tên</th><th>Tổ</th><th>Nhóm</th><th>Số ca TC</th><th>Chi tiết các ngày đi tăng cường</th></tr></thead><tbody>`;
+  if (!subRows.length){
+    stHtml += `<tr><td colspan="5" class="muted" style="text-align:center;padding:18px">Chưa phát sinh lượt tăng cường nào.</td></tr>`;
+  } else {
+    for (const p of subRows){
+      const evs = evByPid.get(p.id).slice().sort((a, b) => a.d.localeCompare(b.d));
+      stHtml += `<tr>
+        <td><b>${esc(staffDisplayName(p))}</b>${p.atv ? ' <span class="pill ac">ATVSV</span>' : ''}</td>
+        <td>Tổ ${p.team}</td>
+        <td>${GROUP_SHORT[p.group]}</td>
+        <td><span class="pill teal">${evs.length}</span></td>
+        <td class="small muted">${evs.map(x => `${fmtDM(x.d)} Ca ${x.ca}${x.src === 'hist' ? ' (đầu kỳ)' : ''}${x.from ? ' thay ' + esc(x.from) : ''}`).join(' · ')}</td>
+      </tr>`;
+    }
+  }
+  stHtml += `</tbody>`;
+  $('#tblSubStats').innerHTML = stHtml;
+}
+
+function fmtAttCellBadge(val){
+  if (val === undefined) return '<span class="muted">·</span>';
+  if (val === null || val === '') return '';
+  const cls = typeof val === 'number' ? `c${val}` : `c${String(val).toUpperCase()}`;
+  return `<span class="cell ${cls}">${esc(val)}</span>`;
+}
+
+function renderAttendanceTab(){
+  const att = computeMonthAttendance();
+  $('#bdgAtt').textContent = `T${att.m}/${att.y}`;
+  $('#btnClearCellOverrides').hidden = Object.keys(state.cellOverrides).length === 0;
+
+  // Dải KPI tổng quan chấm công tháng
+  const totalSubsMonth = att.rows.reduce((s, r) => s + r.stats.subTotal, 0);
+  const totalOtStaff = att.rows.filter(r => r.stats.overtimeHours > 0).length;
+  const ovCount = Object.keys(state.cellOverrides).filter(k => k.includes(`:${att.y}-${att.m}:`)).length;
+  const attStatsEl = $('#attStatsBar');
+  if (attStatsEl){
+    attStatsEl.innerHTML = [
+      `<div class="stat-box"><div class="k">Quân số chấm công</div><div class="v">${att.rows.length} người</div><div class="s">Tháng ${att.m}/${att.y} (${att.dim} ngày)</div></div>`,
+      `<div class="stat-box"><div class="k">Độ phủ lịch trực</div><div class="v">${att.scheduledDaysInMonth}/${att.dim} ngày</div><div class="s">${att.scheduledDaysInMonth === att.dim ? 'Đã đủ lịch cả tháng' : 'Còn ngày chưa lập lịch'}</div></div>`,
+      `<div class="stat-box"><div class="k">Tổng lượt Tăng cường</div><div class="v">${totalSubsMonth} ca</div><div class="s">${totalOtStaff} người vượt định mức giờ</div></div>`,
+      `<div class="stat-box"><div class="k">Định mức chuẩn (Mẫu 2)</div><div class="v">${state.config.normHours} giờ</div><div class="s">${(state.config.normHours / 8).toFixed(1).replace(/\.0$/, '')} công HC${ovCount ? ` · ${ovCount} ô sửa tay` : ''}</div></div>`
+    ].join('');
+  }
+
+  // Cập nhật vùng cảnh báo & chuyển tháng sau
+  const alerts = [];
+  if (att.scheduledDaysInMonth === 0){
+    alerts.push(`<div class="msg warn small">Tháng <b>${att.m}/${att.y}</b> hiện chưa có ngày lịch trực nào được tạo (chỉ đang hiển thị công Hành chính và các đơn Nghỉ phép nếu có). Hãy qua <b>Bước 2 (Lịch trực 4 Tổ)</b> chọn tháng ${att.m}/${att.y} và bấm <b>"Tạo / Cập nhật lịch trực"</b>!</div>`);
+  } else if (att.scheduledDaysInMonth < att.dim){
+    alerts.push(`<div class="msg info small">Đã có lịch trực cho <b>${att.scheduledDaysInMonth}/${att.dim} ngày</b> trong tháng ${att.m}/${att.y}. Các ngày chưa lập lịch được đánh dấu "·".</div>`);
+  }
+  if (att.carryNextMonth.length){
+    alerts.push(`<div class="msg info small"><b>Giao ca đêm ngày cuối tháng (${att.dim}/${att.m} → 01/${att.m === 12 ? 1 : att.m + 1}):</b> ${att.carryNextMonth.map(x => esc(staffDisplayName(x.person, att.dupSet))).join(', ')} (6h công &amp; 6h đêm từ 00h–06h sáng ngày mùng 1 tháng sau sẽ tự động tính sang tháng kế tiếp).</div>`);
+  }
+  if (att.warnings.length){
+    alerts.push(`<div class="msg warn small"><b>Lưu ý đối soát (${att.warnings.length}):</b><ul style="margin:4px 0 0;padding-left:18px">${att.warnings.slice(0, 15).map(w => `<li>${esc(w)}</li>`).join('')}${att.warnings.length > 15 ? `<li>… và ${att.warnings.length - 15} mục nữa</li>` : ''}</ul></div>`);
+  }
+  $('#attAlerts').innerHTML = alerts.length ? `<div style="display:flex;flex-direction:column;gap:8px">${alerts.join('')}</div>` : '';
+
+  const attTf = uiState.attTeamFilter || 'all';
+  const attQ = strip(uiState.attSearch || '');
+  const filteredRows = att.rows.filter(r => {
+    if (attTf !== 'all' && String(r.person.team) !== attTf) return false;
+    return !attQ || strip(`${r.person.code} ${r.displayName} ${r.person.title} to ${r.person.team}`).includes(attQ);
+  });
+
+  const monthStartDn = Date.UTC(att.y, att.m - 1, 1) / DAY_MS;
+  const view = state.attView;
+  $('#attNoteSection').hidden = view !== 1;
+
+  if (view === 1 || view === 3){
+    const sheetKind = view === 1 ? 'm1' : 'm3';
+    let h = `<table class="grid"><thead><tr><th class="sticky-col">Họ và tên (Tổ)</th>`;
+    for (let d = 1; d <= att.dim; d++){
+      const wd = fromDayNum(monthStartDn + d - 1).wd;
+      const cls = att.holSet.has(d) ? 'hol' : (wd === 0 || wd === 6 ? 'wknd' : '');
+      h += `<th class="${cls}">${d}<br><span style="font-weight:400;font-size:10px">${WD_SHORT[wd]}</span></th>`;
+    }
+    h += view === 1
+      ? `<th>Tổng giờ</th><th>Công</th><th>F</th><th>CT</th><th>Ốm</th><th>NB</th></tr></thead><tbody>`
+      : `<th>Tổng đêm</th></tr></thead><tbody>`;
+
+    for (const r of filteredRows){
+      const arr = view === 1 ? r.m1 : r.m3;
+      const ovSet = view === 1 ? r.overriddenM1 : r.overriddenM3;
+      h += `<tr><td class="sticky-col"><b>${esc(r.displayName)}</b> <span class="muted small">(${r.person.team === 5 ? 'HC' : 'T' + r.person.team})</span></td>`;
+      for (let d = 1; d <= att.dim; d++){
+        const isOv = ovSet.has(d);
+        h += `<td class="clickable ${isOv ? 'overridden' : ''}" data-attcell="${r.person.id}:${d}:${sheetKind}" title="Click để chỉnh tay ngày ${d}/${att.m}">${fmtAttCellBadge(arr[d])}</td>`;
+      }
+      if (view === 1){
+        h += `<td><b>${r.stats.totalHours}</b></td><td><b>${r.stats.workDaysEq}</b></td><td>${r.stats.cntF || ''}</td><td>${r.stats.cntCT || ''}</td><td>${r.stats.cntOM || ''}</td><td>${r.stats.cntNB || ''}</td>`;
+      } else {
+        h += `<td><b>${r.stats.nightHours}</b></td>`;
+      }
+      h += `</tr>`;
+    }
+    if (!filteredRows.length){
+      h += `<tr><td colspan="${att.dim + (view === 1 ? 7 : 2)}" class="muted" style="text-align:center;padding:24px">Không có nhân sự phù hợp bộ lọc.</td></tr>`;
+    }
+    h += `</tbody></table>`;
+    $('#attGridWrap').innerHTML = h;
+  } else {
+    // View === 2: Bảng Mẫu 2 (Tổng hợp công, định mức, làm thêm giờ, tăng cường, Lễ/Tết)
+    let h = `<table><thead><tr>
+      <th>#</th><th>Mã NV</th><th>Họ và tên</th><th>Chức danh</th><th>Tổ</th>
+      <th style="text-align:center">Tổng giờ trực</th>
+      <th style="text-align:center">Quy ngày công</th>
+      <th style="text-align:center">Định mức cá nhân</th>
+      <th style="text-align:center">Giờ vượt chuẩn</th>
+      <th style="text-align:center">Số ca Tăng cường</th>
+      <th style="text-align:center">Giờ trực Lễ/Tết</th>
+      <th style="text-align:center">Giờ đêm (Mẫu 3)</th>
+      <th style="text-align:center">Phép (F)</th>
+      <th style="text-align:center">Công tác (CT)</th>
+      <th style="text-align:center">Ốm/TS</th>
+    </tr></thead><tbody>`;
+    filteredRows.forEach((r, idx) => {
+      const s = r.stats;
+      h += `<tr>
+        <td class="muted">${idx + 1}</td>
+        <td>${esc(r.person.code || '')}</td>
+        <td><b>${esc(r.displayName)}</b></td>
+        <td class="small muted">${esc(r.person.title || '')}</td>
+        <td>${r.person.team === 5 ? 'HC' : 'Tổ ' + r.person.team}</td>
+        <td style="text-align:center"><b>${s.totalHours}</b></td>
+        <td style="text-align:center"><b>${s.workDaysEq}</b></td>
+        <td style="text-align:center">${s.personalNormHours}</td>
+        <td style="text-align:center">${s.overtimeHours > 0 ? `<span class="pill warn">+${s.overtimeHours}h</span>` : '0'}</td>
+        <td style="text-align:center">${s.subTotal > 0 ? `<span class="pill teal">${s.subTotal} (${s.subDay}N/${s.subNight}Đ)</span>` : '–'}</td>
+        <td style="text-align:center">${s.holidayHours > 0 ? `<span class="pill ac">${s.holidayHours}h</span>` : '–'}</td>
+        <td style="text-align:center"><b>${s.nightHours}</b></td>
+        <td style="text-align:center">${s.cntF || '–'}</td>
+        <td style="text-align:center">${s.cntCT || '–'}</td>
+        <td style="text-align:center">${s.cntOM || '–'}</td>
+      </tr>`;
+    });
+    if (!filteredRows.length){
+      h += `<tr><td colspan="15" class="muted" style="text-align:center;padding:24px">Không có nhân sự phù hợp bộ lọc.</td></tr>`;
+    }
+    h += `</tbody></table>`;
+    $('#attGridWrap').innerHTML = h;
+  }
+
+  // Cập nhật nội dung Ghi chú
+  const mKey = `${att.y}-${att.m}`;
+  if (state.noteMonthKey !== mKey){ state.noteMonthKey = mKey; state.noteEdited = false; }
+  if (!state.noteEdited) state.noteText = buildAttendanceNote(att);
+  $('#txtAttNote').value = state.noteText;
+}
+
+function renderTemplateStatus(){
+  const tpl = state.template;
+  const box = $('#tplStatusBox');
+  const btnExp = $('#btnExportFromTemplate');
+  const btnForget = $('#btnForgetTemplate');
+  if (tpl.error){
+    box.innerHTML = `<div class="msg bad small">${esc(tpl.error)}</div>`;
+    btnExp.disabled = true; btnForget.hidden = true; return;
+  }
+  if (!tpl.buf){
+    box.innerHTML = `<div class="msg info small">Chưa lưu File Mẫu gốc nào. Hãy chọn file <code>.xlsx</code> có sẵn sheet <b>Mau 1</b> &amp; <b>Mau 3</b> của đơn vị (hoặc dùng ngay <b>Chế độ A</b> bên trái để xuất bảng chấm công mới mà không cần file mẫu).</div>`;
+    btnExp.disabled = true; btnForget.hidden = true; return;
+  }
+  const matched = state.staff.filter(p => p.active && (matchPersonToTemplateRoster(p, tpl.roster1) || matchPersonToTemplateRoster(p, tpl.roster3))).length;
+  box.innerHTML = `<div class="row center">
+    <span class="pill ok">📄 ${esc(tpl.name)}</span>
+    <span class="pill">Mau 1: ${tpl.roster1.length} người</span>
+    <span class="pill">Mau 3: ${tpl.roster3.length} người</span>
+    <span class="pill teal">Khớp ${matched}/${state.staff.filter(p => p.active).length} nhân sự trên App</span>
+  </div>`;
+  btnExp.disabled = matched === 0;
+  btnForget.hidden = false;
+}
+
+function renderAll(){
+  renderRoleRules();
+  renderHrTab();
+  renderScheduleTab();
+  if (state.activeTab === 'att') renderAttendanceTab();
+  else {
+    $('#bdgAtt').textContent = `T${state.config.attMonth}/${state.config.attYear}`;
+  }
+  renderTemplateStatus();
+  if (typeof renderDashboardTab === 'function') renderDashboardTab();
+  if (typeof renderStorageTierStats === 'function') renderStorageTierStats();
+}
+
+/* ==========================================================================
+   11. GẮN KẾT SỰ KIỆN GIAO DIỆN & KHỞI ĐỘNG
+   ========================================================================== */
+$$('nav.tabs button[role="tab"]').forEach(btn => {
+  btn.onclick = () => switchTab(btn.dataset.tab);
+});
+$('#btnThemeToggle').onclick = () => {
+  const cur = document.documentElement.getAttribute('data-theme');
+  const sysDark = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const next = cur ? (cur === 'dark' ? 'light' : 'dark') : (sysDark ? 'light' : 'dark');
+  try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
+  applyTheme(next);
+};
+
+// Tab 1: Nhân sự & Nghỉ phép
+$('#btnPickRoster').onclick = () => $('#inpRosterFile').click();
+$('#inpRosterFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try { await importRosterFromFile(f); showToast('Đã nạp danh sách nhân sự từ Excel'); }
+  catch (err) { $('#hrImportInfo').innerHTML = `<div class="msg bad small">Lỗi nạp file: ${esc(err.message || err)}</div>`; }
+};
+$('#btnLoadSample').onclick = () => {
+  if (state.staff.length && !confirm('Thay danh sách hiện tại bằng Đội mẫu CHKN 37 người?')) return;
+  loadSampleCHKN();
+  showToast('Đã nạp Đội mẫu CHKN (37 nhân sự) & tạo lịch trực');
+};
+function syncStaffListToHrRecords(persons){
+  if (typeof records === 'undefined' || !Array.isArray(records) || !records.length) return;
+  if (typeof saveAllToDB !== 'function') return;
+  const list = records.map(r => ({ ...r }));
+  let changed = false;
+  for (const p of (persons || [])) {
+    if (!p) continue;
+    const cleanCode = typeof extractCleanMnv === 'function' ? extractCleanMnv(p.code) : String(p.code || '').trim();
+    const teamLbl = p.team === 5 ? 'Hành chính' : (p.team >= 1 && p.team <= 4 ? `Tổ ${p.team}` : '');
+    const hit = list.find(r =>
+      (cleanCode && typeof extractCleanMnv === 'function' && extractCleanMnv(r.mnv) === cleanCode) ||
+      (p.name && normVN(r.hoTen) === normVN(p.name))
+    );
+    if (hit) {
+      if (p.name && hit.hoTen !== p.name) { hit.hoTen = p.name; changed = true; }
+      if (p.title && hit.chucVu !== p.title) { hit.chucVu = p.title; changed = true; }
+      if (teamLbl && hit.toTruc !== teamLbl) { hit.toTruc = teamLbl; hit.sectionGroup = teamLbl; changed = true; }
+      if (p.station !== undefined && (hit.sectionSub || '') !== (p.station || '')) { hit.sectionSub = p.station || ''; changed = true; }
+    }
+  }
+  if (changed) {
+    saveAllToDB(list).catch(() => {});
+  }
+}
+
+function removeStaffById(pid){
+  const p = state.staff.find(x => x.id === pid);
+  if (!p) return false;
+  if (!confirm(`Xóa nhân sự "${p.name}" (${teamLabelText(p.team, true)}) khỏi danh sách quản lý tổ?`)) return false;
+  state.staff = state.staff.filter(x => x.id !== pid);
+  state.leaves = state.leaves.filter(l => l.pid !== pid);
+  saveState(); renderAll();
+  showToast(`Đã xóa "${p.name}" khỏi ${teamLabelText(p.team, true)}`, 'warn');
+  return true;
+}
+
+let esGroupManual = false;
+function openStaffEditModal(pid = null, defaultTeam = null){
+  const modal = $('#staffEditModal');
+  if (!modal) return;
+  const p = pid != null ? state.staff.find(x => x.id === Number(pid)) : null;
+  esGroupManual = !!p;
+  if (p) {
+    $('#seModalTitle').textContent = `✏️ Chỉnh sửa nhân sự — ${teamLabelText(p.team, true)}`;
+    $('#esStaffId').value = String(p.id);
+    $('#esName').value = p.name || '';
+    $('#esCode').value = p.code || '';
+    $('#esTitle').value = p.title || '';
+    $('#esGroup').value = p.group || 'NV';
+    $('#esTeam').value = String(Number(p.team) || 0);
+    $('#esStation').value = p.station || '';
+    $('#esAtv').checked = !!p.atv;
+    $('#esActive').checked = p.active !== false;
+    $('#btnEsDelete').hidden = false;
+  } else {
+    let t = defaultTeam;
+    if (t == null) {
+      const f = uiState.hrTeamFilter;
+      t = (f === '1' || f === '2' || f === '3' || f === '4' || f === '5' || f === '0') ? Number(f) : 1;
+    }
+    $('#seModalTitle').textContent = `➕ Thêm nhân sự vào ${teamLabelText(t)}`;
+    $('#esStaffId').value = '';
+    $('#esName').value = '';
+    $('#esCode').value = '';
+    $('#esTitle').value = 'NV Khẩn nguy cứu hỏa';
+    $('#esGroup').value = 'NV';
+    $('#esTeam').value = String(Number(t) || 0);
+    $('#esStation').value = '';
+    $('#esAtv').checked = false;
+    $('#esActive').checked = true;
+    $('#btnEsDelete').hidden = true;
+  }
+  $('#esSyncRecord').checked = true;
+  modal.classList.add('open');
+  setTimeout(() => $('#esName')?.focus(), 40);
+}
+function closeStaffEditModal(){
+  $('#staffEditModal')?.classList.remove('open');
+}
+$('#esTitle')?.addEventListener('input', e => {
+  if (!esGroupManual) {
+    $('#esGroup').value = classifyRole(e.target.value);
+  }
+});
+$('#esGroup')?.addEventListener('change', () => { esGroupManual = true; });
+
+function saveStaffEditModal(e){
+  if (e) e.preventDefault();
+  const name = ($('#esName').value || '').trim();
+  if (!name) return alert('Vui lòng nhập Họ và tên nhân sự.');
+  const idRaw = $('#esStaffId').value;
+  const code = ($('#esCode').value || '').trim();
+  const title = ($('#esTitle').value || '').trim();
+  const group = $('#esGroup').value || classifyRole(title);
+  const team = Number($('#esTeam').value) || 0;
+  const station = $('#esStation').value || '';
+  const atv = $('#esAtv').checked;
+  const active = $('#esActive').checked;
+  const shouldSync = $('#esSyncRecord').checked;
+
+  let target = null;
+  if (idRaw) {
+    target = state.staff.find(x => x.id === Number(idRaw));
+    if (target) {
+      target.name = name;
+      target.code = code;
+      target.title = title;
+      target.group = group;
+      target.team = team;
+      target.station = station;
+      target.atv = atv;
+      target.active = active;
+    }
+  } else {
+    target = { id: uid(), code, name, title, group, team, station, atv, active, codes: [], phase: -1, hist: [] };
+    state.staff.push(target);
+  }
+
+  saveState();
+  if (shouldSync && target) syncStaffListToHrRecords([target]);
+  closeStaffEditModal();
+  renderAll();
+  showToast(idRaw ? `Đã cập nhật "${name}" (${teamLabelText(team, true)})` : `Đã thêm "${name}" vào ${teamLabelText(team)}`);
+}
+function deleteStaffFromModal(){
+  const pid = Number($('#esStaffId').value);
+  if (!pid) return;
+  if (removeStaffById(pid)) closeStaffEditModal();
+}
+
+function buildSwapOptionsHtml(){
+  const groups = [1, 2, 3, 4, 5, 0];
+  return groups.map(t => {
+    const members = sortStaffByRank(state.staff.filter(p => p.active && (Number(p.team) || 0) === t));
+    if (!members.length) return '';
+    return `<optgroup label="${esc(teamLabelText(t))} (${members.length} người)">` +
+      members.map(p => `<option value="${p.id}">${esc(p.name)} — ${GROUP_SHORT[p.group] || 'NV'}${p.atv ? ' · ATVSV' : ''}${p.code ? ' · ' + esc(p.code) : ''}</option>`).join('') +
+      `</optgroup>`;
+  }).join('');
+}
+function openStaffSwapModal(){
+  const active = state.staff.filter(p => p.active);
+  if (active.length < 2) return alert('Cần có ít nhất 2 nhân sự đang hoạt động để đổi chéo tổ.');
+  const opts = buildSwapOptionsHtml();
+  const selA = $('#swapStaffA'), selB = $('#swapStaffB');
+  selA.innerHTML = opts;
+  selB.innerHTML = opts;
+  const first = active[0];
+  const diff = active.find(p => p.team !== first.team) || active[1];
+  selA.value = String(first.id);
+  selB.value = String(diff.id);
+  updateSwapPreview();
+  $('#staffSwapModal')?.classList.add('open');
+}
+function closeStaffSwapModal(){
+  $('#staffSwapModal')?.classList.remove('open');
+}
+function updateSwapPreview(){
+  const a = state.staff.find(p => p.id === Number($('#swapStaffA').value));
+  const b = state.staff.find(p => p.id === Number($('#swapStaffB').value));
+  const box = $('#swapPreviewBox');
+  const btn = $('#btnConfirmSwap');
+  if (!a || !b) {
+    box.textContent = 'Vui lòng chọn đủ 2 nhân sự.';
+    btn.disabled = true;
+    return;
+  }
+  if (a.id === b.id) {
+    box.textContent = '⚠️ Vui lòng chọn 2 nhân sự khác nhau.';
+    btn.disabled = true;
+    return;
+  }
+  if ((Number(a.team) || 0) === (Number(b.team) || 0)) {
+    box.innerHTML = `⚠️ <b>${esc(a.name)}</b> và <b>${esc(b.name)}</b> đang cùng ở <b>${esc(teamLabelText(a.team))}</b>.`;
+    btn.disabled = true;
+    return;
+  }
+  btn.disabled = false;
+  box.innerHTML = `• <b>${esc(a.name)}</b> (${GROUP_SHORT[a.group] || 'NV'}): <b>${esc(teamLabelText(a.team, true))}</b> → <b>${esc(teamLabelText(b.team, true))}</b><br>• <b>${esc(b.name)}</b> (${GROUP_SHORT[b.group] || 'NV'}): <b>${esc(teamLabelText(b.team, true))}</b> → <b>${esc(teamLabelText(a.team, true))}</b>`;
+}
+function confirmStaffSwap(){
+  const a = state.staff.find(p => p.id === Number($('#swapStaffA').value));
+  const b = state.staff.find(p => p.id === Number($('#swapStaffB').value));
+  if (!a || !b || a.id === b.id || a.team === b.team) return;
+  const tmpTeam = a.team;
+  a.team = b.team;
+  b.team = tmpTeam;
+  saveState();
+  syncStaffListToHrRecords([a, b]);
+  closeStaffSwapModal();
+  renderAll();
+  showToast(`Đã đổi chéo: ${a.name} → ${teamLabelText(a.team, true)} ⇄ ${b.name} → ${teamLabelText(b.team, true)}`);
+}
+
+$('#btnAddStaff').onclick = () => openStaffEditModal(null, null);
+$('#btnSwapStaff')?.addEventListener('click', () => openStaffSwapModal());
+$('#btnClearStaff').onclick = () => {
+  if (!state.staff.length || !confirm('Xóa toàn bộ danh bạ nhân sự, nghỉ phép và lịch trực hiện tại?')) return;
+  state.staff = []; state.leaves = []; state.schedDays = {}; state.cellOverrides = {};
+  $('#hrImportInfo').innerHTML = '';
+  saveState(); renderAll();
+  showToast('Đã xóa toàn bộ dữ liệu hiện tại', 'warn');
+};
+$('#inpKw').onchange = e => { state.config.kw = e.target.value; if (state.rawImportCache) applyRosterImport(state.rawImportCache); saveState(); };
+$('#chkOnlyKw').onchange = e => { state.config.onlyKw = e.target.checked; if (state.rawImportCache) applyRosterImport(state.rawImportCache); saveState(); };
+$('#inpFilterStaff').oninput = () => renderHrTab();
+$('#hrTeamPills').addEventListener('click', e => {
+  const btn = e.target.closest('[data-hrteam]');
+  if (!btn) return;
+  uiState.hrTeamFilter = btn.dataset.hrteam;
+  renderHrTab();
+});
+$('#hrViewToggle')?.addEventListener('click', e => {
+  const btn = e.target.closest('[data-hrview]');
+  if (!btn) return;
+  uiState.hrViewMode = btn.dataset.hrview;
+  renderHrTab();
+});
+$('#hrStats').addEventListener('click', e => {
+  const box = e.target.closest('[data-hrteam]');
+  if (!box) return;
+  uiState.hrTeamFilter = uiState.hrTeamFilter === box.dataset.hrteam ? 'all' : box.dataset.hrteam;
+  renderHrTab();
+});
+$('#hrTeamBoard')?.addEventListener('click', e => {
+  const addBtn = e.target.closest('[data-addtoteam]');
+  if (addBtn) { openStaffEditModal(null, Number(addBtn.dataset.addtoteam)); return; }
+  const editEl = e.target.closest('[data-editstaff]');
+  if (editEl) { openStaffEditModal(Number(editEl.dataset.editstaff)); return; }
+  const delEl = e.target.closest('[data-delstaff]');
+  if (delEl) { removeStaffById(Number(delEl.dataset.delstaff)); return; }
+});
+$('#hrTeamBoard')?.addEventListener('change', e => {
+  const sel = e.target.closest('[data-quickteam]');
+  if (!sel) return;
+  const pid = Number(sel.dataset.quickteam);
+  const newTeam = Number(sel.value) || 0;
+  const p = state.staff.find(x => x.id === pid);
+  if (!p || p.team === newTeam) return;
+  const oldLbl = teamLabelText(p.team, true);
+  p.team = newTeam;
+  saveState();
+  syncStaffListToHrRecords([p]);
+  renderAll();
+  showToast(`Đã chuyển ${p.name}: ${oldLbl} → ${teamLabelText(newTeam, true)}`);
+});
+$('#inpLeaveCodes').onchange = e => { state.config.leaveCodes = e.target.value; saveState(); };
+$('#boxRoleRules').addEventListener('input', e => {
+  const k = e.target.dataset.rrule;
+  if (k){ state.config.rules[k] = e.target.value; saveState(); }
+});
+$('#btnReclassify').onclick = () => {
+  state.staff.forEach(p => { p.group = classifyRole(p.title); });
+  saveState(); renderAll();
+  showToast('Đã phân loại lại nhóm chức danh');
+};
+$('#btnAutoDivideTeams').onclick = () => {
+  autoDivideTeams(); saveState(); renderAll();
+  showToast('Đã chia đều lại 4 Tổ tự động');
+};
+$('#btnGoToSched').onclick = () => switchTab('sched');
+
+$('#tblStaff').addEventListener('change', e => {
+  const t = e.target, tr = t.closest('tr[data-pid]');
+  if (!tr || !t.dataset.sf) return;
+  const p = state.staff.find(x => x.id === +tr.dataset.pid);
+  if (!p) return;
+  const f = t.dataset.sf;
+  if (f === 'atv' || f === 'active') p[f] = t.checked;
+  else if (f === 'team') p.team = +t.value;
+  else {
+    p[f] = t.value.trim();
+    if (f === 'title') p.group = classifyRole(p.title);
+  }
+  saveState();
+  if (f === 'name' || f === 'title' || f === 'team' || f === 'station') syncStaffListToHrRecords([p]);
+  renderAll();
+});
+$('#tblStaff').addEventListener('click', e => {
+  const del = e.target.closest('[data-delstaff]');
+  if (!del) return;
+  removeStaffById(+del.dataset.delstaff);
+});
+
+$('#btnAddLeave').onclick = () => {
+  const pid = +$('#selLvStaff').value;
+  const code = $('#selLvCode').value;
+  const from = $('#inpLvFrom').value;
+  const to = $('#inpLvTo').value || from;
+  const doc = $('#inpLvDoc').value.trim();
+  if (!pid || !from) return alert('Vui lòng chọn nhân sự và Từ ngày.');
+  if (to < from) return alert('Đến ngày phải lớn hơn hoặc bằng Từ ngày.');
+  state.leaves.push({ id: uid(), pid, code, from, to, doc });
+  $('#inpLvDoc').value = '';
+  saveState(); renderAll();
+  showToast(`Đã ghi nhận đợt vắng [${code}]`);
+};
+$('#boxLeaves').addEventListener('click', e => {
+  const btn = e.target.closest('[data-dellv]');
+  if (!btn) return;
+  state.leaves = state.leaves.filter(l => l.id !== +btn.dataset.dellv);
+  saveState(); renderAll();
+});
+
+// Tab 2: Lịch trực
+$('#inpSchedStart').onchange = e => {
+  state.config.schedStart = e.target.value;
+  const dn = toDayNum(e.target.value);
+  if (dn != null){
+    const o = fromDayNum(dn);
+    state.config.attMonth = o.m; state.config.attYear = o.y;
+    if (!state.config.normHoursTouched) state.config.normHours = calcStandardMonthHours(o.y, o.m);
+  }
+  saveState(); syncControlsFromState(); renderScheduleTab();
+};
+$('#inpSchedDays').onchange = e => { state.config.schedDays = Math.max(1, Math.min(366, +e.target.value || 30)); saveState(); renderScheduleTab(); };
+$('#inpMinH').onchange = e => { state.config.minH = Math.max(1, +e.target.value || 9); saveState(); };
+$('#boxPhases').addEventListener('change', e => {
+  if (e.target.classList.contains('ph-sel')){ state.config.phases[+e.target.dataset.t] = +e.target.value; saveState(); }
+});
+['ForceCB','ForceATV','FlexATV','No24h','UseHist','ShowRoster','ShowStation'].forEach(k => {
+  const prop = k.charAt(0).toLowerCase() + k.slice(1);
+  $('#chk' + k).onchange = e => { state.config[prop] = e.target.checked; saveState(); renderScheduleTab(); };
+});
+$('#inpFindInSched').oninput = e => { uiState.schedFind = e.target.value; renderScheduleTab(); };
+$('#btnGenerateSched').onclick = () => {
+  generateSchedule(false);
+  showToast('Đã cập nhật lịch trực & đồng bộ bảng chấm công');
+};
+$('#btnOpenImportDocx').onclick = openImportScheduleModal;
+$('#btnLockUntil').onclick = () => {
+  const dt = $('#inpLockUntil').value;
+  if (!dt) return alert('Chọn ngày mốc cần khóa lịch.');
+  Object.values(state.schedDays).forEach(d => { if (d.iso <= dt) d.locked = true; });
+  saveState(); renderScheduleTab();
+  showToast(`Đã khóa lịch đến hết ngày ${fmtDMY(dt)}`);
+};
+$('#btnUnlockAll').onclick = () => {
+  Object.values(state.schedDays).forEach(d => { d.locked = false; });
+  saveState(); renderScheduleTab();
+  showToast('Đã mở khóa toàn bộ ngày lịch trực', 'warn');
+};
+$('#tblSched').addEventListener('click', e => {
+  const ed = e.target.closest('[data-editshift]');
+  if (ed){ const [iso, sIdx] = ed.dataset.editshift.split(':'); openShiftCustomModal(iso, +sIdx); return; }
+  const lk = e.target.closest('[data-togglelock]');
+  if (lk){
+    const d = state.schedDays[lk.dataset.togglelock];
+    if (d){ d.locked = !d.locked; saveState(); renderScheduleTab(); }
+  }
+});
+/* In Lịch trực A4 ngang: bật chế độ in gọn, đo bề rộng thật rồi tự thu nhỏ (zoom) cho vừa khổ giấy */
+const SCHED_PRINT_WIDTH_PX = 1070; // A4 ngang (297mm) trừ lề 2×6mm ≈ 1077px @96dpi
+function enterSchedPrintMode(){
+  const pane = document.getElementById('tab-sched');
+  if (!pane || pane.hidden) return false;
+  const tbl = document.getElementById('tblSched');
+  const wrap = tbl && tbl.parentElement;
+  if (!tbl || !wrap) return false;
+  const isos = [...tbl.querySelectorAll('[data-togglelock]')].map(b => b.dataset.togglelock);
+  const tEl = document.getElementById('schedPrintTitle');
+  if (tEl){
+    const unit = (typeof lastSheetTitle === 'string' && lastSheetTitle.trim()) ? lastSheetTitle.trim() : 'ĐỘI CỨU HỎA KHẨN NGUY';
+    tEl.innerHTML = `<h3>LỊCH TRỰC ${esc(unit.replace(/^.*ĐỘI/i, 'ĐỘI'))}</h3>` +
+      (isos.length ? `<p>Từ ngày ${esc(isos[0].split('-').reverse().join('/'))} đến ngày ${esc(isos[isos.length - 1].split('-').reverse().join('/'))}</p>` : '');
+  }
+  document.body.classList.add('sched-print-mode');
+  tbl.style.zoom = '';
+  tbl.style.width = '';
+  wrap.style.width = SCHED_PRINT_WIDTH_PX + 'px';
+  const natural = tbl.scrollWidth;
+  if (natural > SCHED_PRINT_WIDTH_PX){
+    tbl.style.width = natural + 'px';
+    tbl.style.zoom = String(Math.floor((SCHED_PRINT_WIDTH_PX / natural) * 1000) / 1000);
+  }
+  return true;
+}
+function exitSchedPrintMode(){
+  if (!document.body.classList.contains('sched-print-mode')) return;
+  document.body.classList.remove('sched-print-mode');
+  const tbl = document.getElementById('tblSched');
+  if (tbl){
+    tbl.style.zoom = '';
+    tbl.style.width = '';
+    if (tbl.parentElement) tbl.parentElement.style.width = '';
+  }
+}
+window.addEventListener('beforeprint', enterSchedPrintMode);
+window.addEventListener('afterprint', exitSchedPrintMode);
+$('#btnPrintSched').onclick = () => { enterSchedPrintMode(); window.print(); };
+$('#btnExportSchedXlsx').onclick = exportScheduleOnlyXlsx;
+$('#btnGoToAtt').onclick = () => switchTab('att');
+
+// Tab 3: Bảng chấm công
+$('#selAttMonth').innerHTML = Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}">Tháng ${i + 1}</option>`).join('');
+$('#selAttMonth').onchange = e => {
+  state.config.attMonth = +e.target.value;
+  if (!state.config.normHoursTouched) state.config.normHours = calcStandardMonthHours(state.config.attYear, state.config.attMonth);
+  syncControlsFromState(); saveState(); renderAttendanceTab();
+};
+$('#inpAttYear').oninput = e => {
+  const y = +e.target.value;
+  if (y >= 2020 && y <= 2100){
+    state.config.attYear = y;
+    if (!state.config.normHoursTouched) state.config.normHours = calcStandardMonthHours(y, state.config.attMonth);
+    $('#inpNormHours').value = state.config.normHours;
+    saveState(); renderAttendanceTab();
+  }
+};
+$('#inpNormHours').onchange = e => { state.config.normHours = +e.target.value || 176; state.config.normHoursTouched = true; saveState(); renderAttendanceTab(); };
+$('#selConflictPolicy').onchange = e => { state.config.conflictPolicy = e.target.value; saveState(); renderAttendanceTab(); };
+$('#chkInferDay1').onchange = e => { state.config.inferDay1 = e.target.checked; saveState(); renderAttendanceTab(); };
+$('#inpHolidays').oninput = e => { state.config.holidaysText = e.target.value; saveState(); renderAttendanceTab(); };
+$('#selAttTeamFilter').onchange = e => { uiState.attTeamFilter = e.target.value; renderAttendanceTab(); };
+$('#inpAttSearch').oninput = e => { uiState.attSearch = e.target.value; renderAttendanceTab(); };
+$('#btnClearCellOverrides').onclick = () => {
+  if (!confirm('Xóa toàn bộ các ô chấm công đã sửa tay để tính lại hoàn toàn theo Lịch trực?')) return;
+  state.cellOverrides = {}; saveState(); renderAttendanceTab();
+  showToast('Đã khôi phục toàn bộ ô theo lịch trực');
+};
+$$('[data-attview]').forEach(btn => {
+  btn.onclick = () => {
+    state.attView = +btn.dataset.attview;
+    $$('[data-attview]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.attview === state.attView)));
+    renderAttendanceTab();
+  };
+});
+$('#attGridWrap').addEventListener('click', e => {
+  const td = e.target.closest('[data-attcell]');
+  if (!td) return;
+  const [pid, dom, kind] = td.dataset.attcell.split(':');
+  openCellOverrideModal(+pid, +dom, kind);
+});
+$('#txtAttNote').oninput = e => { state.noteText = e.target.value; state.noteEdited = true; saveState(); };
+$('#btnResetNote').onclick = () => { state.noteEdited = false; saveState(); renderAttendanceTab(); showToast('Đã tạo lại nội dung Ghi chú tự động'); };
+$('#btnQuickExportStandalone').onclick = exportStandaloneAttendanceXlsx;
+$('#btnQuickExportTemplate').onclick = exportIntoUnitTemplateXlsx;
+
+// Tab 4: Xuất file & Sao lưu
+$('#inpUnitName').oninput = e => { state.config.unitName = e.target.value; saveState(); };
+$('#btnExportStandaloneFull').onclick = exportStandaloneAttendanceXlsx;
+$('#btnPickTemplate').onclick = () => $('#inpTemplateFile').click();
+$('#inpTemplateFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try { await tryRegisterTemplateBuffer(f.name, await f.arrayBuffer(), false); showToast('Đã lưu File Mẫu đơn vị thành công'); }
+  catch (err) { state.template.error = err.message || String(err); renderTemplateStatus(); }
+};
+$('#btnForgetTemplate').onclick = async () => {
+  state.template = { name: '', buf: null, sheets: null, layout1: null, layout3: null, roster1: [], roster3: [], hiddenCount: 0, titleMonth: null, noteCell: null, oldNote: '', error: '' };
+  await clearTemplateFromIdb();
+  renderTemplateStatus();
+  showToast('Đã xóa File Mẫu khỏi trình duyệt', 'warn');
+};
+$('#btnExportFromTemplate').onclick = exportIntoUnitTemplateXlsx;
+
+$('#btnBackupJson').onclick = () => exportJsonBackup();
+$('#btnRestoreJson').onclick = () => $('#inpRestoreJson').click();
+$('#inpRestoreJson').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (f) await importUniversalJsonFile(f);
+};
+
+/* Khởi chạy ứng dụng */
+(async function init(){
+  try { applyTheme(localStorage.getItem(THEME_KEY) || ''); } catch (e) {}
+  loadState();
+  syncControlsFromState();
+  renderAll();
+  try {
+    const savedTpl = await loadTemplateFromIdb();
+    if (savedTpl && savedTpl.buf) await tryRegisterTemplateBuffer(savedTpl.name, savedTpl.buf, true);
+  } catch (e) {}
+})();

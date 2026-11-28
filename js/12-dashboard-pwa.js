@@ -1,0 +1,631 @@
+/* ==========================================================================
+   XUẤT FILE THÔNG MINH ĐA NỀN TẢNG (ANDROID SHARE / DRIVE / DOWNLOAD)
+   ========================================================================== */
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const s = String(reader.result || '');
+      resolve(s.includes(',') ? s.split(',')[1] : s);
+    };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+function openSmartExportModal(blob, filename, driveFolderKey = 'schedExport') {
+  pendingSmartExport = { blob, filename, driveFolderKey };
+  const fnEl = document.getElementById('seFileName');
+  const szEl = document.getElementById('seFileSize');
+  const drvBtn = document.getElementById('btnSeDrive');
+  const drvDesc = document.getElementById('seDriveTargetDesc');
+  const shareBtn = document.getElementById('btnSeShare');
+  const resBox = document.getElementById('seResultBox');
+
+  if (fnEl) fnEl.textContent = filename;
+  if (szEl) szEl.textContent = fmtBytesKB(blob.size || 0);
+  if (resBox) { resBox.style.display = 'none'; resBox.innerHTML = ''; }
+  const folderLabel = driveFolderKey === 'hrExport' ? '04_Xuat_HoSo_DaoTao' : '03_Xuat_LichTruc_ChamCong';
+  if (drvDesc) {
+    drvDesc.textContent = isDriveBridgeConfigured()
+      ? `Lưu vào thư mục ${folderLabel}/ trên Google Drive & lấy link chia sẻ`
+      : 'Chưa cấu hình cầu nối Drive (bấm để mở Tab 9 thiết lập)';
+  }
+  if (drvBtn) drvBtn.style.opacity = isDriveBridgeConfigured() ? '1' : '0.72';
+  const canShareFiles = !!(navigator.share && typeof File !== 'undefined' && (!navigator.canShare || navigator.canShare({ files: [new File([blob], filename, { type: blob.type || 'application/octet-stream' })] })));
+  if (shareBtn) shareBtn.hidden = !canShareFiles;
+
+  document.getElementById('smartExportModal')?.classList.add('open');
+}
+
+function closeSmartExportModal() {
+  document.getElementById('smartExportModal')?.classList.remove('open');
+}
+
+async function runSmartExportAction(mode) {
+  if (!pendingSmartExport) return;
+  const { blob, filename, driveFolderKey } = pendingSmartExport;
+  const resBox = document.getElementById('seResultBox');
+
+  if (mode === 'download') {
+    downloadBlobRaw(blob, filename);
+    showToast(`Đã tải về máy: ${filename}`);
+    closeSmartExportModal();
+    return;
+  }
+
+  if (mode === 'share') {
+    try {
+      const f = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
+      await navigator.share({ title: filename, text: `Tệp xuất từ Hệ thống Quản trị Đội CHKN: ${filename}`, files: [f] });
+      closeSmartExportModal();
+    } catch (err) {
+      if (err && err.name !== 'AbortError') {
+        downloadBlobRaw(blob, filename);
+        showToast('Trình duyệt không hỗ trợ chia sẻ trực tiếp — đã tải file về máy.');
+        closeSmartExportModal();
+      }
+    }
+    return;
+  }
+
+  if (mode === 'drive') {
+    if (!isDriveBridgeConfigured()) {
+      closeSmartExportModal();
+      switchTab('sync');
+      return;
+    }
+    if (resBox) { resBox.style.display = 'block'; resBox.className = 'drive-status-banner'; resBox.textContent = '⏳ Đang lưu tệp lên Google Drive...'; }
+    try {
+      const b64 = await blobToBase64(blob);
+      const res = await callDriveBridge('uploadExport', {
+        folderKey: driveFolderKey,
+        fileName: filename,
+        mimeType: blob.type || 'application/octet-stream',
+        base64: b64
+      });
+      if (resBox) {
+        resBox.className = 'drive-status-banner ok';
+        resBox.innerHTML = `✅ <b>Đã lưu lên Google Drive!</b><br><a href="${esc(res.url)}" target="_blank" rel="noopener"><b>Mở file trên Drive ↗</b></a> · <button type="button" class="btn sm" data-url="${esc(res.url)}" onclick="navigator.clipboard?.writeText(this.dataset.url);showToast('Đã copy link Google Drive!')">📋 Copy link gửi Zalo</button>`;
+      }
+      showToast(`Đã lưu ${filename} lên Google Drive!`);
+    } catch (err) {
+      if (resBox) { resBox.className = 'drive-status-banner err'; resBox.textContent = '❌ Lỗi lưu Drive: ' + (err.message || err); }
+    }
+  }
+}
+
+/* ==========================================================================
+   MÀN HÌNH TỔNG QUAN NHANH (TAB 0) & TÌM NHANH 360° (CTRL+K)
+   ========================================================================== */
+function getTodayDutyInfoForPerson(personName, personCode) {
+  const dayRec = state.schedDays && state.schedDays[todayIso];
+  if (!dayRec) return '';
+  const p = state.staff.find(x => (personCode && extractCleanMnv(x.code) === extractCleanMnv(personCode)) || norm(x.name) === norm(personName));
+  if (!p) return '';
+  if (p.team === 5) return 'Hành chính (HC)';
+  const lv = typeof getLeaveOn === 'function' ? getLeaveOn(p.id, todayIso) : null;
+  if (lv) return `Nghỉ (${lv.code})`;
+  const shDay = dayRec.shifts?.[0];
+  const shNight = dayRec.shifts?.[1];
+  if (shDay && (shDay.team === p.team || (shDay.subs || []).some(s => s.rPid === p.id))) return `☀️ Ca Ngày (Tổ ${p.team})`;
+  if (shNight && (shNight.team === p.team || (shNight.subs || []).some(s => s.rPid === p.id))) return `🌙 Ca Đêm (Tổ ${p.team})`;
+  if (shDay && shDay.poolTeam === p.team) return `🔄 Ra ca (Tổ ${p.team})`;
+  return `🛌 Ngày nghỉ (Tổ ${p.team || '?'})`;
+}
+
+function renderDashboardTab() {
+  const dtStr = document.getElementById('dashTodayDateStr');
+  if (dtStr) dtStr.textContent = fmtDMY(todayIso);
+
+  // KPI 1: Quân số
+  const activeSched = state.staff.filter(p => p.active).length;
+  const staffNum = Math.max(records.length, activeSched);
+  const elStaff = document.getElementById('dkpiStaff');
+  const elStaffSub = document.getElementById('dkpiStaffSub');
+  if (elStaff) elStaff.textContent = String(staffNum);
+  if (elStaffSub) elStaffSub.textContent = `${records.length} hồ sơ ĐT · ${activeSched} quân số trực`;
+
+  // KPI 2 & Thẻ Trực hôm nay
+  const dayRec = state.schedDays && state.schedDays[todayIso];
+  const elToday = document.getElementById('dkpiToday');
+  const elTodaySub = document.getElementById('dkpiTodaySub');
+  const bodyEl = document.getElementById('dashTodayBody');
+  if (dayRec && dayRec.shifts && dayRec.shifts.length >= 2) {
+    const dSh = dayRec.shifts[0], nSh = dayRec.shifts[1];
+    const tRaca = ((dayRec.teams?.[2] ?? 2) + 1), tOff = ((dayRec.teams?.[3] ?? 3) + 1);
+    const e0 = getEffectiveShiftRoster(dayRec, 0), e1 = getEffectiveShiftRoster(dayRec, 1);
+    if (elToday) elToday.textContent = `Ngày ${e0.presentCount} · Đêm ${e1.presentCount}`;
+    if (elTodaySub) elTodaySub.textContent = `Trực hôm nay (${fmtDM(todayIso)})`;
+    if (bodyEl) {
+      const renderShiftPreview = (eff) => {
+        const subSet = new Set(eff.subPersons.map(p => p.id));
+        const merged = sortStaffByRank([...eff.mainMembers, ...eff.subPersons.filter(p => !eff.mainMembers.some(m => m.id === p.id))]);
+        if (!merged.length) return '<span class="muted">Chưa có danh sách trực</span>';
+        return merged.map(p => {
+          if (subSet.has(p.id) && !eff.mainMembers.some(m => m.id === p.id)) {
+            return `<span class="sub-red">+ ${esc(staffDisplayName(p))} (${GROUP_SHORT[p.group]}, TC)</span>`;
+          }
+          const absCode = eff.absentMap.get(p.id);
+          if (absCode) return `<span style="text-decoration:line-through;color:var(--mu)">${esc(staffDisplayName(p))} (${esc(absCode)})</span>`;
+          return `${esc(staffDisplayName(p))} <span class="muted small">(${GROUP_SHORT[p.group]})</span>`;
+        }).join(', ');
+      };
+      const renderRestPreview = (teamNum) => {
+        const members = sortStaffByRank(activeMembersOfTeam(teamNum));
+        if (!members.length) return '<span class="muted">Chưa có danh sách</span>';
+        return members.map(p => {
+          const lv = getLeaveOnDate(p.id, todayIso);
+          if (lv) return `<span style="text-decoration:line-through;color:var(--mu)">${esc(staffDisplayName(p))} (${esc(lv.code)})</span>`;
+          return `${esc(staffDisplayName(p))} <span class="muted small">(${GROUP_SHORT[p.group]})</span>`;
+        }).join(', ');
+      };
+      const todayNotes = getDayLeaveNotes(todayIso);
+      const noteBar = todayNotes.length
+        ? `<div class="small" style="margin-top:8px;padding:6px 10px;border-radius:8px;background:var(--sf-2);border-left:3px solid var(--warn)"><b>📝 Ghi chú vắng hôm nay (${todayNotes.length}):</b> ${todayNotes.map(n => `<b>${esc(staffDisplayName(n.person))}</b> – ${esc(n.label)}${n.doc ? ` (${esc(n.doc)})` : ''}`).join(' · ')}</div>`
+        : '';
+      bodyEl.innerHTML = `<div class="duty-today-grid">
+        <div class="duty-slot day"><div class="duty-slot-h"><span>☀️ Ca Ngày (06h–18h)</span><span class="pill teal">${e0.presentCount}/${dSh.minH} người</span></div><div class="duty-slot-list">${renderShiftPreview(e0)}</div></div>
+        <div class="duty-slot night"><div class="duty-slot-h"><span>🌙 Ca Đêm (18h–06h)</span><span class="pill teal">${e1.presentCount}/${nSh.minH} người</span></div><div class="duty-slot-list">${renderShiftPreview(e1)}</div></div>
+        <div class="duty-slot raca"><div class="duty-slot-h"><span>🔄 Ra ca (6h)</span></div><div class="duty-slot-list">${renderRestPreview(tRaca)}</div></div>
+        <div class="duty-slot off"><div class="duty-slot-h"><span>🛌 Ngày nghỉ (NB)</span></div><div class="duty-slot-list">${renderRestPreview(tOff)}</div></div>
+      </div>${noteBar}`;
+    }
+  } else {
+    if (elToday) elToday.textContent = 'Chưa có lịch';
+    if (elTodaySub) elTodaySub.textContent = `Tổng ${Object.keys(state.schedDays || {}).length} ngày đã lập`;
+    if (bodyEl) {
+      bodyEl.innerHTML = `<div class="drive-status-banner">Ngày hôm nay (<b>${fmtDMY(todayIso)}</b>) chưa nằm trong lịch trực hiện tại. Bấm <button type="button" class="btn sm teal" onclick="switchTab('sched')">Mở Tab Lịch trực 4 Tổ</button> để khởi tạo nhanh.</div>`;
+    }
+  }
+
+  // KPI 3 & Tóm tắt đào tạo
+  let expCnt = 0, soonCnt = 0, unCnt = 0;
+  records.forEach(r => { const st = summarizeTrainingStats(r); expCnt += st.expired; soonCnt += st.soon; unCnt += st.untrained; });
+  const elAlert = document.getElementById('dkpiTrainAlert');
+  const elAlertSub = document.getElementById('dkpiTrainSub');
+  if (elAlert) elAlert.textContent = String(expCnt + soonCnt);
+  if (elAlertSub) elAlertSub.textContent = `${expCnt} quá hạn · ${soonCnt} sắp hạn · ${unCnt} chưa học`;
+
+  const sumBox = document.getElementById('dashTrainingSummary');
+  if (sumBox) {
+    if (!records.length) {
+      sumBox.innerHTML = '<span class="small muted">Chưa nạp hồ sơ đào tạo. Bấm <b>"📂 Nạp DS Word / Excel"</b> để quét tự động.</span>';
+    } else {
+      sumBox.innerHTML = subjectCatalog.map(s => {
+        let tr = 0, req = 0, ex = 0;
+        records.forEach(r => {
+          const ev = evaluateTrainingItem((r.trainings || []).find(t => t.stt === s.stt));
+          if (ev.status !== 'na') req++;
+          if (ev.trained) tr++;
+          if (ev.status === 'expired') ex++;
+        });
+        return `<button type="button" class="f-pill" onclick="switchTab('search');filterHrBySubject(${s.stt})" title="${esc(s.name)}">${s.stt}. ${esc(shortSubjectLabel(s.name, s.stt))}: <b>${tr}</b>/${req}${ex ? ` · 🔴${ex}` : ''}</button>`;
+      }).join('');
+    }
+  }
+
+  updateDriveBadgesUi();
+  updateInboxBadges();
+}
+
+function openQuickSearchModal() {
+  const bd = document.getElementById('quickSearchModal');
+  if (!bd) return;
+  bd.classList.add('open');
+  const inp = document.getElementById('inpQuickSearch');
+  if (inp) { inp.value = ''; setTimeout(() => inp.focus(), 40); }
+  renderQuickSearchResults();
+}
+
+function closeQuickSearchModal() {
+  document.getElementById('quickSearchModal')?.classList.remove('open');
+}
+
+function renderQuickSearchResults() {
+  const box = document.getElementById('qsResultsBox');
+  if (!box) return;
+  const q = norm(document.getElementById('inpQuickSearch')?.value || '');
+
+  // Kết hợp danh sách từ records (Hồ sơ) + state.staff (Lịch trực)
+  const unified = new Map();
+  for (const r of records) {
+    unified.set(norm(r.hoTen) || r.mnv, { rec: r, staff: null });
+  }
+  for (const p of state.staff) {
+    const k = norm(p.name);
+    if (unified.has(k)) unified.get(k).staff = p;
+    else unified.set(k || String(p.id), { rec: null, staff: p });
+  }
+
+  const hits = [];
+  for (const item of unified.values()) {
+    const r = item.rec, p = item.staff;
+    const name = r?.hoTen || p?.name || '';
+    const mnv = r?.mnv || p?.code || '';
+    const title = r?.chucVu || p?.title || '';
+    const team = r?.toTruc || (p?.team === 5 ? 'Hành chính' : (p?.team ? `Tổ ${p.team}` : ''));
+    const sdt = r?.sdt || '';
+    const trText = r ? (r.trainings || []).filter(t => evaluateTrainingItem(t).trained).map(t => `${t.chuyenDe} ${shortSubjectLabel(t.chuyenDe, t.stt)}`).join(' ') : '';
+    const hay = norm(`${name} ${mnv} ${title} ${team} ${sdt} ${r?.cccd || ''} ${trText}`);
+    if (!q || hay.includes(q)) hits.push({ r, p, name, mnv, title, team, sdt });
+  }
+
+  if (!hits.length) {
+    box.innerHTML = '<div class="small muted" style="padding:14px;text-align:center">Không tìm thấy nhân sự hoặc môn học phù hợp.</div>';
+    return;
+  }
+
+  box.innerHTML = hits.slice(0, 15).map(({ r, p, name, mnv, title, team, sdt }) => {
+    const todayDuty = getTodayDutyInfoForPerson(name, mnv);
+    const st = r ? summarizeTrainingStats(r) : null;
+    const av = r?.avatar && r.avatar.startsWith('data:image/') ? `<img class="hr-mini-avatar" src="${r.avatar}" alt="" />` : '';
+    return `<div class="qs-card">
+      <div class="qs-card-top">
+        <div class="hr-person-cell">
+          ${av}
+          <div>
+            <b>${esc(name)}</b> ${mnv ? `<span class="mono small muted">(${esc(mnv)})</span>` : ''}
+            <div class="small muted">${esc(title)}${team ? ` · <b>${esc(team)}</b>` : ''}${p?.station ? ` · ${esc(p.station)}` : ''}</div>
+          </div>
+        </div>
+        <div class="row center" style="gap:6px">
+          ${sdt ? `<a class="qs-call-btn" href="tel:${esc(sdt.replace(/\s+/g,''))}">📞 ${esc(sdt)}</a>` : ''}
+          ${todayDuty ? `<span class="pill teal">${esc(todayDuty)}</span>` : ''}
+        </div>
+      </div>
+      ${st ? `<div class="row center between" style="flex-wrap:wrap;gap:6px">
+        <div class="row center" style="gap:4px">
+          <span class="pill valid">Đã học ${st.trained}/${st.required} môn</span>
+          ${st.expired ? `<span class="pill expired">${st.expired} quá hạn</span>` : ''}
+          ${st.untrained ? `<span class="pill none">${st.untrained} chưa học</span>` : ''}
+        </div>
+        <div class="row center" style="gap:6px">
+          ${r ? `<button type="button" class="btn sm" data-mnv="${esc(r.mnv)}" onclick="closeQuickSearchModal();switchTab('search');openEditModal(this.dataset.mnv)">Mở hồ sơ ĐT</button>` : ''}
+          ${p ? `<button type="button" class="btn sm ghost" data-nm="${esc(name)}" onclick="closeQuickSearchModal();switchTab('sched');document.getElementById('inpFindInSched').value=this.dataset.nm;uiState.schedFind=this.dataset.nm;renderScheduleTab();">Xem lịch trực</button>` : ''}
+        </div>
+      </div>` : ''}
+    </div>`;
+  }).join('') + (hits.length > 15 ? `<div class="small muted" style="text-align:center">Còn ${hits.length - 15} kết quả nữa — hãy gõ cụ thể hơn.</div>` : '');
+}
+
+function toggleMoreMenu(e) {
+  if (e) e.stopPropagation();
+  const pop = document.getElementById('moreMenuPop');
+  if (pop) pop.hidden = !pop.hidden;
+}
+function closeMoreMenu() {
+  const pop = document.getElementById('moreMenuPop');
+  if (pop) pop.hidden = true;
+}
+function openMobileMoreSheet() { document.getElementById('mobileMoreSheet')?.classList.add('open'); }
+function closeMobileMoreSheet() { document.getElementById('mobileMoreSheet')?.classList.remove('open'); }
+
+document.addEventListener('click', e => {
+  const pop = document.getElementById('moreMenuPop');
+  if (pop && !pop.hidden && !e.target.closest('.more-wrap')) pop.hidden = true;
+});
+
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    openQuickSearchModal();
+  } else if (e.key === 'Escape') {
+    closeQuickSearchModal();
+    closeInboxModal();
+    closeSmartExportModal();
+    closeMobileMoreSheet();
+    closeMoreMenu();
+    if (typeof closeStaffEditModal === 'function') closeStaffEditModal();
+    if (typeof closeStaffSwapModal === 'function') closeStaffSwapModal();
+  } else if (e.altKey && /^[0-9]$/.test(e.key)) {
+    const tabMap = ['dash', 'hr', 'sched', 'att', 'exp', 'search', 'ocr', 'batch', 'radar', 'sync'];
+    const target = tabMap[Number(e.key)];
+    if (target) { e.preventDefault(); switchTab(target); }
+  }
+});
+
+// PWA Install Prompt & Service Worker Registration (chỉ chạy trên HTTPS/HTTP)
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredPwaPrompt = e;
+  const btn = document.getElementById('btnInstallPwa');
+  if (btn) btn.hidden = false;
+});
+async function triggerPwaInstall() {
+  closeMoreMenu();
+  if (!deferredPwaPrompt) return;
+  deferredPwaPrompt.prompt();
+  try { await deferredPwaPrompt.userChoice; } catch (_) {}
+  deferredPwaPrompt = null;
+  const btn = document.getElementById('btnInstallPwa');
+  if (btn) btn.hidden = true;
+}
+const APP_VERSION = '1.4.0';
+const APP_BUILD = '2026-11-28.1';
+const PWA_INDEX_SIG_KEY = 'chkn_pwa_index_sig_v1';
+const isHttpHosted = typeof location !== 'undefined' && /^https?:/i.test(location.protocol || '');
+let swRegistration = null;
+let pendingWaitingWorker = null;
+let updateAvailableInfo = null;
+let updateDismissedKey = '';
+let userTriggeredUpdate = false;
+let isApplyingUpdate = false;
+let hasReloadedForUpdate = false;
+let lastUpdateCheckAt = 0;
+
+function syncVersionBadges() {
+  const bdg = document.getElementById('appVersionBadge');
+  if (bdg) bdg.textContent = `Phiên bản: v${APP_VERSION}`;
+  const sub = document.getElementById('mobileUpdSub');
+  if (sub && !updateAvailableInfo) sub.textContent = `Phiên bản v${APP_VERSION}`;
+}
+
+function showUpdateBanner() {
+  const banner = document.getElementById('pwaUpdateBanner');
+  if (!banner || !updateAvailableInfo) return;
+  const titleEl = document.getElementById('pwaUpdateTitle');
+  const notesEl = document.getElementById('pwaUpdateNotes');
+  const verLabel = updateAvailableInfo.version ? ` v${updateAvailableInfo.version}` : '';
+  if (titleEl) titleEl.textContent = `🆕 Đã có phiên bản mới${verLabel}!`;
+  if (notesEl) {
+    notesEl.textContent = updateAvailableInfo.notes
+      || 'Bấm Cập nhật ngay để áp dụng bản mới nhất (dữ liệu trên máy vẫn được giữ nguyên).';
+  }
+  banner.hidden = false;
+}
+
+function markUpdateAvailable(info = {}) {
+  const prev = updateAvailableInfo || {};
+  const merged = {
+    version: info.version || prev.version || '',
+    build: info.build || prev.build || '',
+    notes: info.notes || prev.notes || '',
+    key: info.version || info.build || prev.key || 'sw-waiting'
+  };
+  if (info.waitingWorker) pendingWaitingWorker = info.waitingWorker;
+  updateAvailableInfo = merged;
+
+  const topBtn = document.getElementById('btnTopUpdate');
+  if (topBtn) {
+    topBtn.hidden = false;
+    topBtn.title = merged.version
+      ? `Đã có phiên bản v${merged.version} — bấm để cập nhật ngay`
+      : 'Đã có phiên bản mới — bấm để cập nhật ngay';
+  }
+  const menuBtn = document.getElementById('btnCheckUpdate');
+  if (menuBtn) {
+    menuBtn.textContent = merged.version
+      ? `🆕 Cập nhật lên v${merged.version} ngay`
+      : '🆕 Cập nhật phiên bản mới ngay';
+  }
+  const mTitle = document.getElementById('mobileUpdTitle');
+  const mSub = document.getElementById('mobileUpdSub');
+  if (mTitle) mTitle.textContent = merged.version ? `Cập nhật lên v${merged.version}` : 'Có bản cập nhật mới!';
+  if (mSub) mSub.textContent = 'Bấm để cập nhật ngay (không mất dữ liệu)';
+
+  if (info.forceShowBanner || updateDismissedKey !== merged.key) {
+    showUpdateBanner();
+  }
+}
+
+function dismissPwaUpdateBanner() {
+  const banner = document.getElementById('pwaUpdateBanner');
+  if (banner) banner.hidden = true;
+  if (updateAvailableInfo) updateDismissedKey = updateAvailableInfo.key || 'dismissed';
+}
+
+function handleUpdateActionFromMenu() {
+  if (updateAvailableInfo) {
+    applyAppUpdate();
+  } else {
+    checkForAppUpdate(true);
+  }
+}
+
+async function clearAppCachesAndReload() {
+  try {
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map(k => caches.delete(k)));
+    }
+  } catch (_) {}
+  try {
+    if (swRegistration) await swRegistration.update();
+  } catch (_) {}
+  if (!hasReloadedForUpdate) {
+    hasReloadedForUpdate = true;
+    window.location.reload();
+  }
+}
+
+async function applyAppUpdate() {
+  if (isApplyingUpdate) return;
+  isApplyingUpdate = true;
+  userTriggeredUpdate = true;
+
+  const btnApply = document.getElementById('btnApplyPwaUpdate');
+  const btnTop = document.getElementById('btnTopUpdate');
+  if (btnApply) { btnApply.disabled = true; btnApply.textContent = '⏳ Đang cập nhật...'; }
+  if (btnTop) { btnTop.disabled = true; }
+
+  try { localStorage.removeItem(PWA_INDEX_SIG_KEY); } catch (_) {}
+
+  const waiting = pendingWaitingWorker || (swRegistration && swRegistration.waiting);
+  if (waiting) {
+    try {
+      waiting.postMessage({ type: 'SKIP_WAITING' });
+      // Dự phòng nếu controllerchange không kích hoạt kịp trên một số trình duyệt di động
+      setTimeout(() => {
+        if (!hasReloadedForUpdate) clearAppCachesAndReload();
+      }, 2500);
+      return;
+    } catch (_) {}
+  }
+
+  await clearAppCachesAndReload();
+}
+
+function wireServiceWorkerLifecycle(reg) {
+  if (!reg) return;
+  swRegistration = reg;
+
+  const trackInstalling = worker => {
+    if (!worker) return;
+    worker.addEventListener('statechange', () => {
+      if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+        markUpdateAvailable({ waitingWorker: worker });
+        // Đồng thời đọc thêm version.json để hiện số phiên bản & ghi chú chi tiết
+        fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' })
+          .then(r => (r.ok ? r.json() : null))
+          .then(remote => {
+            if (remote && (remote.version || remote.notes)) {
+              markUpdateAvailable({
+                version: remote.version,
+                build: remote.build,
+                notes: remote.notes,
+                waitingWorker: worker
+              });
+            }
+          })
+          .catch(() => {});
+      }
+    });
+  };
+
+  if (reg.waiting && navigator.serviceWorker.controller) {
+    markUpdateAvailable({ waitingWorker: reg.waiting });
+  }
+  if (reg.installing) {
+    trackInstalling(reg.installing);
+  }
+  reg.addEventListener('updatefound', () => {
+    trackInstalling(reg.installing);
+  });
+}
+
+async function checkForAppUpdate(manual = false) {
+  if (!isHttpHosted) {
+    if (manual && typeof showToast === 'function') {
+      showToast('Chế độ mở file HTML cục bộ không hỗ trợ kiểm tra cập nhật tự động.', 'warn');
+    }
+    return;
+  }
+  const now = Date.now();
+  if (!manual && now - lastUpdateCheckAt < 60000) return;
+  lastUpdateCheckAt = now;
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    if (manual && typeof showToast === 'function') {
+      showToast('Đang ngoại tuyến — cần có kết nối mạng để kiểm tra phiên bản mới.', 'warn');
+    }
+    return;
+  }
+
+  let foundUpdate = Boolean(updateAvailableInfo);
+
+  // Lớp 1: Kiểm tra Service Worker mới (sw.js)
+  if (swRegistration) {
+    try {
+      await swRegistration.update();
+      if (swRegistration.waiting && navigator.serviceWorker.controller) {
+        foundUpdate = true;
+        markUpdateAvailable({ waitingWorker: swRegistration.waiting, forceShowBanner: manual });
+      }
+    } catch (_) {}
+  }
+
+  // Lớp 2: Kiểm tra version.json (luôn bỏ qua cache)
+  try {
+    const resp = await fetch(`./version.json?t=${now}`, { cache: 'no-store' });
+    if (resp.ok) {
+      const remote = await resp.json();
+      const verChanged = remote && remote.version && String(remote.version) !== APP_VERSION;
+      const buildChanged = remote && remote.build && String(remote.build) !== APP_BUILD;
+      if (verChanged || buildChanged) {
+        foundUpdate = true;
+        markUpdateAvailable({
+          version: remote.version || '',
+          build: remote.build || '',
+          notes: remote.notes || '',
+          forceShowBanner: manual
+        });
+      }
+    }
+  } catch (_) {}
+
+  // Lớp 3 (dự phòng): So sánh chữ ký HEAD của index.html nếu lần cập nhật không đổi version.json/sw.js
+  if (!foundUpdate) {
+    try {
+      const headResp = await fetch(`./index.html?t=${now}`, { method: 'HEAD', cache: 'no-store' });
+      if (headResp.ok) {
+        const lm = headResp.headers.get('last-modified') || '';
+        const etag = headResp.headers.get('etag') || '';
+        const sig = `${lm}|${etag}`;
+        if (lm || etag) {
+          let saved = null;
+          try { saved = JSON.parse(localStorage.getItem(PWA_INDEX_SIG_KEY) || 'null'); } catch (_) {}
+          if (!saved || saved.appBuild !== APP_BUILD || !saved.sig) {
+            try {
+              localStorage.setItem(PWA_INDEX_SIG_KEY, JSON.stringify({ appBuild: APP_BUILD, sig }));
+            } catch (_) {}
+          } else if (saved.sig !== sig) {
+            foundUpdate = true;
+            markUpdateAvailable({
+              build: sig,
+              notes: 'Phát hiện bản cập nhật mới trên máy chủ. Bấm Cập nhật ngay để tải về.',
+              forceShowBanner: manual
+            });
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  if (manual && typeof showToast === 'function') {
+    if (foundUpdate) {
+      showUpdateBanner();
+      showToast('🆕 Đã có phiên bản mới — bấm "Cập nhật ngay" để áp dụng!', 'ok');
+    } else {
+      showToast(`✅ Bạn đang dùng phiên bản mới nhất (v${APP_VERSION})`, 'ok');
+    }
+  }
+}
+
+syncVersionBadges();
+if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && isHttpHosted) {
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (userTriggeredUpdate && !hasReloadedForUpdate) {
+      hasReloadedForUpdate = true;
+      window.location.reload();
+    }
+  });
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+      .then(reg => {
+        wireServiceWorkerLifecycle(reg);
+        setTimeout(() => checkForAppUpdate(false), 1800);
+      })
+      .catch(() => {
+        setTimeout(() => checkForAppUpdate(false), 1800);
+      });
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') checkForAppUpdate(false);
+  });
+  window.addEventListener('focus', () => checkForAppUpdate(false));
+  window.addEventListener('online', () => checkForAppUpdate(false));
+  setInterval(() => checkForAppUpdate(false), 30 * 60 * 1000);
+}
+
+loadDriveConfig();
+loadFromDB().then(() => {
+  renderDashboardTab();
+  renderStorageTierStats();
+  if (isDriveBridgeConfigured() && driveCfg.autoCheckInbox) {
+    setTimeout(() => checkDriveInbox(false), 1200);
+  }
+  if (isDriveBridgeConfigured() && isLocalDataEmpty()) {
+    setTimeout(() => pullAllFromDrive(), 600);
+  }
+});

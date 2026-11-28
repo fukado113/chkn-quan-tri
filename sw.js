@@ -1,12 +1,27 @@
-/* Service Worker — CHKN Offline-Ready PWA (v1.3.1) */
-const SW_VERSION = '1.3.1';
-const CACHE_NAME = 'chkn-pwa-v1.3.1';
+/* Service Worker — CHKN Offline-Ready PWA (v1.4.0) */
+const SW_VERSION = '1.4.0';
+const CACHE_NAME = 'chkn-pwa-v1.4.0';
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
   './icons/icon-192.png',
-  './icons/icon-512.png'
+  './icons/icon-512.png',
+  './css/core.css',
+  './css/schedule-att.css',
+  './css/hr-training-mobile.css',
+  './js/01-core-state.js',
+  './js/02-zip-openxml.js',
+  './js/03-hr-teams.js',
+  './js/04-schedule-engine.js',
+  './js/05-attendance-engine.js',
+  './js/06-export-excel.js',
+  './js/07-sched-ui-modals.js',
+  './js/08-training-db-ui.js',
+  './js/09-ocr-import-export.js',
+  './js/10-batch-radar-backup.js',
+  './js/11-drive-sync-inbox.js',
+  './js/12-dashboard-pwa.js'
 ];
 
 self.addEventListener('install', event => {
@@ -60,8 +75,7 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Trang HTML chính: tôn trọng cache: 'reload'/'no-store' khi kiểm tra hoặc tải lại,
-  // còn lại dùng Cache-First (mở tức thì, ổn định offline & hiện nút Cập nhật rõ ràng khi có bản mới)
+  // Trang HTML chính: tôn trọng cache: 'reload'/'no-store', còn lại dùng Cache-First
   if (req.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname.endsWith('/')) {
     if (req.cache === 'reload' || req.cache === 'no-store') {
       event.respondWith(
@@ -105,11 +119,13 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Cache-First cho icon, manifest, font và thư viện CDN (XLSX, JSZip, pdf.js)
+  // Cache-First cho CSS/JS cục bộ (bỏ qua HTTP cache cũ khi miss), icon, manifest và thư viện CDN
+  const isSameOrigin = url.origin === self.location.origin;
   event.respondWith(
     caches.match(req).then(cached => {
-      if (cached) return cached;
-      return fetch(req).then(resp => {
+      if (cached && req.cache !== 'no-store' && req.cache !== 'reload') return cached;
+      const fetchReq = isSameOrigin ? new Request(req.url, { cache: 'reload' }) : req;
+      return fetch(fetchReq).then(resp => {
         if (resp && (resp.status === 200 || resp.type === 'opaque')) {
           const clone = resp.clone();
           caches.open(CACHE_NAME).then(c => c.put(req, clone)).catch(() => {});

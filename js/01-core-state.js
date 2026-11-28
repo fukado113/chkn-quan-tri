@@ -1,0 +1,241 @@
+'use strict';
+/* ==========================================================================
+   1. TIỆN ÍCH CỐT LÕI & CHUẨN HÓA TIẾNG VIỆT CHỐNG NHẦM / TRÙNG TÊN
+   ========================================================================== */
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad2 = n => String(n).padStart(2, '0');
+const DAY_MS = 864e5;
+
+const toDayNum = s => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '').trim());
+  return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / DAY_MS : null;
+};
+const fromDayNum = n => {
+  const d = new Date(n * DAY_MS);
+  return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate(), wd: d.getUTCDay() };
+};
+const isoOf = n => { const o = fromDayNum(n); return `${o.y}-${pad2(o.m)}-${pad2(o.d)}`; };
+const fmtDM = sOrN => {
+  const n = typeof sOrN === 'number' ? sOrN : toDayNum(sOrN);
+  if (n == null) return '';
+  const o = fromDayNum(n);
+  return `${pad2(o.d)}/${pad2(o.m)}`;
+};
+const fmtDMY = sOrN => {
+  const n = typeof sOrN === 'number' ? sOrN : toDayNum(sOrN);
+  if (n == null) return '';
+  const o = fromDayNum(n);
+  return `${pad2(o.d)}/${pad2(o.m)}/${o.y}`;
+};
+const WD_SHORT = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+const GROUP_NAMES = { CB: 'Cán bộ (Đội trưởng/Đội phó)', TT: 'Tổ trưởng', LX: 'Lái xe', NV: 'Nhân viên' };
+const GROUP_SHORT = { CB: 'CB', TT: 'TT', LX: 'LX', NV: 'NV' };
+const SHIFT_NAMES = ['Ngày', 'Đêm', 'Ra ca', 'Nghỉ'];
+
+/* Bỏ dấu: chỉ dùng để tìm kiếm / phân loại từ khóa chức danh, TUYỆT ĐỐI KHÔNG dùng làm khóa định danh người */
+const strip = s => String(s ?? '')
+  .replace(/[\u200b-\u200d\ufeff]/g, '')
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/đ/g, 'd').replace(/Đ/g, 'D')
+  .toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+
+/* Chuẩn hóa tiếng Việt giữ nguyên nguyên âm (ă/â/ê/ô/ơ/ư/đ) và dấu thanh, đồng nhất Hoà === Hòa, Qúy === Quý */
+function normWordVN(w){
+  let tones = '';
+  const base = w.normalize('NFD').replace(/[\u0300\u0301\u0309\u0303\u0323]/g, m => { tones += m; return ''; });
+  return base.normalize('NFC') + tones;
+}
+function normVN(s){
+  const clean = String(s ?? '')
+    .replace(/[\u200b-\u200d\ufeff]/g, '')
+    .replace(/\u00a0/g, ' ')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}'’-]+/gu, ' ')
+    .replace(/\s+/g, ' ').trim();
+  return clean ? clean.split(' ').map(normWordVN).join(' ') : '';
+}
+
+const colName = n => { let s = ''; while (n > 0){ const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; };
+const colNum = s => s.split('').reduce((a, c) => a * 26 + c.charCodeAt(0) - 64, 0);
+const splitRef = ref => { const m = /^([A-Z]+)(\d+)$/.exec(ref); return m ? { c: colNum(m[1]), r: +m[2] } : { c: 1, r: 1 }; };
+
+function calcStandardMonthHours(y, m){
+  const dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  let workdays = 0;
+  for (let d = 1; d <= dim; d++){
+    const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+    if (wd >= 1 && wd <= 5) workdays++;
+  }
+  return workdays * 8;
+}
+
+/* ==========================================================================
+   2. TRẠNG THÁI TOÀN CỤC & LƯU TRỮ BỀN VỮNG (LOCALSTORAGE + INDEXEDDB)
+   ========================================================================== */
+const STORAGE_KEY = 'chkn.unified.v1';
+const IDB_NAME = 'chkn_files_db', IDB_STORE = 'templates';
+
+const todayIso = (() => {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+})();
+
+const state = {
+  activeTab: 'dash',
+  nextUid: 1,
+  staff: [],    // { id, code, name, title, group:'CB'|'TT'|'LX'|'NV', team:0..5 (5=HC), station:''|'Trạm 1'|'Trạm 2', atv:bool, active:bool, hist:[{d,ca}] }
+  leaves: [],   // { id, pid, code:'F'|'CT'|'OM'|..., from, to, doc }
+  config: {
+    unitName: 'ĐỘI CỨU HỎA KHẨN NGUY',
+    kw: 'CHKN, cứu hỏa, khẩn nguy',
+    onlyKw: true,
+    rules: { CB: 'đội trưởng, đội phó, pđt, phó đội', TT: 'tổ trưởng', LX: 'lái xe' },
+    leaveCodes: 'F, OM, TS, NM, CT, DS, KO, DC, TNLD, LE, NV2, HC',
+    schedStart: todayIso.slice(0, 8) + '01',
+    schedDays: 30,
+    minH: 9,
+    phases: [0, 3, 2, 1], // Tổ 1..4 ở ca Ngày(0), Nghỉ(3), Ra ca(2), Đêm(1)
+    forceCB: true,
+    forceATV: true,
+    flexATV: true,
+    no24h: true,
+    useHist: true,
+    showRoster: true,
+    showStation: false,
+    attMonth: +todayIso.slice(5, 7),
+    attYear: +todayIso.slice(0, 4),
+    normHours: calcStandardMonthHours(+todayIso.slice(0, 4), +todayIso.slice(5, 7)),
+    normHoursTouched: false,
+    conflictPolicy: 'leave', // 'leave' | 'hours'
+    inferDay1: true,
+    holidaysText: ''
+  },
+  schedDays: {},       // iso -> { iso, locked:bool, teams:[t0,t1,t2,t3], shifts:[dayShift, nightShift] }
+                       // shift: { idx:0|1, name:'Ngày'|'Đêm', poolName:'Nghỉ'|'Ra ca', team:0..3, minH:number, manualAbsentIds:[], subs:[{aPid, rPid, why, manual}] }
+  cellOverrides: {},   // `${pid}:${y}-${m}:${dom}:m1|m3` -> val (number | string | '')
+  attView: 1,
+  noteEdited: false,
+  noteText: '',
+  noteMonthKey: '',
+  rawImportCache: null,
+  template: {
+    name: '',
+    buf: null,
+    sheets: null,
+    layout1: null,
+    layout3: null,
+    roster1: [],
+    roster3: [],
+    hiddenCount: 0,
+    titleMonth: null,
+    noteCell: null,
+    oldNote: '',
+    error: ''
+  }
+};
+
+const uiState = {
+  hrTeamFilter: 'all',
+  hrViewMode: 'teams',
+  schedFind: '',
+  attTeamFilter: 'all',
+  attSearch: ''
+};
+
+function showToast(msg, type = 'ok'){
+  const wrap = $('#toastWrap');
+  if (!wrap) return;
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  wrap.appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .25s'; }, 2400);
+  setTimeout(() => el.remove(), 2700);
+}
+
+const THEME_KEY = 'chkn.theme.v1';
+function applyTheme(mode){
+  const root = document.documentElement;
+  if (mode === 'dark' || mode === 'light') root.setAttribute('data-theme', mode);
+  else root.removeAttribute('data-theme');
+  const isDark = mode === 'dark' || (!mode && typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const btn = $('#btnThemeToggle');
+  if (btn) btn.textContent = isDark ? '☀️ Sáng' : '🌙 Tối';
+}
+
+function uid(){ return state.nextUid++; }
+
+let saveTimer = null;
+function saveState(){
+  const pill = $('#savePill'), lbl = $('#saveLabel');
+  if (pill){ pill.classList.add('saving'); if (lbl) lbl.textContent = 'Đang lưu...'; }
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try {
+      const payload = {
+        nextUid: state.nextUid,
+        staff: state.staff,
+        leaves: state.leaves,
+        config: state.config,
+        schedDays: state.schedDays,
+        cellOverrides: state.cellOverrides,
+        noteEdited: state.noteEdited,
+        noteText: state.noteText,
+        noteMonthKey: state.noteMonthKey
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      if (pill){ pill.classList.remove('saving'); if (lbl) lbl.textContent = 'Đã lưu tự động'; }
+    } catch (e) {}
+  }, 150);
+}
+
+function loadState(){
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    if (!raw || typeof raw !== 'object') return false;
+    if (Array.isArray(raw.staff)) state.staff = raw.staff;
+    if (Array.isArray(raw.leaves)) state.leaves = raw.leaves;
+    if (raw.config && typeof raw.config === 'object') Object.assign(state.config, raw.config);
+    if (state.config.showRoster === undefined) state.config.showRoster = true;
+    if (raw.schedDays && typeof raw.schedDays === 'object') state.schedDays = raw.schedDays;
+    if (raw.cellOverrides && typeof raw.cellOverrides === 'object') state.cellOverrides = raw.cellOverrides;
+    state.nextUid = Math.max(raw.nextUid || 1, ...state.staff.map(s => (+s.id || 0) + 1), ...state.leaves.map(l => (+l.id || 0) + 1), 1);
+    state.noteEdited = !!raw.noteEdited;
+    state.noteText = raw.noteText || '';
+    state.noteMonthKey = raw.noteMonthKey || '';
+    return true;
+  } catch (e) { return false; }
+}
+
+/* IndexedDB cho file Excel Mẫu gốc */
+function openTplDb(){
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) return resolve(null);
+    const req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = () => { req.result.createObjectStore(IDB_STORE); };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => resolve(null);
+  });
+}
+async function saveTemplateToIdb(name, buf){
+  const db = await openTplDb(); if (!db) return;
+  const tx = db.transaction(IDB_STORE, 'readwrite');
+  tx.objectStore(IDB_STORE).put({ name, buf }, 'unit_template');
+}
+async function loadTemplateFromIdb(){
+  const db = await openTplDb(); if (!db) return null;
+  return new Promise(res => {
+    const tx = db.transaction(IDB_STORE, 'readonly');
+    const r = tx.objectStore(IDB_STORE).get('unit_template');
+    r.onsuccess = () => res(r.result || null);
+    r.onerror = () => res(null);
+  });
+}
+async function clearTemplateFromIdb(){
+  const db = await openTplDb(); if (!db) return;
+  const tx = db.transaction(IDB_STORE, 'readwrite');
+  tx.objectStore(IDB_STORE).delete('unit_template');
+}
+
