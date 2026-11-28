@@ -227,6 +227,7 @@ function buildCoreSyncPayload() {
     lastSheetTitle,
     subjectCatalog,
     records: lightRecords,
+    trainingUpdateHistory: typeof loadTrainingUpdateHistory === 'function' ? loadTrainingUpdateHistory() : [],
     schedSuite
   };
 }
@@ -277,6 +278,9 @@ async function applyCoreSyncPayload(data) {
     saveState();
     syncControlsFromState();
     renderAll();
+  }
+  if (Array.isArray(data.trainingUpdateHistory) && typeof mergeTrainingUpdateHistory === 'function') {
+    mergeTrainingUpdateHistory(data.trainingUpdateHistory);
   }
 }
 
@@ -762,6 +766,7 @@ async function checkDriveInbox(showFeedback = false, opts = {}) {
 }
 
 function renderInboxModalBody(inboxUrl = '') {
+  if (typeof renderTrainingUpdateHistory === 'function') renderTrainingUpdateHistory();
   const st = document.getElementById('inboxModalStatus');
   const box = document.getElementById('inboxItemsContainer');
   if (!box) return;

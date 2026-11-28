@@ -1332,14 +1332,57 @@ function clearTrainingUpdateHistory() {
   renderTrainingUpdateHistory();
 }
 
+function openTrainingHistoryModal() {
+  renderTrainingUpdateHistory();
+  const bd = document.getElementById('trainingHistoryModal');
+  if (bd) bd.classList.add('open');
+}
+
+function closeTrainingHistoryModal() {
+  const bd = document.getElementById('trainingHistoryModal');
+  if (bd) bd.classList.remove('open');
+}
+
+function mergeTrainingUpdateHistory(incoming) {
+  if (!Array.isArray(incoming) || !incoming.length) return;
+  const local = loadTrainingUpdateHistory();
+  const byId = new Map();
+  for (const item of [...incoming, ...local]) {
+    if (!item || !item.id) continue;
+    const prev = byId.get(item.id);
+    if (!prev) {
+      byId.set(item.id, item);
+    } else {
+      // Giữ trạng thái undone nếu đã hoàn tác ở 1 trong 2 thiết bị
+      const mergedEntries = (item.entries || []).map(e => {
+        const pe = (prev.entries || []).find(x => extractCleanMnv(x.mnv) === extractCleanMnv(e.mnv));
+        return pe ? { ...e, undone: Boolean(e.undone || pe.undone) } : e;
+      });
+      byId.set(item.id, { ...prev, ...item, entries: mergedEntries });
+    }
+  }
+  const merged = Array.from(byId.values())
+    .sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')))
+    .slice(0, 60);
+  saveTrainingUpdateHistory(merged);
+  renderTrainingUpdateHistory();
+}
+
 function renderTrainingUpdateHistory() {
+  const list = loadTrainingUpdateHistory();
+  const activeBatchCount = list.filter(b => Array.isArray(b.entries) && b.entries.some(e => !e.undone)).length;
+  document.querySelectorAll('.tr-hist-count-badge').forEach(el => {
+    el.textContent = String(activeBatchCount);
+  });
+
   const targets = [
     document.getElementById('ocrTrainingHistoryWrap'),
-    document.getElementById('batchTrainingHistoryWrap')
+    document.getElementById('batchTrainingHistoryWrap'),
+    document.getElementById('inboxTrainingHistoryWrap'),
+    document.getElementById('modalTrainingHistoryWrap')
   ].filter(Boolean);
   if (!targets.length) return;
 
-  const list = loadTrainingUpdateHistory();
   if (!list.length) {
     const emptyHtml = '<div class="small muted" style="padding:14px;text-align:center;border:1px dashed var(--ln);border-radius:10px">Chưa có đợt cập nhật đào tạo nào được ghi nhận. Mỗi lần bạn lưu kết quả từ Quét OCR, Hộp thư Drive hoặc Cập nhật loạt, danh sách nhân sự vừa lưu sẽ hiện ngay tại đây để tiện kiểm tra &amp; xóa nhanh nếu nhầm.</div>';
     targets.forEach(el => { el.innerHTML = emptyHtml; });

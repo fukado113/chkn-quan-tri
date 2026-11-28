@@ -535,6 +535,7 @@ function exportJsonBackup() {
     subjectCatalog,
     records,
     ocrSession,
+    trainingUpdateHistory: typeof loadTrainingUpdateHistory === 'function' ? loadTrainingUpdateHistory() : [],
     schedSuite: collectScheduleSuiteSnapshot()
   };
   triggerJsonDownload(payload, `DuLieu_CHKN_ToanBo_${dateTag}.json`);
@@ -602,6 +603,10 @@ async function importUniversalJsonFile(file) {
       }
     } else if (lastScannedPages.length && Array.isArray(data.records) && data.records.length > 0) {
       analyzeScannedPages(lastScannedPages);
+    }
+
+    if (Array.isArray(data.trainingUpdateHistory) && typeof mergeTrainingUpdateHistory === 'function') {
+      mergeTrainingUpdateHistory(data.trainingUpdateHistory);
     }
 
     markSynced(`Đã nạp JSON (${new Date().toLocaleTimeString('vi-VN')})`);
