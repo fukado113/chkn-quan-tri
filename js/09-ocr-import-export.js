@@ -1159,19 +1159,32 @@ function recalcOcrRetrainDate() {
   }
 }
 
+function updateOcrSelectedCount() {
+  const chks = Array.from(document.querySelectorAll('.ocr-row-chk'));
+  const sel = chks.filter(c => c.checked).length;
+  const info = document.getElementById('ocrSelectedCountInfo');
+  if (info) {
+    info.textContent = chks.length
+      ? `Đã tích chọn ${sel} / ${chks.length} nhân sự để lưu`
+      : 'Chưa có nhân sự nào khớp trong danh sách';
+  }
+}
+
 function renderOcrMatchesTable() {
   const tbody = document.getElementById('ocrMatchesBody');
   if (!records.length) {
     tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--warn);padding:20px;">Văn bản Tiếng Việt đã được quét xong! Hãy bấm <strong>"Xem văn bản Tiếng Việt quét được &amp; Xoay trang"</strong> ở trên để kiểm tra nội dung, hoặc sang <strong>Tab 5</strong> nạp danh sách 37 CBCNV để hệ thống tự động lọc tên.</td></tr>';
+    updateOcrSelectedCount();
     return;
   }
   if (!currentOcrMatches.length) {
     tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--danger);padding:20px;">Không tìm thấy tên CBCNV Đội CHKN nào trong văn bản này. Hãy bấm <strong>"Xem văn bản Tiếng Việt quét được &amp; Xoay trang"</strong> để kiểm tra hoặc dùng ô "Bổ sung thủ công" phía trên.</td></tr>';
+    updateOcrSelectedCount();
     return;
   }
   tbody.innerHTML = currentOcrMatches.map((m, idx) => `
     <tr>
-      <td><input type="checkbox" class="ocr-row-chk" data-idx="${idx}" ${m.checked ? 'checked' : ''} /></td>
+      <td><input type="checkbox" class="ocr-row-chk" data-idx="${idx}" ${m.checked ? 'checked' : ''} onchange="updateOcrSelectedCount()" /></td>
       <td class="mono">Tr.${m.page}</td>
       <td class="mono">${m.mnv}</td>
       <td><strong>${m.hoTen}</strong><br><span style="font-size:0.75rem;color:var(--muted);">${m.chucVu || ''}</span></td>
@@ -1180,6 +1193,197 @@ function renderOcrMatchesTable() {
       <td style="font-size:0.76rem;color:var(--muted);max-width:340px;">${m.rawLine}</td>
     </tr>
   `).join('');
+  updateOcrSelectedCount();
+}
+
+const TRAINING_HISTORY_KEY = 'chkn_training_history_v1';
+
+function loadTrainingUpdateHistory() {
+  try {
+    const raw = localStorage.getItem(TRAINING_HISTORY_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function saveTrainingUpdateHistory(list) {
+  try {
+    localStorage.setItem(TRAINING_HISTORY_KEY, JSON.stringify((list || []).slice(0, 60)));
+  } catch (_) {}
+}
+
+function recordTrainingUpdateHistory(batch) {
+  if (!batch || !Array.isArray(batch.entries) || !batch.entries.length) return;
+  const list = loadTrainingUpdateHistory();
+  list.unshift({
+    id: 'upd_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+    timestamp: new Date().toISOString(),
+    source: batch.source || 'Cập nhật ĐT',
+    subjectStt: Number(batch.subjectStt || 0),
+    subjectName: batch.subjectName || '',
+    isNewSubject: !!batch.isNewSubject,
+    year: batch.year || '',
+    retrain: batch.retrain || '',
+    decision: batch.decision || '',
+    entries: batch.entries
+  });
+  saveTrainingUpdateHistory(list);
+  renderTrainingUpdateHistory();
+}
+
+async function undoTrainingHistoryPerson(batchId, mnv) {
+  const list = loadTrainingUpdateHistory();
+  const batch = list.find(b => b.id === batchId);
+  if (!batch) return;
+  const entry = (batch.entries || []).find(e => e.mnv === mnv);
+  if (!entry || entry.undone) return;
+
+  if (!confirm(`Xóa / hoàn tác kết quả môn "${batch.subjectName}" vừa cập nhật cho "${entry.hoTen}" (${extractCleanMnv(entry.mnv)})?`)) return;
+
+  let changed = false;
+  records = records.map(r => {
+    const shaped = ensureRecordShape(r);
+    if (shaped.mnv === mnv) {
+      const tIdx = shaped.trainings.findIndex(t => Number(t.stt) === Number(batch.subjectStt));
+      if (tIdx >= 0) {
+        if (entry.prev && (entry.prev.namHoc || entry.prev.daoTaoLai || entry.prev.canCu)) {
+          shaped.trainings[tIdx] = {
+            stt: shaped.trainings[tIdx].stt,
+            chuyenDe: shaped.trainings[tIdx].chuyenDe,
+            namHoc: entry.prev.namHoc || '*Chưa đào tạo*',
+            daoTaoLai: entry.prev.daoTaoLai || '*Chưa đào tạo*',
+            canCu: entry.prev.canCu || '*Chưa đào tạo*'
+          };
+        } else {
+          shaped.trainings[tIdx] = {
+            stt: shaped.trainings[tIdx].stt,
+            chuyenDe: shaped.trainings[tIdx].chuyenDe,
+            namHoc: '*Chưa đào tạo*',
+            daoTaoLai: '*Chưa đào tạo*',
+            canCu: '*Chưa đào tạo*'
+          };
+        }
+        shaped.updatedAt = new Date().toISOString();
+        changed = true;
+      }
+    }
+    return shaped;
+  });
+
+  entry.undone = true;
+  saveTrainingUpdateHistory(list);
+  if (changed) {
+    await saveAllToDB(records);
+    markDirty(`Đã xóa/hoàn tác đào tạo cho ${entry.hoTen}`);
+  }
+  renderTrainingUpdateHistory();
+  if (typeof showToast === 'function') showToast(`↩️ Đã hoàn tác "${entry.hoTen}" khỏi đợt cập nhật!`, 'ok');
+}
+
+async function undoTrainingHistoryBatch(batchId) {
+  const list = loadTrainingUpdateHistory();
+  const batch = list.find(b => b.id === batchId);
+  if (!batch) return;
+  const activeEntries = (batch.entries || []).filter(e => !e.undone);
+  if (!activeEntries.length) return alert('Đợt cập nhật này đã được hoàn tác toàn bộ trước đó.');
+  if (!confirm(`Hoàn tác / xóa kết quả môn "${batch.subjectName}" của toàn bộ ${activeEntries.length} nhân sự trong đợt cập nhật này?`)) return;
+
+  const mapByMnv = new Map(activeEntries.map(e => [e.mnv, e]));
+  records = records.map(r => {
+    const shaped = ensureRecordShape(r);
+    const entry = mapByMnv.get(shaped.mnv);
+    if (entry) {
+      const tIdx = shaped.trainings.findIndex(t => Number(t.stt) === Number(batch.subjectStt));
+      if (tIdx >= 0) {
+        shaped.trainings[tIdx] = {
+          stt: shaped.trainings[tIdx].stt,
+          chuyenDe: shaped.trainings[tIdx].chuyenDe,
+          namHoc: (entry.prev && entry.prev.namHoc) ? entry.prev.namHoc : '*Chưa đào tạo*',
+          daoTaoLai: (entry.prev && entry.prev.daoTaoLai) ? entry.prev.daoTaoLai : '*Chưa đào tạo*',
+          canCu: (entry.prev && entry.prev.canCu) ? entry.prev.canCu : '*Chưa đào tạo*'
+        };
+        shaped.updatedAt = new Date().toISOString();
+      }
+    }
+    return shaped;
+  });
+
+  activeEntries.forEach(e => { e.undone = true; });
+  saveTrainingUpdateHistory(list);
+  await saveAllToDB(records);
+  markDirty(`Đã hoàn tác cả đợt (${activeEntries.length} người)`);
+  renderTrainingUpdateHistory();
+  if (typeof showToast === 'function') showToast(`↩️ Đã xóa/hoàn tác toàn bộ ${activeEntries.length} nhân sự của đợt này!`, 'ok');
+}
+
+function removeTrainingHistoryLog(batchId) {
+  const list = loadTrainingUpdateHistory().filter(b => b.id !== batchId);
+  saveTrainingUpdateHistory(list);
+  renderTrainingUpdateHistory();
+}
+
+function clearTrainingUpdateHistory() {
+  const list = loadTrainingUpdateHistory();
+  if (!list.length) return;
+  if (!confirm('Xóa danh sách nhật ký hiển thị này? (Dữ liệu đào tạo đã lưu trong hồ sơ nhân sự KHÔNG bị xóa.)')) return;
+  saveTrainingUpdateHistory([]);
+  renderTrainingUpdateHistory();
+}
+
+function renderTrainingUpdateHistory() {
+  const targets = [
+    document.getElementById('ocrTrainingHistoryWrap'),
+    document.getElementById('batchTrainingHistoryWrap')
+  ].filter(Boolean);
+  if (!targets.length) return;
+
+  const list = loadTrainingUpdateHistory();
+  if (!list.length) {
+    const emptyHtml = '<div class="small muted" style="padding:14px;text-align:center;border:1px dashed var(--ln);border-radius:10px">Chưa có đợt cập nhật đào tạo nào được ghi nhận. Mỗi lần bạn lưu kết quả từ Quét OCR, Hộp thư Drive hoặc Cập nhật loạt, danh sách nhân sự vừa lưu sẽ hiện ngay tại đây để tiện kiểm tra &amp; xóa nhanh nếu nhầm.</div>';
+    targets.forEach(el => { el.innerHTML = emptyHtml; });
+    return;
+  }
+
+  const html = `<div class="tr-hist-list">${list.map((b, idx) => {
+    const dt = new Date(b.timestamp);
+    const timeStr = Number.isNaN(dt.getTime()) ? '' : dt.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
+    const entries = Array.isArray(b.entries) ? b.entries : [];
+    const activeCnt = entries.filter(e => !e.undone).length;
+    const srcCls = b.source === 'Quét OCR' ? 'teal' : (b.source === 'Hộp thư Drive' ? 'soon' : '');
+    const peopleHtml = entries.map(e => `
+      <div class="tr-hist-person${e.undone ? ' undone' : ''}">
+        <div class="tr-hist-pinfo">
+          <b>${esc(e.hoTen || '')}</b> <span class="mono small muted">(${esc(extractCleanMnv(e.mnv) || '—')})</span>
+          <div class="small muted">${esc(e.newYear || b.year || '')}${e.newRetrain || b.retrain ? ` → ${esc(e.newRetrain || b.retrain)}` : ''}${e.newCanCu ? ` · ${esc(e.newCanCu)}` : ''}</div>
+        </div>
+        ${e.undone
+          ? '<span class="pill">Đã hoàn tác</span>'
+          : `<button type="button" class="btn sm danger" data-bid="${esc(b.id)}" data-mnv="${esc(e.mnv)}" onclick="undoTrainingHistoryPerson(this.dataset.bid, this.dataset.mnv)" title="Xóa / hoàn tác kết quả của người này">✕ Xóa</button>`}
+      </div>`).join('');
+
+    return `<details class="tr-hist-item"${idx === 0 ? ' open' : ''}>
+      <summary class="tr-hist-hd">
+        <div class="tr-hist-hd-main">
+          <div class="row center" style="gap:6px;flex-wrap:wrap">
+            <span class="pill ${srcCls}">${esc(b.source || 'Cập nhật')}</span>
+            <strong style="font-size:13.5px">${esc(b.subjectName || `Môn #${b.subjectStt}`)}</strong>
+            <span class="pill ${activeCnt ? 'ok' : ''}">${activeCnt}/${entries.length} người</span>
+          </div>
+          <div class="small muted" style="margin-top:3px">🕒 ${esc(timeStr)}${b.decision ? ` · QĐ: ${esc(b.decision)}` : ''}</div>
+        </div>
+        <div class="tr-hist-hd-act" onclick="event.stopPropagation()">
+          ${activeCnt
+            ? `<button type="button" class="btn sm danger" data-bid="${esc(b.id)}" onclick="undoTrainingHistoryBatch(this.dataset.bid)">↩️ Xóa cả đợt (${activeCnt})</button>`
+            : `<button type="button" class="btn sm ghost" data-bid="${esc(b.id)}" onclick="removeTrainingHistoryLog(this.dataset.bid)">Ẩn dòng</button>`}
+        </div>
+      </summary>
+      <div class="tr-hist-people">${peopleHtml}</div>
+    </details>`;
+  }).join('')}</div>`;
+
+  targets.forEach(el => { el.innerHTML = html; });
 }
 
 async function commitOcrResultsToDb() {
@@ -1221,6 +1425,7 @@ async function commitOcrResultsToDb() {
 
   const matchedMap = new Map(selectedRows.map(r => [r.mnv, r]));
   const updatedStaffList = [];
+  const historyEntries = [];
 
   records = records.map(r => {
     const shaped = ensureRecordShape(r);
@@ -1229,6 +1434,16 @@ async function commitOcrResultsToDb() {
       const canCu = item.code ? `${decision} (Mã: ${item.code})` : (decision || 'Đã hoàn thành');
       const tIdx = shaped.trainings.findIndex(t => t.stt === targetSub.stt);
       if (tIdx >= 0) {
+        const oldT = shaped.trainings[tIdx];
+        historyEntries.push({
+          mnv: shaped.mnv,
+          hoTen: shaped.hoTen,
+          newYear: year,
+          newRetrain: retrain,
+          newCanCu: canCu,
+          prev: { namHoc: oldT.namHoc || '', daoTaoLai: oldT.daoTaoLai || '', canCu: oldT.canCu || '' },
+          undone: false
+        });
         shaped.trainings[tIdx] = {
           stt: targetSub.stt,
           chuyenDe: targetSub.name,
@@ -1244,6 +1459,16 @@ async function commitOcrResultsToDb() {
   });
 
   await saveAllToDB(records);
+  recordTrainingUpdateHistory({
+    source: 'Quét OCR',
+    subjectStt: targetSub.stt,
+    subjectName: targetSub.name,
+    isNewSubject: isCreatedNew,
+    year,
+    retrain,
+    decision,
+    entries: historyEntries
+  });
   markDirty(`Đã lưu ${updatedStaffList.length} hồ sơ từ văn bản scan (chưa xuất file gốc)`);
 
   const msg = isCreatedNew

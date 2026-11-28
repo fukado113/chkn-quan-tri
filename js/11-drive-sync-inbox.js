@@ -840,7 +840,7 @@ function renderInboxModalBody(inboxUrl = '') {
 
       ${matchesHtml}
 
-      <div class="row center" style="justify-content:flex-end;gap:8px">
+      <div class="row center inbox-confirm-row" style="justify-content:flex-end;gap:8px;margin-top:8px">
         <button type="button" class="btn teal" onclick="confirmInboxDecision(${idx})">✅ Xác nhận ghi vào Hồ sơ &amp; Đồng bộ Drive</button>
       </div>
     </div>`;
@@ -888,12 +888,23 @@ async function commitInboxDecisionObject(item, opts = {}) {
   if (!targetSub) return false;
 
   const selMap = new Map(selectedMatches.map(m => [m.mnv, m]));
+  const historyEntries = [];
   const updatedRecords = records.map(r => {
     const shaped = ensureRecordShape(r);
     const trIdx = shaped.trainings.findIndex(t => t.stt === targetSub.stt);
     const hit = selMap.get(r.mnv);
     if (hit && trIdx >= 0) {
+      const oldT = shaped.trainings[trIdx];
       const canCuFull = hit.courseCode ? `${decisionStr} (Mã: ${hit.courseCode})` : decisionStr;
+      historyEntries.push({
+        mnv: shaped.mnv,
+        hoTen: shaped.hoTen,
+        newYear: year,
+        newRetrain: retrain,
+        newCanCu: canCuFull,
+        prev: { namHoc: oldT.namHoc || '', daoTaoLai: oldT.daoTaoLai || '', canCu: oldT.canCu || '' },
+        undone: false
+      });
       shaped.trainings[trIdx] = {
         stt: targetSub.stt,
         chuyenDe: targetSub.name,
@@ -915,6 +926,18 @@ async function commitInboxDecisionObject(item, opts = {}) {
   });
 
   await saveAllToDB(updatedRecords);
+  if (typeof recordTrainingUpdateHistory === 'function') {
+    recordTrainingUpdateHistory({
+      source: 'Hộp thư Drive',
+      subjectStt: targetSub.stt,
+      subjectName: targetSub.name,
+      isNewSubject: createdNew,
+      year,
+      retrain,
+      decision: decisionStr,
+      entries: historyEntries
+    });
+  }
 
   // Đánh dấu xong trên Drive (chuyển file sang Da_Xu_Ly) + tự đồng bộ Core lên Drive
   if (isDriveBridgeConfigured() && item.id) {
