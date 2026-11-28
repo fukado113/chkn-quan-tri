@@ -77,19 +77,44 @@ async function applyBatchCourseUpdate() {
   if (!selectedMnvs.length) return alert('Hãy tích chọn ít nhất 1 nhân sự tham gia khóa học.');
 
   const updatedRecords = [];
+  const historyEntries = [];
   records.forEach(r => {
     if (selectedMnvs.includes(r.mnv)) {
       const codeInput = document.querySelector(`.batch-code[data-mnv="${r.mnv}"]`);
       const code = codeInput ? codeInput.value.trim() : '';
       const canCu = code ? `${decision} (Mã: ${code})` : (decision || 'Đã hoàn thành');
       const idx = r.trainings.findIndex(t => t.stt === stt);
-      if (idx >= 0) r.trainings[idx] = { stt: sub.stt, chuyenDe: sub.name, namHoc: year, daoTaoLai: retrain, canCu };
+      if (idx >= 0) {
+        const oldT = r.trainings[idx];
+        historyEntries.push({
+          mnv: r.mnv,
+          hoTen: r.hoTen,
+          newYear: year,
+          newRetrain: retrain,
+          newCanCu: canCu,
+          prev: { namHoc: oldT.namHoc || '', daoTaoLai: oldT.daoTaoLai || '', canCu: oldT.canCu || '' },
+          undone: false
+        });
+        r.trainings[idx] = { stt: sub.stt, chuyenDe: sub.name, namHoc: year, daoTaoLai: retrain, canCu };
+      }
       r.updatedAt = new Date().toISOString();
       updatedRecords.push(r);
     }
   });
 
   await saveAllToDB(records);
+  if (typeof recordTrainingUpdateHistory === 'function') {
+    recordTrainingUpdateHistory({
+      source: 'Cập nhật loạt',
+      subjectStt: sub.stt,
+      subjectName: sub.name,
+      isNewSubject: false,
+      year,
+      retrain,
+      decision,
+      entries: historyEntries
+    });
+  }
   markDirty(`Đã cập nhật ${updatedRecords.length} hồ sơ (chưa xuất file gốc)`);
   if (confirm(`Đã cập nhật xong chuyên đề "${sub.name}" cho ${updatedRecords.length} CBCNV!\nXuất ngay file Word (.docx) cho nhóm này?`)) {
     exportTrainingDocx(updatedRecords);

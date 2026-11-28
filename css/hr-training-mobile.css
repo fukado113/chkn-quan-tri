@@ -1393,12 +1393,89 @@ html[data-theme="dark"] .grp-badge.g-NV{background:#334155;color:#cbd5e1}
 }
 .hr-pcard-foot .btn{flex:1;justify-content:center}
 
+/* Thanh Xác nhận Lưu cố định gọn ở cuối danh sách OCR / Batch & Lịch sử cập nhật */
+.ocr-confirm-footer{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  flex-wrap:wrap;
+  padding:13px 16px;
+  border-radius:var(--radius-md);
+  background:var(--sf);
+  border:1.5px solid var(--teal);
+  box-shadow:var(--shadow-sm);
+}
+.ocr-confirm-info{
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  min-width:200px;
+  flex:1;
+}
+.ocr-confirm-btn{
+  padding:10px 18px!important;
+  font-size:13.5px!important;
+  font-weight:700!important;
+}
+.tr-hist-list{
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+.tr-hist-item{
+  border:1px solid var(--ln);
+  border-radius:var(--radius-md);
+  background:var(--sf-2);
+  overflow:hidden;
+}
+.tr-hist-hd{
+  list-style:none;
+  cursor:pointer;
+  padding:11px 14px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  flex-wrap:wrap;
+}
+.tr-hist-hd::-webkit-details-marker{display:none}
+.tr-hist-hd-main{min-width:0;flex:1}
+.tr-hist-hd-act{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.tr-hist-people{
+  border-top:1px dashed var(--ln);
+  background:var(--sf);
+  padding:8px 12px;
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(270px,1fr));
+  gap:8px;
+}
+.tr-hist-person{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  padding:7px 10px;
+  border-radius:8px;
+  border:1px solid var(--ln-soft);
+  background:var(--sf-2);
+  font-size:12.5px;
+}
+.tr-hist-person.undone{
+  opacity:.58;
+  text-decoration:line-through;
+}
+.tr-hist-pinfo{min-width:0;flex:1}
+
 @media (max-width:960px){
   .dash-analytics-grid{grid-template-columns:1fr}
 }
 @media (max-width:768px){
   .hr-cards-grid{grid-template-columns:1fr}
   .donut-layout{justify-content:center}
+  .ocr-confirm-footer{flex-direction:column;align-items:stretch}
+  .ocr-confirm-btn,.inbox-confirm-row .btn{width:100%;justify-content:center}
+  .tr-hist-people{grid-template-columns:1fr}
 }
 
 @page{size:A4 landscape;margin:6mm}

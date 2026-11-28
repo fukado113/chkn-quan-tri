@@ -611,6 +611,7 @@ function refreshAllViews() {
   populateManualAddSelect();
   if (typeof renderDashboardTab === 'function') renderDashboardTab();
   if (typeof renderStorageTierStats === 'function') renderStorageTierStats();
+  if (typeof renderTrainingUpdateHistory === 'function') renderTrainingUpdateHistory();
 }
 
 function setHrTableView(mode) {

@@ -67,7 +67,7 @@
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v1.9.0</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v1.9.1</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden>📲 Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()">🔄 Kiểm tra cập nhật ứng dụng</button>
@@ -905,11 +905,8 @@
           </div>
         </div>
 
-        <div class="toolbar" style="justify-content:space-between">
-          <div class="toolbar">
-            <button type="button" class="primary" onclick="commitOcrResultsToDb()">✅ Xác Nhận Lưu Vào Dữ Liệu Quản Lý (37 CBCNV)</button>
-            <button type="button" onclick="openOcrRawModal()">📄 Xem văn bản Tiếng Việt quét được &amp; Xoay trang</button>
-          </div>
+        <div class="ocr-sub-toolbar" style="margin-top:4px">
+          <button type="button" onclick="openOcrRawModal()">📄 Xem văn bản Tiếng Việt quét được &amp; Xoay trang</button>
           <div class="toolbar">
             <button type="button" class="btn-save-json-ok" onclick="exportJsonBackup()">💾 Lưu Toàn Bộ Ra JSON</button>
             <button type="button" onclick="exportOcrSessionJson()">Lưu riêng bản quét (.json)</button>
@@ -933,7 +930,26 @@
           <tbody id="ocrMatchesBody"></tbody>
         </table>
       </div>
+
+      <div class="ocr-confirm-footer" id="ocrConfirmBar">
+        <div class="ocr-confirm-info">
+          <strong id="ocrSelectedCountInfo">Đã tích chọn 0 nhân sự</strong>
+          <span class="small muted">Kiểm tra xong danh sách phía trên rồi bấm xác nhận để ghi vào hồ sơ đào tạo.</span>
+        </div>
+        <button type="button" class="btn primary ocr-confirm-btn" onclick="commitOcrResultsToDb()">✅ Xác Nhận Lưu Vào Dữ Liệu Quản Lý</button>
+      </div>
     </div>
+
+    <section class="card" id="ocrHistoryCard">
+      <div class="card-h">
+        <div class="card-title-group">
+          <h2>🕘 Lịch Sử Cập Nhật Đào Tạo (Xem &amp; Xóa Nhanh Nếu Nhầm)</h2>
+          <p class="muted small">Lưu chi tiết từng đợt cập nhật từ Quét OCR, Hộp thư Drive hoặc Cập nhật loạt — hỗ trợ xóa/hoàn tác riêng từng người hoặc cả đợt chỉ với 1 chạm.</p>
+        </div>
+        <button type="button" class="btn sm ghost" onclick="clearTrainingUpdateHistory()">🧹 Xóa nhật ký hiển thị</button>
+      </div>
+      <div id="ocrTrainingHistoryWrap"></div>
+    </section>
   </div>
 
   <!-- TAB 3: CẬP NHẬT THỦ CÔNG HÀNG LOẠT -->
@@ -968,11 +984,10 @@
       </div>
 
       <div class="toolbar" style="margin-top:12px;">
-        <button onclick="selectBatchGroup('all')">Chọn tất cả</button>
-        <button onclick="selectBatchGroup('due')">Tích người Hết hạn / Chưa học</button>
-        <button onclick="selectBatchGroup('none')">Bỏ chọn tất cả</button>
-        <button onclick="autoFillCourseCodes()">Điền tự động Mã khóa học</button>
-        <button class="primary" onclick="applyBatchCourseUpdate()">Lưu Cập Nhật Hàng Loạt</button>
+        <button type="button" onclick="selectBatchGroup('all')">Chọn tất cả</button>
+        <button type="button" onclick="selectBatchGroup('due')">Tích người Hết hạn / Chưa học</button>
+        <button type="button" onclick="selectBatchGroup('none')">Bỏ chọn tất cả</button>
+        <button type="button" onclick="autoFillCourseCodes()">Điền tự động Mã khóa học</button>
       </div>
     </div>
 
@@ -991,6 +1006,25 @@
         <tbody id="batchTableBody"></tbody>
       </table>
     </div>
+
+    <div class="ocr-confirm-footer">
+      <div class="ocr-confirm-info">
+        <strong>Xác nhận cập nhật hàng loạt</strong>
+        <span class="small muted">Áp dụng kết quả chuyên đề cho các nhân sự đã tích chọn ở bảng trên.</span>
+      </div>
+      <button type="button" class="btn primary ocr-confirm-btn" onclick="applyBatchCourseUpdate()">✅ Lưu Cập Nhật Hàng Loạt</button>
+    </div>
+
+    <section class="card" id="batchHistoryCard">
+      <div class="card-h">
+        <div class="card-title-group">
+          <h2>🕘 Lịch Sử Cập Nhật Đào Tạo Gần Đây</h2>
+          <p class="muted small">Xem danh sách những ai đã được cập nhật và bấm <b>✕ Xóa</b> để hoàn tác ngay nếu chọn nhầm.</p>
+        </div>
+        <button type="button" class="btn sm ghost" onclick="clearTrainingUpdateHistory()">🧹 Xóa nhật ký hiển thị</button>
+      </div>
+      <div id="batchTrainingHistoryWrap"></div>
+    </section>
   </div>
 
   <!-- TAB 4: RADAR HẾT HẠN & NĂNG ĐỊNH -->
@@ -1430,7 +1464,7 @@
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('batch')"><span class="qa-ico">📝</span><span><span class="qa-t">7. Cập nhật ĐT loạt</span><span class="qa-s">Cập nhật nhiều người</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('radar')"><span class="qa-ico">🎯</span><span><span class="qa-t">8. Radar hết hạn</span><span class="qa-s">Theo dõi quá hạn/sắp hạn</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('sync')"><span class="qa-ico">☁️</span><span><span class="qa-t">9. Drive &amp; Sao lưu</span><span class="qa-s">Đồng bộ &amp; cấu hình PIN</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico">🔄</span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v1.9.0</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico">🔄</span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v1.9.1</span></span></button>
       </div>
     </div>
   </div>

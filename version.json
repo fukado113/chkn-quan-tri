@@ -1,5 +1,5 @@
 {
-  "version": "1.9.0",
-  "build": "2026-11-28.8",
-  "notes": "Nâng cấp giao diện trực quan toàn diện: Sidebar SaaS thu gọn (PC), Biểu đồ Donut + So sánh 4 Tổ + Bản đồ nhiệt 37×12, Lịch Tháng (Tab 2) và Thẻ Hồ sơ 3×4 (Tab 5)."
+  "version": "1.9.1",
+  "build": "2026-11-28.9",
+  "notes": "Đưa nút Xác nhận lưu OCR/Cập nhật loạt xuống cuối danh sách (fix lỗi nằm giữa trên điện thoại) và thêm Lịch sử cập nhật đào tạo hỗ trợ xóa/hoàn tác nhanh từng người hoặc cả đợt."
 }
