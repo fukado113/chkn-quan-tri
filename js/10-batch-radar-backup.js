@@ -353,6 +353,10 @@ async function saveModalRecord() {
   markDirty('Có thay đổi chưa xuất ra file gốc');
 }
 
+function openSingleRecordCvCanvas() {
+  const obj = collectModalObject();
+  openCvCanvasPreviewModal([obj], obj.hoTen || '');
+}
 function exportSingleRecordDocx() {
   const obj = collectModalObject();
   exportTrainingDocx([obj], obj.hoTen || '');

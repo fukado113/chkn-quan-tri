@@ -56,7 +56,11 @@ async function putZipXml(entries, name, txt){
   await setEntryText(en, txt);
   entries.set(name, en);
 }
-function writeZip(entries){
+function putZipStored(entries, name, u8){
+  const raw = u8 instanceof Uint8Array ? u8 : new Uint8Array(u8);
+  entries.set(name, { name, method: 0, crc: crc32(raw), csize: raw.length, usize: raw.length, raw });
+}
+function writeZip(entries, mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'){
   const enc = new TextEncoder(), parts = [], central = []; let off = 0;
   const now = new Date();
   const dt = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)) & 0xFFFF;
@@ -78,7 +82,7 @@ function writeZip(entries){
   const cdSize = central.reduce((a, b) => a + b.length, 0);
   const eo = new DataView(new ArrayBuffer(22));
   eo.setUint32(0, 0x06054b50, true); eo.setUint16(8, entries.size, true); eo.setUint16(10, entries.size, true); eo.setUint32(12, cdSize, true); eo.setUint32(16, off, true);
-  return new Blob([...parts, ...central, new Uint8Array(eo.buffer)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  return new Blob([...parts, ...central, new Uint8Array(eo.buffer)], { type: mimeType });
 }
 
 function downloadBlobRaw(blob, filename){

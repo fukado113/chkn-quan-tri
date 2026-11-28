@@ -1,5 +1,5 @@
 {
-  "version": "1.7.0",
-  "build": "2026-11-28.5",
-  "notes": "Thêm Trung tâm Xuất Hồ sơ quản trị (1 cá nhân / 1 tổ / nhóm tích chọn / toàn đội 37 người) gồm Excel 4 Sheet có Ma trận 12 môn ĐT, Word 3×4 chạy offline và JSON nhóm."
+  "version": "1.8.0",
+  "build": "2026-11-28.6",
+  "notes": "Nâng cấp toàn bộ file xuất (Excel 4 Sheet, Lịch trực/Chấm công, Word CV .docx & CV Canvas PNG/ZIP/In PDF A4) chuẩn font Times New Roman, căn trang A4 ngay ngắn."
 }

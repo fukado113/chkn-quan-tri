@@ -3,12 +3,18 @@
    9. CÁC HỘP THOẠI TÙY BIẾN (MODALS)
    ========================================================================== */
 function openModal(title, bodyHtml, footHtml){
+  const mBox = $('#modalWrap .modal');
+  if (mBox) mBox.classList.remove('modal-cv-wide');
   $('#modalTitle').textContent = title;
   $('#modalBody').innerHTML = bodyHtml;
   $('#modalFoot').innerHTML = footHtml;
   $('#modalWrap').hidden = false;
 }
-function closeModal(){ $('#modalWrap').hidden = true; $('#modalBody').innerHTML = ''; $('#modalFoot').innerHTML = ''; }
+function closeModal(){
+  const mBox = $('#modalWrap .modal');
+  if (mBox) mBox.classList.remove('modal-cv-wide');
+  $('#modalWrap').hidden = true; $('#modalBody').innerHTML = ''; $('#modalFoot').innerHTML = '';
+}
 $('#btnCloseModal').onclick = closeModal;
 $('#modalWrap').addEventListener('click', e => { if (e.target === $('#modalWrap')) closeModal(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modalWrap').hidden) closeModal(); });

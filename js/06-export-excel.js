@@ -6,51 +6,71 @@
    ========================================================================== */
 const xmlEsc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
-/* Style Index cho Workbook độc lập:
-   0: Mặc định
-   1: Tiêu đề lớn (13pt Bold, căn giữa)
+/* Style Index cho Workbook độc lập (100% font Times New Roman):
+   0: Mặc định (10pt)
+   1: Tiêu đề lớn (13pt Bold Teal #0F4C5C, căn giữa)
    2: Tiêu đề phụ / Đơn vị (11pt Bold, căn giữa)
-   3: Header bảng (10pt Bold, nền #D9E2EC, viền mảnh, căn giữa, wrapText)
+   3: Header bảng nền sáng (10pt Bold, nền #D9E2EC, viền mảnh, căn giữa, wrapText)
    4: Header ngày Lễ/CN (10pt Bold, nền #FCE8E6, chữ #B3261E, viền mảnh, căn giữa)
    5: Ô dữ liệu căn giữa có viền (10pt)
    6: Ô dữ liệu căn trái có viền - Họ tên / Chức danh (10pt)
-   7: Ô tổng cộng in đậm căn giữa có viền (10pt Bold, nền #F8FAFC)
-   8: Ô số thập phân 0.00 in đậm căn giữa có viền (Quy đổi công)
-   9: Ô Ghi chú nhiều dòng (10pt, căn trái, wrapText)
+   7: Ô tổng cộng in đậm căn giữa có viền (10pt Bold, nền #F1F5F9)
+   8: Ô số thập phân 0.0# in đậm căn giữa có viền (Quy đổi công)
+   9: Ô Ghi chú nhiều dòng (9.5pt Italic, căn trái, wrapText)
+   10: Ô nhiều dòng có viền căn trên-trái (10pt)
+   11: Header chuẩn chuyên nghiệp (10pt Bold trắng, nền #0F4C5C, viền mảnh, căn giữa, wrapText)
+   12: Trạng thái Đạt / Còn hạn (10pt Bold #137333, nền #E6F4EA)
+   13: Trạng thái Sắp hết hạn (10pt Bold #B06000, nền #FEF7E0)
+   14: Trạng thái Quá hạn (10pt Bold #B3261E, nền #FCE8E6)
+   15: Dòng xen kẽ (Zebra) căn trái có viền (nền #F8FAFC)
+   16: Dòng xen kẽ (Zebra) căn giữa có viền (nền #F8FAFC)
+   17: Họ tên in đậm căn trái có viền (nền trắng)
+   18: Họ tên in đậm căn trái có viền (dòng xen kẽ #F8FAFC)
+   19: Ô dữ liệu mờ căn giữa (Chưa ĐT / Miễn)
 */
 const STANDALONE_STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
   <numFmts count="1">
     <numFmt numFmtId="164" formatCode="0.0#"/>
   </numFmts>
-  <fonts count="5">
-    <font><sz val="10"/><name val="Times New Roman"/></font>
-    <font><b/><sz val="13"/><name val="Times New Roman"/></font>
-    <font><b/><sz val="11"/><name val="Times New Roman"/></font>
-    <font><b/><sz val="10"/><name val="Times New Roman"/></font>
+  <fonts count="10">
+    <font><sz val="10"/><color rgb="FF0F172A"/><name val="Times New Roman"/></font>
+    <font><b/><sz val="13"/><color rgb="FF0F4C5C"/><name val="Times New Roman"/></font>
+    <font><b/><sz val="11"/><color rgb="FF1E293B"/><name val="Times New Roman"/></font>
+    <font><b/><sz val="10"/><color rgb="FF0F172A"/><name val="Times New Roman"/></font>
     <font><b/><sz val="10"/><color rgb="FFB3261E"/><name val="Times New Roman"/></font>
+    <font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Times New Roman"/></font>
+    <font><b/><sz val="10"/><color rgb="FF137333"/><name val="Times New Roman"/></font>
+    <font><b/><sz val="10"/><color rgb="FFB06000"/><name val="Times New Roman"/></font>
+    <font><i/><sz val="9.5"/><color rgb="FF475569"/><name val="Times New Roman"/></font>
+    <font><sz val="9.5"/><color rgb="FF64748B"/><name val="Times New Roman"/></font>
   </fonts>
-  <fills count="5">
+  <fills count="10">
     <fill><patternFill patternType="none"/></fill>
     <fill><patternFill patternType="gray125"/></fill>
     <fill><patternFill patternType="solid"><fgColor rgb="FFD9E2EC"/></patternFill></fill>
     <fill><patternFill patternType="solid"><fgColor rgb="FFFCE8E6"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FFF4F7F9"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF1F5F9"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF0F4C5C"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFE6F4EA"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFEF7E0"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF8FAFC"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFE0F2FE"/></patternFill></fill>
   </fills>
   <borders count="2">
     <border><left/><right/><top/><bottom/><diagonal/></border>
     <border>
-      <left style="thin"><color rgb="FF8898A4"/></left>
-      <right style="thin"><color rgb="FF8898A4"/></right>
-      <top style="thin"><color rgb="FF8898A4"/></top>
-      <bottom style="thin"><color rgb="FF8898A4"/></bottom>
+      <left style="thin"><color rgb="FF94A3B8"/></left>
+      <right style="thin"><color rgb="FF94A3B8"/></right>
+      <top style="thin"><color rgb="FF94A3B8"/></top>
+      <bottom style="thin"><color rgb="FF94A3B8"/></bottom>
       <diagonal/>
     </border>
   </borders>
   <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-  <cellXfs count="11">
-    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
-    <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+  <cellXfs count="20">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+    <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
     <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
     <xf numFmtId="0" fontId="3" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
     <xf numFmtId="0" fontId="4" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
@@ -58,14 +78,26 @@ const STANDALONE_STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="
     <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
     <xf numFmtId="0" fontId="3" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
     <xf numFmtId="164" fontId="3" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
-    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="8" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf>
     <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="5" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="6" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="7" fillId="7" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="4" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="8" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="8" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="8" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="9" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
   </cellXfs>
 </styleSheet>`;
 
-function buildWorksheetXml({ cols, rows, merges, landscape = true }){
-  const colsXml = cols && cols.length
-    ? `<cols>${cols.map(c => `<col min="${c.min}" max="${c.max}" width="${c.w}" customWidth="1"/>`).join('')}</cols>`
+function buildWorksheetXml({ cols, rows, merges, landscape = true, freezeRow = 0, freezeCol = 0, fitToHeight = 0 }){
+  const normCols = Array.isArray(cols) && cols.length
+    ? cols.map((c, idx) => (typeof c === 'number' ? { min: idx + 1, max: idx + 1, w: c } : c))
+    : [];
+  const colsXml = normCols.length
+    ? `<cols>${normCols.map(c => `<col min="${c.min}" max="${c.max}" width="${c.w}" customWidth="1"/>`).join('')}</cols>`
     : '';
   const rowsXml = rows.map(r => {
     const htAttr = r.ht ? ` ht="${r.ht}" customHeight="1"` : '';
@@ -99,15 +131,25 @@ function buildWorksheetXml({ cols, rows, merges, landscape = true }){
   const mergeXml = merges && merges.length
     ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>`
     : '';
+  let sheetViewXml = '<sheetView workbookViewId="0"/>';
+  if (freezeRow > 0 || freezeCol > 0) {
+    const xAttr = freezeCol > 0 ? ` xSplit="${freezeCol}"` : '';
+    const yAttr = freezeRow > 0 ? ` ySplit="${freezeRow}"` : '';
+    const topLeft = `${colName(freezeCol + 1)}${freezeRow + 1}`;
+    const activePane = (freezeRow > 0 && freezeCol > 0) ? 'bottomRight' : (freezeRow > 0 ? 'bottomLeft' : 'topRight');
+    sheetViewXml = `<sheetView workbookViewId="0"><pane${xAttr}${yAttr} topLeftCell="${topLeft}" activePane="${activePane}" state="frozen"/></sheetView>`;
+  }
   const orient = landscape ? 'landscape' : 'portrait';
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
   <sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
-  <sheetViews><sheetView workbookViewId="0"/></sheetViews>
+  <sheetViews>${sheetViewXml}</sheetViews>
   ${colsXml}
   <sheetData>${rowsXml}</sheetData>
   ${mergeXml}
-  <pageSetup paperSize="9" orientation="${orient}" fitToWidth="1" fitToHeight="0"/>
+  <printOptions horizontalCentered="1"/>
+  <pageMargins left="0.35" right="0.35" top="0.45" bottom="0.45" header="0.2" footer="0.2"/>
+  <pageSetup paperSize="9" orientation="${orient}" fitToWidth="1" fitToHeight="${fitToHeight}"/>
 </worksheet>`;
 }
 
@@ -120,20 +162,27 @@ async function createMultiSheetWorkbookBlob(sheetDefs){
     `<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>`
   ];
   const wbSheets = [], wbRels = [`<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`];
+  const definedNames = [];
 
   for (let i = 0; i < sheetDefs.length; i++){
     const idx = i + 1, sd = sheetDefs[i];
+    const safeName = String(sd.name || `Sheet${idx}`).slice(0, 31);
     contentTypes.push(`<Override PartName="/xl/worksheets/sheet${idx}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`);
-    wbSheets.push(`<sheet name="${xmlEsc(sd.name)}" sheetId="${idx}" r:id="rId${idx}"/>`);
+    wbSheets.push(`<sheet name="${xmlEsc(safeName)}" sheetId="${idx}" r:id="rId${idx}"/>`);
     wbRels.push(`<Relationship Id="rId${idx}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${idx}.xml"/>`);
+    if (sd.repeatRows && sd.repeatRows > 0) {
+      const escapedSheet = safeName.replace(/'/g, "''");
+      definedNames.push(`<definedName name="_xlnm.Print_Titles" localSheetId="${i}">'${xmlEsc(escapedSheet)}'!$1:$${sd.repeatRows}</definedName>`);
+    }
     await putZipXml(entries, `xl/worksheets/sheet${idx}.xml`, buildWorksheetXml(sd));
   }
 
+  const definedNamesXml = definedNames.length ? `<definedNames>${definedNames.join('')}</definedNames>` : '';
   await putZipXml(entries, '[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">${contentTypes.join('')}</Types>`);
   await putZipXml(entries, '_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`);
   await putZipXml(entries, 'xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${wbRels.join('')}</Relationships>`);
   await putZipXml(entries, 'xl/styles.xml', STANDALONE_STYLES_XML);
-  await putZipXml(entries, 'xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${wbSheets.join('')}</sheets><calcPr fullCalcOnLoad="1"/></workbook>`);
+  await putZipXml(entries, 'xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${wbSheets.join('')}</sheets>${definedNamesXml}<calcPr fullCalcOnLoad="1"/></workbook>`);
   return writeZip(entries);
 }
 
@@ -175,17 +224,17 @@ function buildScheduleSheetsForExport(){
 
   // Sheet 1: Lịch trực chi tiết đầy đủ nhân sự 4 cột (Ca Ngày, Ca Đêm, Ra ca, Ngày nghỉ) + Ghi chú
   const detailRows = [
-    { r: 1, ht: 24, cells: [{ c: 1, s: 1, v: `LỊCH TRỰC CHI TIẾT ${state.config.unitName.toUpperCase()}` }] },
-    { r: 3, ht: 26, cells: ['Ngày', 'Thứ', 'Ca Ngày (06h–18h)', 'Ca Đêm (18h–06h)', 'Ra ca', 'Ngày nghỉ', 'Ghi chú (Phép · Công tác · Ốm…)'].map((h, i) => ({ c: i + 1, s: 3, v: h })) }
+    { r: 1, ht: 26, cells: [{ c: 1, s: 1, v: `LỊCH TRỰC CHI TIẾT ${state.config.unitName.toUpperCase()}` }] },
+    { r: 3, ht: 28, cells: ['Ngày', 'Thứ', 'Ca Ngày (06h–18h)', 'Ca Đêm (18h–06h)', 'Ra ca', 'Ngày nghỉ', 'Ghi chú (Phép · Công tác · Ốm…)'].map((h, i) => ({ c: i + 1, s: 11, v: h })) }
   ];
 
   // Sheet 2: Tổng hợp lịch trực gọn theo ngày
   const s1Rows = [
-    { r: 1, ht: 24, cells: [{ c: 1, s: 1, v: `TỔNG HỢP LỊCH TRỰC ${state.config.unitName.toUpperCase()}` }] },
-    { r: 3, ht: 26, cells: [
+    { r: 1, ht: 26, cells: [{ c: 1, s: 1, v: `TỔNG HỢP LỊCH TRỰC ${state.config.unitName.toUpperCase()}` }] },
+    { r: 3, ht: 28, cells: [
       'Ngày', 'Thứ', 'Ca Ngày (06h–18h)', 'Quân số Ngày', 'Vắng Ca Ngày', 'Tăng cường Ca Ngày',
       'Ca Đêm (18h–06h)', 'Quân số Đêm', 'Vắng Ca Đêm', 'Tăng cường Ca Đêm', 'Tổ Ra ca', 'Tổ Ngày nghỉ'
-    ].map((h, i) => ({ c: i + 1, s: 3, v: h })) }
+    ].map((h, i) => ({ c: i + 1, s: 11, v: h })) }
   ];
 
   daysList.forEach((d, idx) => {
@@ -193,6 +242,8 @@ function buildScheduleSheetsForExport(){
     const e0 = getEffectiveShiftRoster(d, 0), e1 = getEffectiveShiftRoster(d, 1);
     const absTxt = eff => Array.from(eff.absentMap.entries()).map(([pid, cd]) => `${staffMap.get(pid)?.name || ''} (${cd})`).join(', ');
     const subTxt = eff => eff.activeSubs.map(s => `${staffMap.get(s.rPid)?.name || ''}`).join(', ');
+    const zC = idx % 2 === 1 ? 16 : 5;
+    const zL = idx % 2 === 1 ? 15 : 6;
 
     const dayLines = fmtShiftLines(d, 0);
     const nightLines = fmtShiftLines(d, 1);
@@ -203,8 +254,8 @@ function buildScheduleSheetsForExport(){
     detailRows.push({
       r: 4 + idx, ht: Math.max(24, maxLines * 14 + 6),
       cells: [
-        { c: 1, s: 5, v: fmtDMY(d.iso) },
-        { c: 2, s: 5, v: WD_SHORT[o.wd] },
+        { c: 1, s: zC, v: fmtDMY(d.iso) },
+        { c: 2, s: zC, v: WD_SHORT[o.wd] },
         richCell(3, 10, dayLines),
         richCell(4, 10, nightLines),
         richCell(5, 10, racaLines),
@@ -214,43 +265,46 @@ function buildScheduleSheetsForExport(){
     });
 
     s1Rows.push({
-      r: 4 + idx, ht: 20,
+      r: 4 + idx, ht: 21,
       cells: [
-        { c: 1, s: 5, v: fmtDMY(d.iso) },
-        { c: 2, s: 5, v: WD_SHORT[o.wd] },
-        { c: 3, s: 5, v: `Tổ ${d.shifts[0].team + 1}` },
-        { c: 4, s: 5, v: e0.presentCount },
-        { c: 5, s: 6, v: absTxt(e0) },
-        { c: 6, s: 6, v: subTxt(e0) },
-        { c: 7, s: 5, v: `Tổ ${d.shifts[1].team + 1}` },
-        { c: 8, s: 5, v: e1.presentCount },
-        { c: 9, s: 6, v: absTxt(e1) },
-        { c: 10, s: 6, v: subTxt(e1) },
-        { c: 11, s: 5, v: `Tổ ${d.teams[2] + 1}` },
-        { c: 12, s: 5, v: `Tổ ${d.teams[3] + 1}` }
+        { c: 1, s: zC, v: fmtDMY(d.iso) },
+        { c: 2, s: zC, v: WD_SHORT[o.wd] },
+        { c: 3, s: zC, v: `Tổ ${d.shifts[0].team + 1}` },
+        { c: 4, s: zC, v: e0.presentCount },
+        { c: 5, s: zL, v: absTxt(e0) },
+        { c: 6, s: zL, v: subTxt(e0) },
+        { c: 7, s: zC, v: `Tổ ${d.shifts[1].team + 1}` },
+        { c: 8, s: zC, v: e1.presentCount },
+        { c: 9, s: zL, v: absTxt(e1) },
+        { c: 10, s: zL, v: subTxt(e1) },
+        { c: 11, s: zC, v: `Tổ ${d.teams[2] + 1}` },
+        { c: 12, s: zC, v: `Tổ ${d.teams[3] + 1}` }
       ]
     });
   });
 
   const s2Rows = [
-    { r: 1, ht: 24, cells: [{ c: 1, s: 1, v: 'THỐNG KÊ TỔNG HỢP LƯỢT TĂNG CƯỜNG' }] },
-    { r: 3, ht: 24, cells: ['STT', 'Mã NV', 'Họ và tên', 'Tổ', 'Nhóm', 'ATVSV', 'Tổng số ca TC', 'Chi tiết các ngày tăng cường'].map((h, i) => ({ c: i + 1, s: 3, v: h })) }
+    { r: 1, ht: 26, cells: [{ c: 1, s: 1, v: 'THỐNG KÊ TỔNG HỢP LƯỢT TĂNG CƯỜNG' }] },
+    { r: 3, ht: 26, cells: ['STT', 'Mã NV', 'Họ và tên', 'Tổ', 'Nhóm', 'ATVSV', 'Tổng số ca TC', 'Chi tiết các ngày tăng cường'].map((h, i) => ({ c: i + 1, s: 11, v: h })) }
   ];
   const subStaff = state.staff.filter(p => p.active && (evByPid.get(p.id)?.length || 0) > 0)
     .sort((a, b) => (evByPid.get(b.id).length - evByPid.get(a.id).length) || a.team - b.team);
   subStaff.forEach((p, idx) => {
     const evs = (evByPid.get(p.id) || []).slice().sort((a, b) => a.d.localeCompare(b.d));
+    const zC = idx % 2 === 1 ? 16 : 5;
+    const zL = idx % 2 === 1 ? 15 : 6;
+    const zB = idx % 2 === 1 ? 18 : 17;
     s2Rows.push({
-      r: 4 + idx, ht: 20,
+      r: 4 + idx, ht: 21,
       cells: [
-        { c: 1, s: 5, v: idx + 1 },
-        { c: 2, s: 5, v: p.code || '' },
-        { c: 3, s: 6, v: p.name },
-        { c: 4, s: 5, v: p.team === 5 ? 'HC' : `Tổ ${p.team}` },
-        { c: 5, s: 5, v: GROUP_SHORT[p.group] },
-        { c: 6, s: 5, v: p.atv ? 'x' : '' },
+        { c: 1, s: zC, v: idx + 1 },
+        { c: 2, s: zC, v: p.code || '' },
+        { c: 3, s: zB, v: p.name },
+        { c: 4, s: zC, v: p.team === 5 ? 'HC' : `Tổ ${p.team}` },
+        { c: 5, s: zC, v: GROUP_SHORT[p.group] },
+        { c: 6, s: zC, v: p.atv ? 'x' : '' },
         { c: 7, s: 7, v: evs.length },
-        { c: 8, s: 6, v: evs.map(e => `${fmtDM(e.d)} Ca ${e.ca}${e.from ? ' (thay ' + e.from + ')' : ''}`).join('; ') }
+        { c: 8, s: zL, v: evs.map(e => `${fmtDM(e.d)} Ca ${e.ca}${e.from ? ' (thay ' + e.from + ')' : ''}`).join('; ') }
       ]
     });
   });
@@ -260,19 +314,25 @@ function buildScheduleSheetsForExport(){
       name: 'Lich truc',
       cols: [{ min: 1, max: 1, w: 11 }, { min: 2, max: 2, w: 5 }, { min: 3, max: 6, w: 34 }, { min: 7, max: 7, w: 36 }],
       rows: detailRows,
-      merges: ['A1:G1']
+      merges: ['A1:G1'],
+      freezeRow: 3,
+      repeatRows: 3
     },
     {
       name: 'Tong hop lich',
       cols: [{ min: 1, max: 1, w: 12 }, { min: 2, max: 2, w: 7 }, { min: 3, max: 4, w: 12 }, { min: 5, max: 6, w: 26 }, { min: 7, max: 8, w: 12 }, { min: 9, max: 10, w: 26 }, { min: 11, max: 12, w: 12 }],
       rows: s1Rows,
-      merges: ['A1:L1']
+      merges: ['A1:L1'],
+      freezeRow: 3,
+      repeatRows: 3
     },
     {
       name: 'Thong ke TC',
       cols: [{ min: 1, max: 1, w: 6 }, { min: 2, max: 2, w: 11 }, { min: 3, max: 3, w: 24 }, { min: 4, max: 6, w: 10 }, { min: 7, max: 7, w: 14 }, { min: 8, max: 8, w: 55 }],
       rows: s2Rows,
-      merges: ['A1:H1']
+      merges: ['A1:H1'],
+      freezeRow: 3,
+      repeatRows: 3
     }
   ];
 }
@@ -290,21 +350,21 @@ async function exportStandaloneAttendanceXlsx(){
   const d1Col = 5, dEndCol = 4 + dim;
   const colTotH = dEndCol + 1, colWorkD = dEndCol + 2, colF = dEndCol + 3, colCT = dEndCol + 4, colOM = dEndCol + 5, colNB = dEndCol + 6;
   const m1Header1 = [
-    { c: 1, s: 3, v: 'STT' }, { c: 2, s: 3, v: 'Mã NV' }, { c: 3, s: 3, v: 'Họ và tên' }, { c: 4, s: 3, v: 'Chức danh' }
+    { c: 1, s: 11, v: 'STT' }, { c: 2, s: 11, v: 'Mã NV' }, { c: 3, s: 11, v: 'Họ và tên' }, { c: 4, s: 11, v: 'Chức danh' }
   ];
   const m1Header2 = [
-    { c: 1, s: 3, v: '' }, { c: 2, s: 3, v: '' }, { c: 3, s: 3, v: '' }, { c: 4, s: 3, v: '' }
+    { c: 1, s: 11, v: '' }, { c: 2, s: 11, v: '' }, { c: 3, s: 11, v: '' }, { c: 4, s: 11, v: '' }
   ];
   for (let d = 1; d <= dim; d++){
     const wd = fromDayNum(monthStartDn + d - 1).wd;
     const isSpecial = holSet.has(d) || wd === 0 || wd === 6;
-    m1Header1.push({ c: d1Col + d - 1, s: isSpecial ? 4 : 3, v: d });
-    m1Header2.push({ c: d1Col + d - 1, s: isSpecial ? 4 : 3, v: WD_SHORT[wd] });
+    m1Header1.push({ c: d1Col + d - 1, s: isSpecial ? 4 : 11, v: d });
+    m1Header2.push({ c: d1Col + d - 1, s: isSpecial ? 4 : 11, v: WD_SHORT[wd] });
   }
   const sumTitles = ['Tổng giờ', 'Quy công', 'Phép (F)', 'Công tác (CT)', 'Ốm/TS', 'Nghỉ bù (NB)'];
   sumTitles.forEach((t, idx) => {
-    m1Header1.push({ c: colTotH + idx, s: 3, v: t });
-    m1Header2.push({ c: colTotH + idx, s: 3, v: '' });
+    m1Header1.push({ c: colTotH + idx, s: 11, v: t });
+    m1Header2.push({ c: colTotH + idx, s: 11, v: '' });
   });
 
   const m1Rows = [
@@ -323,15 +383,18 @@ async function exportStandaloneAttendanceXlsx(){
   rows.forEach((rObj, idx) => {
     const rn = firstDataRow + idx;
     const rng = `${colName(d1Col)}${rn}:${colName(dEndCol)}${rn}`;
+    const zC = idx % 2 === 1 ? 16 : 5;
+    const zL = idx % 2 === 1 ? 15 : 6;
+    const zB = idx % 2 === 1 ? 18 : 17;
     const cells = [
-      { c: 1, s: 5, v: idx + 1 },
-      { c: 2, s: 5, v: rObj.person.code || '' },
-      { c: 3, s: 6, v: rObj.person.name },
-      { c: 4, s: 6, v: rObj.person.title || '' }
+      { c: 1, s: zC, v: idx + 1 },
+      { c: 2, s: zC, v: rObj.person.code || '' },
+      { c: 3, s: zB, v: rObj.person.name },
+      { c: 4, s: zL, v: rObj.person.title || '' }
     ];
     for (let d = 1; d <= dim; d++){
       const v = rObj.m1[d];
-      cells.push({ c: d1Col + d - 1, s: 5, v: v == null ? '' : v });
+      cells.push({ c: d1Col + d - 1, s: zC, v: v == null ? '' : v });
     }
     cells.push(
       { c: colTotH, s: 7, f: `SUM(${rng})`, v: rObj.stats.totalHours },
@@ -358,19 +421,19 @@ async function exportStandaloneAttendanceXlsx(){
   // ---- SHEET 2: MAU 3 (BẢNG CHẤM CÔNG GIỜ LÀM ĐÊM 22H–06H) ----
   const colM3Tot = dEndCol + 1;
   const m3Header1 = [
-    { c: 1, s: 3, v: 'STT' }, { c: 2, s: 3, v: 'Mã NV' }, { c: 3, s: 3, v: 'Họ và tên' }, { c: 4, s: 3, v: 'Chức danh' }
+    { c: 1, s: 11, v: 'STT' }, { c: 2, s: 11, v: 'Mã NV' }, { c: 3, s: 11, v: 'Họ và tên' }, { c: 4, s: 11, v: 'Chức danh' }
   ];
   const m3Header2 = [
-    { c: 1, s: 3, v: '' }, { c: 2, s: 3, v: '' }, { c: 3, s: 3, v: '' }, { c: 4, s: 3, v: '' }
+    { c: 1, s: 11, v: '' }, { c: 2, s: 11, v: '' }, { c: 3, s: 11, v: '' }, { c: 4, s: 11, v: '' }
   ];
   for (let d = 1; d <= dim; d++){
     const wd = fromDayNum(monthStartDn + d - 1).wd;
     const isSpecial = holSet.has(d) || wd === 0 || wd === 6;
-    m3Header1.push({ c: d1Col + d - 1, s: isSpecial ? 4 : 3, v: d });
-    m3Header2.push({ c: d1Col + d - 1, s: isSpecial ? 4 : 3, v: WD_SHORT[wd] });
+    m3Header1.push({ c: d1Col + d - 1, s: isSpecial ? 4 : 11, v: d });
+    m3Header2.push({ c: d1Col + d - 1, s: isSpecial ? 4 : 11, v: WD_SHORT[wd] });
   }
-  m3Header1.push({ c: colM3Tot, s: 3, v: 'Tổng giờ đêm' });
-  m3Header2.push({ c: colM3Tot, s: 3, v: '' });
+  m3Header1.push({ c: colM3Tot, s: 11, v: 'Tổng giờ đêm' });
+  m3Header2.push({ c: colM3Tot, s: 11, v: '' });
 
   const m3Rows = [
     { r: 1, ht: 20, cells: [{ c: 1, s: 2, v: unit }] },
@@ -381,15 +444,18 @@ async function exportStandaloneAttendanceXlsx(){
   rows.forEach((rObj, idx) => {
     const rn = firstDataRow + idx;
     const rng = `${colName(d1Col)}${rn}:${colName(dEndCol)}${rn}`;
+    const zC = idx % 2 === 1 ? 16 : 5;
+    const zL = idx % 2 === 1 ? 15 : 6;
+    const zB = idx % 2 === 1 ? 18 : 17;
     const cells = [
-      { c: 1, s: 5, v: idx + 1 },
-      { c: 2, s: 5, v: rObj.person.code || '' },
-      { c: 3, s: 6, v: rObj.person.name },
-      { c: 4, s: 6, v: rObj.person.title || '' }
+      { c: 1, s: zC, v: idx + 1 },
+      { c: 2, s: zC, v: rObj.person.code || '' },
+      { c: 3, s: zB, v: rObj.person.name },
+      { c: 4, s: zL, v: rObj.person.title || '' }
     ];
     for (let d = 1; d <= dim; d++){
       const v = rObj.m3[d];
-      cells.push({ c: d1Col + d - 1, s: 5, v: v == null ? '' : v });
+      cells.push({ c: d1Col + d - 1, s: zC, v: v == null ? '' : v });
     }
     cells.push({ c: colM3Tot, s: 7, f: `SUM(${rng})`, v: rObj.stats.nightHours });
     m3Rows.push({ r: rn, ht: 20, cells });
@@ -407,8 +473,8 @@ async function exportStandaloneAttendanceXlsx(){
   const m2Rows = [
     { r: 1, ht: 20, cells: [{ c: 1, s: 2, v: unit }] },
     { r: 2, ht: 26, cells: [{ c: 1, s: 1, v: `BẢNG TỔNG HỢP CÔNG & LÀM THÊM GIỜ THÁNG ${m} NĂM ${y} (MẪU 2)` }] },
-    { r: 3, ht: 18, cells: [{ c: 1, s: 0, v: `Định mức chuẩn tháng: ${stdHours} giờ (${stdHours / 8} ngày công hành chính)` }] },
-    { r: 5, ht: 28, cells: m2Headers.map((h, i) => ({ c: i + 1, s: 3, v: h })) }
+    { r: 3, ht: 18, cells: [{ c: 1, s: 9, v: `Định mức chuẩn tháng: ${stdHours} giờ (${stdHours / 8} ngày công hành chính)` }] },
+    { r: 5, ht: 28, cells: m2Headers.map((h, i) => ({ c: i + 1, s: 11, v: h })) }
   ];
   rows.forEach((rObj, idx) => {
     const m1Rn = firstDataRow + idx;
@@ -418,24 +484,27 @@ async function exportStandaloneAttendanceXlsx(){
     const m1CTRef = `'Mau 1'!${colName(colCT)}${m1Rn}`;
     const m1OMRef = `'Mau 1'!${colName(colOM)}${m1Rn}`;
     const m3TotRef = `'Mau 3'!${colName(colM3Tot)}${m1Rn}`;
+    const zC = idx % 2 === 1 ? 16 : 5;
+    const zL = idx % 2 === 1 ? 15 : 6;
+    const zB = idx % 2 === 1 ? 18 : 17;
     m2Rows.push({
       r: rn, ht: 20,
       cells: [
-        { c: 1, s: 5, v: idx + 1 },
-        { c: 2, s: 5, v: rObj.person.code || '' },
-        { c: 3, s: 6, v: rObj.person.name },
-        { c: 4, s: 6, v: rObj.person.title || '' },
-        { c: 5, s: 5, v: rObj.person.team === 5 ? 'HC' : `Tổ ${rObj.person.team}` },
+        { c: 1, s: zC, v: idx + 1 },
+        { c: 2, s: zC, v: rObj.person.code || '' },
+        { c: 3, s: zB, v: rObj.person.name },
+        { c: 4, s: zL, v: rObj.person.title || '' },
+        { c: 5, s: zC, v: rObj.person.team === 5 ? 'HC' : `Tổ ${rObj.person.team}` },
         { c: 6, s: 7, f: m1TotRef, v: rObj.stats.totalHours },
         { c: 7, s: 8, f: `F${rn}/8`, v: rObj.stats.workDaysEq },
-        { c: 8, s: 5, f: `MAX(0,${stdHours}-(M${rn}+N${rn})*8)`, v: rObj.stats.personalNormHours },
+        { c: 8, s: zC, f: `MAX(0,${stdHours}-(M${rn}+N${rn})*8)`, v: rObj.stats.personalNormHours },
         { c: 9, s: 7, f: `MAX(0,F${rn}-H${rn})`, v: rObj.stats.overtimeHours },
-        { c: 10, s: 5, v: rObj.stats.subTotal },
-        { c: 11, s: 5, v: rObj.stats.holidayHours },
+        { c: 10, s: zC, v: rObj.stats.subTotal },
+        { c: 11, s: zC, v: rObj.stats.holidayHours },
         { c: 12, s: 7, f: m3TotRef, v: rObj.stats.nightHours },
-        { c: 13, s: 5, f: m1FRef, v: rObj.stats.cntF },
-        { c: 14, s: 5, f: m1CTRef, v: rObj.stats.cntCT },
-        { c: 15, s: 5, f: m1OMRef, v: rObj.stats.cntOM }
+        { c: 13, s: zC, f: m1FRef, v: rObj.stats.cntF },
+        { c: 14, s: zC, f: m1CTRef, v: rObj.stats.cntCT },
+        { c: 15, s: zC, f: m1OMRef, v: rObj.stats.cntOM }
       ]
     });
   });
@@ -448,7 +517,10 @@ async function exportStandaloneAttendanceXlsx(){
         { min: d1Col, max: dEndCol, w: 4.3 }, { min: colTotH, max: colNB, w: 10.5 }
       ],
       rows: m1Rows,
-      merges: m1Merges
+      merges: m1Merges,
+      freezeRow: 5,
+      freezeCol: 4,
+      repeatRows: 5
     },
     {
       name: 'Mau 2',
@@ -457,7 +529,9 @@ async function exportStandaloneAttendanceXlsx(){
         { min: 5, max: 5, w: 8 }, { min: 6, max: 15, w: 12 }
       ],
       rows: m2Rows,
-      merges: ['A1:D1', 'A2:O2', 'A3:F3']
+      merges: ['A1:D1', 'A2:O2', 'A3:F3'],
+      freezeRow: 5,
+      repeatRows: 5
     },
     {
       name: 'Mau 3',
@@ -466,7 +540,10 @@ async function exportStandaloneAttendanceXlsx(){
         { min: d1Col, max: dEndCol, w: 4.3 }, { min: colM3Tot, max: colM3Tot, w: 12 }
       ],
       rows: m3Rows,
-      merges: ['A1:D1', `A2:${colName(colM3Tot)}2`, 'A4:A5', 'B4:B5', 'C4:C5', 'D4:D5', `${colName(colM3Tot)}4:${colName(colM3Tot)}5`]
+      merges: ['A1:D1', `A2:${colName(colM3Tot)}2`, 'A4:A5', 'B4:B5', 'C4:C5', 'D4:D5', `${colName(colM3Tot)}4:${colName(colM3Tot)}5`],
+      freezeRow: 5,
+      freezeCol: 4,
+      repeatRows: 5
     },
     ...buildScheduleSheetsForExport()
   ];
@@ -981,19 +1058,20 @@ async function downloadManualScheduleTemplateXlsx(){
   const m = +state.config.attMonth || (new Date().getMonth() + 1);
   const dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const rows = [
-    { r: 1, ht: 24, cells: [{ c: 1, s: 1, v: `MẪU LỊCH TRỰC THỦ CÔNG THÁNG ${pad2(m)}/${y} — ${(state.config.unitName || 'ĐỘI CHKN').toUpperCase()}` }] },
-    { r: 2, ht: 20, cells: [{ c: 1, s: 6, v: 'Hướng dẫn: Điền mỗi người 1 dòng trong cột Ca Ngày / Ca Đêm (có thể ghi kèm – CB/TT/LX/NV). Cột Ra ca (tùy chọn) giúp tính chuẩn 6h ra ca ngày mùng 1. Cột Ghi chú ghi dạng: Họ tên – Nghỉ phép / Công tác / Nghỉ ốm.' }] },
-    { r: 3, ht: 24, cells: ['Ngày', 'Thứ', 'Ca Ngày (06h–18h)', 'Ca Đêm (18h–06h)', 'Ra ca (tùy chọn)', 'Ghi chú (Phép · Công tác · Ốm…)'].map((h, i) => ({ c: i + 1, s: 3, v: h })) }
+    { r: 1, ht: 26, cells: [{ c: 1, s: 1, v: `MẪU LỊCH TRỰC THỦ CÔNG THÁNG ${pad2(m)}/${y} — ${(state.config.unitName || 'ĐỘI CHKN').toUpperCase()}` }] },
+    { r: 2, ht: 22, cells: [{ c: 1, s: 9, v: 'Hướng dẫn: Điền mỗi người 1 dòng trong cột Ca Ngày / Ca Đêm (có thể ghi kèm – CB/TT/LX/NV). Cột Ra ca (tùy chọn) giúp tính chuẩn 6h ra ca ngày mùng 1. Cột Ghi chú ghi dạng: Họ tên – Nghỉ phép / Công tác / Nghỉ ốm.' }] },
+    { r: 3, ht: 26, cells: ['Ngày', 'Thứ', 'Ca Ngày (06h–18h)', 'Ca Đêm (18h–06h)', 'Ra ca (tùy chọn)', 'Ghi chú (Phép · Công tác · Ốm…)'].map((h, i) => ({ c: i + 1, s: 11, v: h })) }
   ];
   for (let d = 1; d <= dim; d++) {
     const dn = Date.UTC(y, m - 1, d) / DAY_MS;
     const wd = fromDayNum(dn).wd;
+    const zC = d % 2 === 0 ? 16 : 5;
     rows.push({
       r: 3 + d,
       ht: d === 1 ? 42 : 24,
       cells: [
-        { c: 1, s: 5, v: fmtDMY(dn) },
-        { c: 2, s: 5, v: WD_SHORT[wd] },
+        { c: 1, s: zC, v: fmtDMY(dn) },
+        { c: 2, s: zC, v: WD_SHORT[wd] },
         { c: 3, s: 10, v: d === 1 ? 'Nguyễn Văn A – TT\nTrần Văn B – LX' : '' },
         { c: 4, s: 10, v: d === 1 ? 'Lê Văn C – TT\nPhạm Văn D – NV' : '' },
         { c: 5, s: 10, v: d === 1 ? '(Người trực đêm ngày cuối tháng trước, nếu có)' : '' },
@@ -1001,13 +1079,15 @@ async function downloadManualScheduleTemplateXlsx(){
       ]
     });
   }
-  const bytes = await buildStandaloneXlsx([{
+  const blob = await createMultiSheetWorkbookBlob([{
     name: `Lich_truc_T${pad2(m)}_${y}`,
     cols: [13, 8, 34, 34, 28, 36],
     merges: ['A1:F1', 'A2:F2'],
     rows,
-    landscape: true
+    landscape: true,
+    freezeRow: 3,
+    repeatRows: 3
   }]);
-  downloadBlob(bytes, `Mau_Lich_Truc_Thu_Cong_T${pad2(m)}_${y}.xlsx`, 'schedExport');
+  downloadBlob(blob, `Mau_Lich_Truc_Thu_Cong_T${pad2(m)}_${y}.xlsx`, 'schedExport');
 }
 
