@@ -1466,6 +1466,18 @@ html[data-theme="dark"] .grp-badge.g-NV{background:#334155;color:#cbd5e1}
   text-decoration:line-through;
 }
 .tr-hist-pinfo{min-width:0;flex:1}
+.tr-hist-open-btn{
+  border-color:var(--teal)!important;
+  color:var(--teal)!important;
+  background:var(--teal-soft)!important;
+  font-weight:700!important;
+  white-space:nowrap;
+}
+.inbox-hist-divider{
+  margin-top:16px;
+  padding-top:14px;
+  border-top:1.5px dashed var(--ln);
+}
 
 @media (max-width:960px){
   .dash-analytics-grid{grid-template-columns:1fr}
@@ -1476,6 +1488,7 @@ html[data-theme="dark"] .grp-badge.g-NV{background:#334155;color:#cbd5e1}
   .ocr-confirm-footer{flex-direction:column;align-items:stretch}
   .ocr-confirm-btn,.inbox-confirm-row .btn{width:100%;justify-content:center}
   .tr-hist-people{grid-template-columns:1fr}
+  .tr-hist-open-btn{width:100%;justify-content:center}
 }
 
 @page{size:A4 landscape;margin:6mm}
