@@ -152,7 +152,8 @@ function extractTextWithDriveOcr(file) {
  * Quét thư mục 05_HopThu_QuyetDinh_DaoTao và cập nhật CHKN_Inbox_Queue.json.
  * Có thể gắn làm Time-driven Trigger (mỗi 5–10 phút) để chạy ngầm tự động!
  */
-function scanInboxTrigger() {
+function scanInboxTrigger(forceRescan) {
+  const isForce = forceRescan === true;
   const dirs = ensureStructure();
   const queue = readJsonFile(dirs.sync, INBOX_QUEUE_FILENAME, { updatedAt: '', items: {} });
   if (!queue.items || typeof queue.items !== 'object') queue.items = {};
@@ -169,7 +170,7 @@ function scanInboxTrigger() {
     activeIds[fid] = true;
 
     const existing = queue.items[fid];
-    if (existing && existing.lastUpdated === lastUpd && existing.status !== 'error') {
+    if (!isForce && existing && existing.lastUpdated === lastUpd && existing.status !== 'error') {
       continue;
     }
 
@@ -388,14 +389,76 @@ function doPost(e) {
     }
 
     if (action === 'checkInbox') {
-      const queue = scanInboxTrigger();
+      const queue = scanInboxTrigger(req.forceRescan === true);
       const items = Object.keys(queue.items || {}).map(function(k) { return queue.items[k]; });
       items.sort(function(a, b) { return String(b.lastUpdated).localeCompare(String(a.lastUpdated)); });
       return jsonOut({
         ok: true,
+        bridgeVersion: '1.2',
         inboxUrl: dirs.inbox.getUrl(),
         driveOcrEnabled: (typeof Drive !== 'undefined' && !!(Drive.Files && Drive.Files.copy)),
+        scannedAt: new Date().toISOString(),
         items: items
+      });
+    }
+
+    if (action === 'getScanTrigger') {
+      const props = PropertiesService.getScriptProperties();
+      const saved = props.getProperty('CHKN_SCAN_SCHEDULE');
+      let triggerCount = 0;
+      try {
+        triggerCount = ScriptApp.getProjectTriggers().filter(function(t) {
+          return t.getHandlerFunction() === 'scanInboxTrigger';
+        }).length;
+      } catch (_) {}
+      return jsonOut({
+        ok: true,
+        bridgeVersion: '1.2',
+        triggerCount: triggerCount,
+        schedule: saved ? JSON.parse(saved) : null
+      });
+    }
+
+    if (action === 'setScanTrigger') {
+      const mode = String(req.mode || 'off');
+      const everyMinutes = Number(req.everyMinutes) || 10;
+      const hours = Array.isArray(req.hours) ? req.hours.map(Number).filter(function(h) { return !isNaN(h) && h >= 0 && h <= 23; }) : [];
+
+      // Xóa toàn bộ trigger cũ của scanInboxTrigger
+      const existing = ScriptApp.getProjectTriggers();
+      existing.forEach(function(t) {
+        if (t.getHandlerFunction() === 'scanInboxTrigger') {
+          ScriptApp.deleteTrigger(t);
+        }
+      });
+
+      let created = 0;
+      if (mode === 'interval' || mode === 'both') {
+        if (everyMinutes >= 60) {
+          ScriptApp.newTrigger('scanInboxTrigger').timeBased().everyHours(1).create();
+        } else {
+          const allowed = [5, 10, 15, 30];
+          const mins = allowed.indexOf(everyMinutes) >= 0 ? everyMinutes : 10;
+          ScriptApp.newTrigger('scanInboxTrigger').timeBased().everyMinutes(mins).create();
+        }
+        created++;
+      }
+      if ((mode === 'daily' || mode === 'both') && hours.length) {
+        const uniqHours = [];
+        hours.forEach(function(h) { if (uniqHours.indexOf(h) < 0) uniqHours.push(h); });
+        uniqHours.slice(0, 4).forEach(function(h) {
+          ScriptApp.newTrigger('scanInboxTrigger').timeBased().everyDays(1).atHour(h).create();
+          created++;
+        });
+      }
+
+      const cfgObj = { mode: mode, everyMinutes: everyMinutes, hours: hours, updatedAt: new Date().toISOString() };
+      PropertiesService.getScriptProperties().setProperty('CHKN_SCAN_SCHEDULE', JSON.stringify(cfgObj));
+      return jsonOut({
+        ok: true,
+        bridgeVersion: '1.2',
+        triggerCount: created,
+        schedule: cfgObj
       });
     }
 

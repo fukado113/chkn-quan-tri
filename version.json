@@ -1,5 +1,5 @@
 {
-  "version": "1.5.1",
-  "build": "2026-11-28.3",
-  "notes": "Tự sửa lỗi gõ nhầm tháng theo mạch ngày (VD 01/1 → 01/11), xóa lịch cũ sót trong tháng tránh cộng nhầm 18h, đọc chuẩn cột Ốm/Học/Nghỉ phép nhiều dòng và giữ 6h ra ca sau ca đêm cuối kỳ."
+  "version": "1.6.0",
+  "build": "2026-11-28.4",
+  "notes": "Thêm nút Quét Drive ngay, nút Quét OCR lại và bảng Cài giờ / Chu kỳ tự động quét thư mục Google Drive trực tiếp từ App."
 }

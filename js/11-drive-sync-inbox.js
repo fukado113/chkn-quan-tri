@@ -10,11 +10,22 @@ let driveCfg = {
   autoApplyInbox: false,
   lastSyncAt: '',
   lastMediaHash: '',
-  folders: {}
+  folders: {},
+  scanMode: 'interval',
+  scanEveryMinutes: 10,
+  scanTimes: ['07:30', '12:00', '17:30'],
+  scanOnFocus: true,
+  lastScanAt: '',
+  lastScanTs: 0,
+  lastDailySlotKey: '',
+  serverTriggerSynced: false
 };
 let pendingInboxItems = [];
 let pendingSmartExport = null;
 let deferredPwaPrompt = null;
+let driveScanInFlight = false;
+let driveAutoScanTimer = null;
+let driveAutoScanListenersWired = false;
 
 function loadDriveConfig() {
   try {
@@ -29,7 +40,23 @@ function loadDriveConfig() {
   if (p) p.value = driveCfg.pin || '';
   if (c1) c1.checked = driveCfg.autoCheckInbox !== false;
   if (c2) c2.checked = !!driveCfg.autoApplyInbox;
+
+  const sm = document.getElementById('selDriveScanMode');
+  const smin = document.getElementById('selDriveScanMinutes');
+  const t1 = document.getElementById('inpDriveScanTime1');
+  const t2 = document.getElementById('inpDriveScanTime2');
+  const t3 = document.getElementById('inpDriveScanTime3');
+  const cof = document.getElementById('chkDriveScanOnFocus');
+  const times = Array.isArray(driveCfg.scanTimes) ? driveCfg.scanTimes : ['07:30', '12:00', '17:30'];
+  if (sm) sm.value = driveCfg.scanMode || 'interval';
+  if (smin) smin.value = String(driveCfg.scanEveryMinutes || 10);
+  if (t1) t1.value = times[0] || '';
+  if (t2) t2.value = times[1] || '';
+  if (t3) t3.value = times[2] || '';
+  if (cof) cof.checked = driveCfg.scanOnFocus !== false;
+
   updateDriveBadgesUi();
+  if (typeof updateDriveScanScheduleUi === 'function') updateDriveScanScheduleUi();
 }
 
 function saveDriveConfigLocal() {
@@ -41,8 +68,23 @@ function saveDriveConfigLocal() {
   if (p) driveCfg.pin = p.value.trim();
   if (c1) driveCfg.autoCheckInbox = c1.checked;
   if (c2) driveCfg.autoApplyInbox = c2.checked;
+
+  const sm = document.getElementById('selDriveScanMode');
+  const smin = document.getElementById('selDriveScanMinutes');
+  const t1 = document.getElementById('inpDriveScanTime1');
+  const t2 = document.getElementById('inpDriveScanTime2');
+  const t3 = document.getElementById('inpDriveScanTime3');
+  const cof = document.getElementById('chkDriveScanOnFocus');
+  if (sm) driveCfg.scanMode = sm.value || 'off';
+  if (smin) driveCfg.scanEveryMinutes = Number(smin.value) || 10;
+  if (t1 || t2 || t3) {
+    driveCfg.scanTimes = [t1?.value || '', t2?.value || '', t3?.value || ''];
+  }
+  if (cof) driveCfg.scanOnFocus = cof.checked;
+
   try { localStorage.setItem(DRIVE_CFG_KEY, JSON.stringify(driveCfg)); } catch (_) {}
   updateDriveBadgesUi();
+  if (typeof updateDriveScanScheduleUi === 'function') updateDriveScanScheduleUi();
 }
 
 function isDriveBridgeConfigured() {
@@ -649,21 +691,41 @@ function updateInboxBadges() {
   }
 }
 
-async function checkDriveInbox(showFeedback = false) {
+function fmtShortTimeNow() {
+  const d = new Date();
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())} (${pad2(d.getDate())}/${pad2(d.getMonth() + 1)})`;
+}
+
+async function checkDriveInbox(showFeedback = false, opts = {}) {
+  const forceRescan = !!(opts && opts.forceRescan);
   if (!isDriveBridgeConfigured()) {
     if (showFeedback) {
       const st = document.getElementById('inboxModalStatus');
       if (st) st.innerHTML = '⚠️ Chưa kết nối Google Drive Bridge. Hãy vào <b>Tab 9 (Drive &amp; Sao lưu)</b> để dán Web App URL &amp; Mã PIN.';
+      if (typeof showToast === 'function') showToast('Chưa cấu hình Google Drive Bridge ở Tab 9.', 'warn');
     }
-    return;
+    return { ok: false, count: 0 };
   }
+  if (driveScanInFlight) return { ok: false, busy: true, count: pendingInboxItems.length };
+  driveScanInFlight = true;
+
   const st = document.getElementById('inboxModalStatus');
-  if (st) st.textContent = '⏳ Đang quét thư mục 05_HopThu_QuyetDinh_DaoTao trên Google Drive...';
+  if (st) st.textContent = forceRescan
+    ? '♻️ Đang quét & chạy lại Google OCR toàn bộ thư mục 05_HopThu_QuyetDinh_DaoTao...'
+    : '⏳ Đang quét thư mục 05_HopThu_QuyetDinh_DaoTao trên Google Drive...';
   try {
-    const res = await callDriveBridge('checkInbox');
+    const res = await callDriveBridge('checkInbox', forceRescan ? { forceRescan: true } : {});
     const rawItems = res.items || [];
     pendingInboxItems = rawItems.map(analyzeInboxDecisionItem);
+    driveCfg.lastScanAt = fmtShortTimeNow();
+    driveCfg.lastScanTs = Date.now();
+    if (res.inboxUrl) {
+      driveCfg.folders = { ...(driveCfg.folders || {}), inbox: res.inboxUrl };
+    }
+    try { localStorage.setItem(DRIVE_CFG_KEY, JSON.stringify(driveCfg)); } catch (_) {}
+
     updateInboxBadges();
+    updateDriveScanScheduleUi();
     renderInboxModalBody(res.inboxUrl || driveCfg.folders?.inbox || '');
 
     // Tùy chọn tự động ghi khi khớp 100% (nếu người dùng chủ động bật)
@@ -680,11 +742,22 @@ async function checkDriveInbox(showFeedback = false) {
       renderInboxModalBody(res.inboxUrl || driveCfg.folders?.inbox || '');
     }
 
-    if (showFeedback) {
-      showToast(pendingInboxItems.length ? `Phát hiện ${pendingInboxItems.length} Quyết định mới trong Hộp thư Drive!` : 'Hộp thư Quyết định hiện không có file mới.');
+    if (showFeedback && typeof showToast === 'function') {
+      showToast(
+        pendingInboxItems.length
+          ? `🔔 Phát hiện ${pendingInboxItems.length} file mới trong thư mục Drive!`
+          : `✅ Đã quét xong lúc ${driveCfg.lastScanAt} — hiện chưa có file mới trên Drive.`
+      );
     }
+    return { ok: true, count: pendingInboxItems.length };
   } catch (err) {
     if (st) st.innerHTML = `<span style="color:var(--err)">❌ Không quét được Hộp thư Drive: ${esc(err.message || err)}</span>`;
+    if (showFeedback && typeof showToast === 'function') {
+      showToast(`❌ Lỗi quét Drive: ${err.message || err}`, 'warn');
+    }
+    return { ok: false, error: err, count: pendingInboxItems.length };
+  } finally {
+    driveScanInFlight = false;
   }
 }
 
@@ -932,4 +1005,174 @@ document.getElementById('inpInboxDirectUpload')?.addEventListener('change', asyn
     alert('Lỗi tải file lên Hộp thư Drive: ' + (err.message || err));
   }
 });
+
+/* ==========================================================================
+   QUÉT NGAY THƯ MỤC DRIVE & BỘ LẬP LỊCH TỰ ĐỘNG QUÉT THEO GIỜ / CHU KỲ
+   ========================================================================== */
+function updateDriveScanScheduleUi() {
+  const modeSel = document.getElementById('selDriveScanMode');
+  const mode = modeSel ? modeSel.value : (driveCfg.scanMode || 'interval');
+  const wrapInt = document.getElementById('wrapDriveScanInterval');
+  const wrapTimes = document.getElementById('wrapDriveScanTimes');
+  if (wrapInt) wrapInt.style.display = (mode === 'interval' || mode === 'both') ? '' : 'none';
+  if (wrapTimes) wrapTimes.style.display = (mode === 'daily' || mode === 'both') ? 'flex' : 'none';
+
+  const infoEl = document.getElementById('driveScanStatusInfo');
+  if (!infoEl) return;
+
+  const activeTimes = (Array.isArray(driveCfg.scanTimes) ? driveCfg.scanTimes : []).filter(t => /^\d{2}:\d{2}$/.test(t));
+  let schedDesc = 'Chỉ quét thủ công';
+  if (driveCfg.scanMode === 'interval') {
+    schedDesc = `Tự quét mỗi ${driveCfg.scanEveryMinutes || 10} phút`;
+  } else if (driveCfg.scanMode === 'daily') {
+    schedDesc = activeTimes.length ? `Quét hằng ngày lúc ${activeTimes.join(', ')}` : 'Chưa chọn giờ quét';
+  } else if (driveCfg.scanMode === 'both') {
+    schedDesc = `Mỗi ${driveCfg.scanEveryMinutes || 10} phút${activeTimes.length ? ' & lúc ' + activeTimes.join(', ') : ''}`;
+  }
+  const lastTxt = driveCfg.lastScanAt ? `Lần quét gần nhất: ${driveCfg.lastScanAt}` : 'Chưa quét trong phiên này';
+  const srvTxt = driveCfg.serverTriggerSynced ? ' · Trigger ngầm Drive: Đã bật' : '';
+  infoEl.textContent = `${schedDesc} · ${lastTxt}${srvTxt}`;
+}
+
+async function scanDriveInboxNow(opts = {}) {
+  const { openModalOnFound = true, forceRescan = false } = opts || {};
+  saveDriveConfigLocal();
+  if (!isDriveBridgeConfigured()) {
+    if (typeof showToast === 'function') showToast('Hãy cấu hình Web App URL & Mã PIN ở Tab 9 trước khi quét Drive.', 'warn');
+    if (typeof switchTab === 'function') switchTab('sync');
+    return;
+  }
+
+  const btn = document.getElementById('btnScanDriveNow');
+  const oldLabel = btn ? btn.textContent : '';
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = forceRescan ? '♻️ Đang OCR lại...' : '⏳ Đang quét Drive...';
+  }
+  try {
+    const res = await checkDriveInbox(true, { forceRescan });
+    if (res && res.ok && res.count > 0 && openModalOnFound) {
+      document.getElementById('inboxModal')?.classList.add('open');
+      renderInboxModalBody(driveCfg.folders?.inbox || '');
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = oldLabel || '🔍 Quét Drive ngay';
+    }
+  }
+}
+
+async function saveDriveScanSchedule() {
+  saveDriveConfigLocal();
+  startDriveAutoScanScheduler();
+
+  const mode = driveCfg.scanMode || 'off';
+  const everyMinutes = Number(driveCfg.scanEveryMinutes) || 10;
+  const activeTimes = (driveCfg.scanTimes || []).filter(t => /^\d{2}:\d{2}$/.test(t));
+  const hours = [...new Set(activeTimes.map(t => Number(t.split(':')[0])).filter(h => !isNaN(h) && h >= 0 && h <= 23))];
+
+  if ((mode === 'daily' || mode === 'both') && !activeTimes.length) {
+    if (typeof showToast === 'function') showToast('Hãy chọn ít nhất 1 khung giờ quét (VD: 07:30, 17:30).', 'warn');
+    return;
+  }
+
+  const btn = document.getElementById('btnSaveDriveScanSchedule');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang lưu...'; }
+
+  let serverSynced = false;
+  let serverNote = '';
+  if (isDriveBridgeConfigured()) {
+    try {
+      const r = await callDriveBridge('setScanTrigger', { mode, everyMinutes, hours });
+      if (r && r.ok) {
+        serverSynced = mode !== 'off' && (r.triggerCount || 0) > 0;
+        serverNote = mode === 'off'
+          ? 'Đã tắt lịch quét tự động trên cả App và Google Drive.'
+          : `Đã đồng bộ cả Trigger chạy ngầm trên Google Drive (${r.triggerCount} lịch).`;
+      }
+    } catch (err) {
+      const msg = String(err && err.message || '');
+      if (msg.includes('Lệnh không hợp lệ')) {
+        serverNote = 'Đã bật lịch quét tự động ngay trong App! (Muốn tự quét ngầm cả khi tắt App, hãy cập nhật CHKN_Drive_Bridge.gs bản v1.2.)';
+      } else {
+        serverNote = 'Đã lưu lịch quét trong App (chưa đồng bộ được Trigger server: ' + msg + ').';
+      }
+    }
+  } else {
+    serverNote = 'Đã lưu lịch quét trong App. Hãy kết nối Google Drive ở trên để kích hoạt quét tự động.';
+  }
+
+  driveCfg.serverTriggerSynced = serverSynced;
+  try { localStorage.setItem(DRIVE_CFG_KEY, JSON.stringify(driveCfg)); } catch (_) {}
+  updateDriveScanScheduleUi();
+
+  if (btn) { btn.disabled = false; btn.textContent = '💾 Lưu lịch quét'; }
+  if (typeof showToast === 'function') showToast(`✅ ${serverNote}`);
+}
+
+function openDriveScanSettingsFromInbox() {
+  closeInboxModal();
+  if (typeof switchTab === 'function') switchTab('sync');
+  setTimeout(() => {
+    const box = document.getElementById('driveScanScheduleBox');
+    if (box) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, 80);
+}
+
+function runAutoScanTick(fromFocus = false) {
+  if (!isDriveBridgeConfigured() || driveScanInFlight) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  const now = Date.now();
+  const mode = driveCfg.scanMode || 'off';
+
+  if (fromFocus && driveCfg.scanOnFocus !== false) {
+    if (now - (driveCfg.lastScanTs || 0) >= 2 * 60 * 1000) {
+      checkDriveInbox(false);
+    }
+    return;
+  }
+
+  if (mode === 'off') return;
+
+  // 1. Quét theo khung giờ cố định trong ngày (HH:MM)
+  if (mode === 'daily' || mode === 'both') {
+    const d = new Date();
+    const hhmm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    const slotKey = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${hhmm}`;
+    const times = (driveCfg.scanTimes || []).filter(t => /^\d{2}:\d{2}$/.test(t));
+    if (times.includes(hhmm) && driveCfg.lastDailySlotKey !== slotKey) {
+      driveCfg.lastDailySlotKey = slotKey;
+      try { localStorage.setItem(DRIVE_CFG_KEY, JSON.stringify(driveCfg)); } catch (_) {}
+      checkDriveInbox(false);
+      return;
+    }
+  }
+
+  // 2. Quét định kỳ theo số phút
+  if (mode === 'interval' || mode === 'both') {
+    const intervalMs = Math.max(5, Number(driveCfg.scanEveryMinutes) || 10) * 60 * 1000;
+    if (now - (driveCfg.lastScanTs || 0) >= intervalMs) {
+      checkDriveInbox(false);
+    }
+  }
+}
+
+function startDriveAutoScanScheduler() {
+  if (driveAutoScanTimer) {
+    clearInterval(driveAutoScanTimer);
+    driveAutoScanTimer = null;
+  }
+  updateDriveScanScheduleUi();
+  // Kiểm tra lịch quét mỗi 30 giây (siêu nhẹ, không tốn pin/mạng nếu chưa đến giờ)
+  driveAutoScanTimer = setInterval(() => runAutoScanTick(false), 30 * 1000);
+
+  if (!driveAutoScanListenersWired) {
+    driveAutoScanListenersWired = true;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') runAutoScanTick(true);
+    });
+    window.addEventListener('online', () => runAutoScanTick(true));
+  }
+}
 

@@ -341,8 +341,8 @@ async function triggerPwaInstall() {
   const btn = document.getElementById('btnInstallPwa');
   if (btn) btn.hidden = true;
 }
-const APP_VERSION = '1.5.1';
-const APP_BUILD = '2026-11-28.3';
+const APP_VERSION = '1.6.0';
+const APP_BUILD = '2026-11-28.4';
 const PWA_INDEX_SIG_KEY = 'chkn_pwa_index_sig_v1';
 const isHttpHosted = typeof location !== 'undefined' && /^https?:/i.test(location.protocol || '');
 let swRegistration = null;
@@ -619,6 +619,7 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && isHttpHo
 }
 
 loadDriveConfig();
+if (typeof startDriveAutoScanScheduler === 'function') startDriveAutoScanScheduler();
 loadFromDB().then(() => {
   renderDashboardTab();
   renderStorageTierStats();

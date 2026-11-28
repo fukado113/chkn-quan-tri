@@ -64,7 +64,7 @@
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v1.5.1</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v1.6.0</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden>📲 Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()">🔄 Kiểm tra cập nhật ứng dụng</button>
@@ -944,13 +944,60 @@
 
       <div class="toolbar" style="margin-top:12px">
         <button type="button" class="btn teal" onclick="saveAndTestDriveConfig()">🔗 Lưu &amp; Kiểm tra kết nối Drive</button>
-        <button type="button" class="btn primary" onclick="pushAllToDrive(false)">☁️ Đẩy dữ liệu lên Drive</button>
+        <button type="button" class="btn primary" id="btnScanDriveNow" onclick="scanDriveInboxNow({ openModalOnFound: true })">🔍 Quét Drive ngay</button>
+        <button type="button" class="btn" onclick="pushAllToDrive(false)">☁️ Đẩy dữ liệu lên Drive</button>
         <button type="button" class="btn" onclick="pullAllFromDrive()">⬇️ Tải bản mới nhất từ Drive</button>
         <button type="button" class="btn" onclick="openInboxModal()">📥 Mở Hộp thư Quyết định</button>
         <button type="button" class="btn sm ghost" onclick="copyDriveBridgeHint()">📋 Xem hướng dẫn cài Bridge (3 phút)</button>
       </div>
 
       <div id="driveStatusBanner" class="drive-status-banner">Chưa kết nối Google Drive. Hãy dán Web App URL &amp; Mã PIN rồi bấm <b>"🔗 Lưu &amp; Kiểm tra kết nối Drive"</b> để hệ thống tự tạo đủ 5 thư mục chuẩn trên Drive.</div>
+
+      <!-- CÀI ĐẶT QUÉT NGAY & GIỜ TỰ ĐỘNG QUÉT THƯ MỤC DRIVE -->
+      <div class="panel-band" id="driveScanScheduleBox" style="margin-top:12px">
+        <div class="row center between" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
+          <div>
+            <b>⏰ Cài giờ &amp; Lịch tự động quét thư mục Google Drive</b>
+            <div class="small muted">Tự động quét thư mục <code>05_HopThu_QuyetDinh_DaoTao</code> theo chu kỳ hoặc khung giờ cố định hàng ngày — kèm nút quét ngay lập tức sau khi bạn vừa tải file lên Drive.</div>
+          </div>
+          <div class="row center" style="gap:6px">
+            <button type="button" class="btn sm teal" onclick="scanDriveInboxNow({ openModalOnFound: true })">🔍 Quét ngay</button>
+            <button type="button" class="btn sm" onclick="scanDriveInboxNow({ openModalOnFound: true, forceRescan: true })" title="Bắt buộc đọc OCR lại toàn bộ file đang chờ trên Drive">♻️ Quét OCR lại</button>
+          </div>
+        </div>
+        <div class="row" style="gap:10px;align-items:flex-end;flex-wrap:wrap">
+          <label class="fld" style="min-width:190px;flex:1">Chế độ tự quét
+            <select id="selDriveScanMode" onchange="updateDriveScanScheduleUi()">
+              <option value="off">Chỉ quét thủ công (bấm nút Quét ngay)</option>
+              <option value="interval">Quét định kỳ theo chu kỳ phút</option>
+              <option value="daily">Quét theo khung giờ cố định hàng ngày</option>
+              <option value="both">Cả định kỳ + khung giờ cố định</option>
+            </select>
+          </label>
+          <label class="fld" id="wrapDriveScanInterval" style="min-width:130px">Chu kỳ quét
+            <select id="selDriveScanMinutes">
+              <option value="5">Mỗi 5 phút</option>
+              <option value="10" selected>Mỗi 10 phút</option>
+              <option value="15">Mỗi 15 phút</option>
+              <option value="30">Mỗi 30 phút</option>
+              <option value="60">Mỗi 60 phút</option>
+            </select>
+          </label>
+          <div class="row" id="wrapDriveScanTimes" style="gap:8px;margin:0;flex-wrap:wrap">
+            <label class="fld" style="min-width:105px">Giờ quét 1<input type="time" id="inpDriveScanTime1" value="07:30" /></label>
+            <label class="fld" style="min-width:105px">Giờ quét 2<input type="time" id="inpDriveScanTime2" value="12:00" /></label>
+            <label class="fld" style="min-width:105px">Giờ quét 3<input type="time" id="inpDriveScanTime3" value="17:30" /></label>
+          </div>
+          <button type="button" class="btn primary" id="btnSaveDriveScanSchedule" onclick="saveDriveScanSchedule()">💾 Lưu lịch quét</button>
+        </div>
+        <div class="row center between" style="margin-top:8px;gap:8px;flex-wrap:wrap">
+          <label class="chk small">
+            <input type="checkbox" id="chkDriveScanOnFocus" checked />
+            Tự quét nhanh khi vừa mở lại App trên điện thoại (nếu cách lần trước &ge; 2 phút)
+          </label>
+          <span class="small muted" id="driveScanStatusInfo">Chưa quét lần nào trong phiên này.</span>
+        </div>
+      </div>
     </div>
 
     <div class="card">
@@ -1117,12 +1164,14 @@
         <strong>📥 Hộp thư Quyết định Đào tạo Tự động</strong>
         <div class="small muted">Thả PDF / Ảnh chụp / Word / Excel vào <code>05_HopThu_QuyetDinh_DaoTao</code> trên Google Drive — tự đọc, đối chiếu nhân sự &amp; tự tạo môn mới!</div>
       </div>
-      <div class="row center" style="gap:6px">
+      <div class="row center" style="gap:6px;flex-wrap:wrap">
         <label class="btn sm teal" title="Tải ngay file Quyết định từ máy/điện thoại vào thư mục 05_HopThu_QuyetDinh_DaoTao">
           ⬆️ Thả file QĐ
           <input type="file" id="inpInboxDirectUpload" accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.xls" hidden />
         </label>
-        <button type="button" class="btn sm" onclick="checkDriveInbox(true)">🔄 Quét lại</button>
+        <button type="button" class="btn sm primary" onclick="scanDriveInboxNow({ openModalOnFound: false })" title="Quét ngay các file vừa tải lên Google Drive">🔍 Quét ngay</button>
+        <button type="button" class="btn sm" onclick="scanDriveInboxNow({ openModalOnFound: false, forceRescan: true })" title="Chạy OCR lại toàn bộ file đang chờ trong thư mục Drive">♻️ OCR lại</button>
+        <button type="button" class="btn sm" onclick="openDriveScanSettingsFromInbox()" title="Cài chu kỳ hoặc khung giờ tự động quét Drive">⏰ Cài giờ</button>
         <button type="button" class="btn sm ghost" onclick="closeInboxModal()">✕</button>
       </div>
     </div>
@@ -1259,7 +1308,7 @@
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('batch')"><span class="qa-ico">📝</span><span><span class="qa-t">7. Cập nhật ĐT loạt</span><span class="qa-s">Cập nhật nhiều người</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('radar')"><span class="qa-ico">🎯</span><span><span class="qa-t">8. Radar hết hạn</span><span class="qa-s">Theo dõi quá hạn/sắp hạn</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('sync')"><span class="qa-ico">☁️</span><span><span class="qa-t">9. Drive &amp; Sao lưu</span><span class="qa-s">Đồng bộ &amp; cấu hình PIN</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico">🔄</span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v1.5.1</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico">🔄</span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v1.6.0</span></span></button>
       </div>
     </div>
   </div>
