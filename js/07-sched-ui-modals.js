@@ -190,115 +190,388 @@ function openCellOverrideModal(pid, dom, sheetKind){
   };
 }
 
-/* Modal 3: Nhập lịch trực từ file .docx / .xlsx bên ngoài vào hệ thống */
-function openImportScheduleModal(){
+/* Modal 3: Nhập / Up lịch trực thủ công (.xlsx / .xls / .docx / .csv) → Tự chấm công ngay */
+const ROLE_NOISE_PAT = /^(?:cb|tt|lx|nv|atv|atvsv|tc|hc|nb|ra\s*ca|nghi|ngay|dem|vang|quan\s*so|to\s*\d*|tram\s*\d*|kip\s*\d*|doi\s*truong|doi\s*pho|to\s*truong|lai\s*xe|nhan\s*vien|nv\s*khan\s*nguy.*|can\s*bo.*)$/i;
+const LEAVE_CODE_MAP = [
+  ['TNLD', /\b(?:tnld|tai\s*nan\s*l[ađ])\b/i],
+  ['TS', /\b(?:ts|thai\s*san)\b/i],
+  ['DS', /\b(?:ds|duong\s*suc)\b/i],
+  ['KO', /\b(?:ko|khong\s*luong)\b/i],
+  ['LE', /\b(?:le|nghi\s*le|nghi\s*tet)\b/i],
+  ['DC', /\b(?:dc|doi\s*ca|viec\s*rieng)\b/i],
+  ['OM', /\b(?:om|nghi\s*om|benh)\b/i],
+  ['CT', /\b(?:ct|cong\s*tac|di\s*hoc|dao\s*tao|tap\s*huan)\b/i],
+  ['F', /\b(?:f|nghi\s*phep|phep\s*nam|phep)\b/i]
+];
+function detectLeaveCodeFromText(txt){
+  const s = strip(txt || '');
+  if (!s) return '';
+  for (const [code, rx] of LEAVE_CODE_MAP){
+    if (rx.test(s)) return code;
+  }
+  return '';
+}
+function splitOutsideParens(str){
+  const out = [];
+  let cur = '', depth = 0;
+  for (const ch of String(str || '')){
+    if (ch === '(' || ch === '[') depth++;
+    else if (ch === ')' || ch === ']') depth = Math.max(0, depth - 1);
+    if ((ch === ',' || ch === ';') && depth === 0){
+      out.push(cur);
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+function parseShiftCellEntries(txt){
+  const present = [];
+  const absent = [];
+  for (let rawLine of String(txt || '').split(/\r?\n/)){
+    let line = rawLine.replace(/\u00a0/g, ' ').trim();
+    if (!line) continue;
+    // Bỏ qua dòng tiêu đề tổ/trạm/hướng dẫn mẫu
+    if (/^(?:t[oổ]|tr[aạ]m|k[ií]p|qu[aâ]n\s*s[oố])\s*\d*(?:\s*\([^)]*\))?$/iu.test(line)) continue;
+    if (/^\([^)]*(?:tháng trước|nếu có|hướng dẫn)[^)]*\)$/iu.test(line)) continue;
+    line = line.replace(/^(?:tr[aạ]m|t[oổ]|k[ií]p)\s*\d+\s*[:\-–—]?\s*/iu, '').replace(/^\d+[.)/]\s*/, '');
+
+    // Tách theo dấu phẩy / chấm phẩy ngoài ngoặc nếu 1 dòng liệt kê nhiều người
+    const chunks = splitOutsideParens(line);
+    for (let chunk of chunks){
+      chunk = chunk.replace(/^[\s\-–—•*·:+]+/, '').trim();
+      if (!chunk || chunk.length < 2) continue;
+
+      // Phát hiện dòng người vắng nằm ngay trong ô lịch (VD: "[Vắng: F]", "[OM]", "(F)")
+      let absCode = '';
+      const vMatch = /[\[\(]\s*(?:v[aắ]ng\s*[:\-]?\s*)?(F|CT|OM|TS|DS|KO|LE|DC|TNLD)\s*[\]\)]/iu.exec(chunk);
+      if (vMatch) absCode = vMatch[1].toUpperCase();
+
+      // Phát hiện vai trò & ATVSV trực tiếp trên chunk trước khi xóa dấu gạch/ngoặc
+      const atv = /\batv(?:sv)?\b/i.test(chunk);
+      let group = '';
+      const roleMatch = /(?:[-–—:]\s*|\(\s*)(CB|TT|LX|NV)\b/i.exec(chunk);
+      if (roleMatch) group = roleMatch[1].toUpperCase();
+
+      // Bỏ ngoặc phụ chú (...) [...], phần sau dấu gạch ngang vai trò " – CB / – TT / – Lái xe..."
+      let namePart = chunk
+        .replace(/[\(\[][^\)\]]*[\)\]]/g, ' ')
+        .replace(/\s+[-–—:]\s*.*$/, '')
+        .replace(/\b(?:ATVSV|ATV|TC|CB|TT|LX|NV)\b$/gi, '')
+        .replace(/^[\s\-–—•*·:+]+|[\s\-–—•*·:+]+$/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      if (namePart.length < 2 || !/\p{L}/u.test(namePart)) continue;
+      if (ROLE_NOISE_PAT.test(strip(namePart))) continue;
+      // Bỏ qua chuỗi quá dài không giống họ tên (VD dòng chú thích > 7 từ)
+      if (namePart.split(/\s+/).length > 7) continue;
+
+      const entry = { name: namePart, group: group || '', atv, absCode };
+      if (absCode) absent.push(entry);
+      else present.push(entry);
+    }
+  }
+  return { present, absent };
+}
+function parseLeaveNoteEntries(txt){
+  const out = [];
+  for (let rawLine of String(txt || '').split(/\r?\n/)){
+    let line = rawLine.replace(/\u00a0/g, ' ').replace(/^[\s\-–—•*·:+]+/, '').trim();
+    if (!line || line === '—' || line === '-') continue;
+    // Dạng chuẩn: "Nguyễn Văn A – Nghỉ phép (theo CV 145)" hoặc "Nguyễn Văn A - CB: Công tác (CV...)"
+    const parts = line.split(/\s*[:–—]\s*|\s+-\s+/);
+    if (parts.length < 2) continue;
+    const rawName = parts[0].replace(/[\(\[][^\)\]]*[\)\]]/g, '').trim();
+    const rest = parts.slice(1).join(' – ').trim();
+    const code = detectLeaveCodeFromText(rest);
+    if (!rawName || !code || ROLE_NOISE_PAT.test(strip(rawName))) continue;
+    const docMatch = /\(([^)]+)\)/.exec(rest);
+    const doc = docMatch ? docMatch[1].trim() : '';
+    out.push({ name: rawName, code, doc });
+  }
+  return out;
+}
+
+function openImportScheduleModal(opts = {}){
+  const fromAttendance = !!(opts && opts.fromAttendance);
+  const title = fromAttendance
+    ? '📤 Up Lịch trực thủ công → Tự động Chấm công'
+    : '📥 Nhập lịch trực thủ công (Word / Excel / CSV)';
+  const applyLabel = fromAttendance ? '⚡ Nạp lịch & Tự chấm công ngay' : 'Áp dụng vào Lịch trực';
+
   openModal(
-    'Nhập lịch trực từ file Word (.docx) hoặc Excel (.xlsx)',
-    `<p class="small muted">Tính năng dùng khi bạn có sẵn file lịch tuần/tháng trên Word hoặc Excel. Hệ thống sẽ đọc bảng (xử lý cả ô gộp), đối chiếu chính xác dấu tiếng Việt với danh bạ hiện tại và chuyển thành các ngày lịch đã khóa.</p>
-     <input type="file" id="mdlExtSchedFiles" accept=".docx,.xlsx" multiple>
-     <div id="mdlExtPreview"></div>`,
+    title,
+    `<p class="small muted" style="margin-top:0">Tải lên 1 hoặc nhiều file lịch trực thủ công (<b>.xlsx, .xls, .docx, .csv</b>). Hệ thống tự đọc cột <b>Ngày</b>, <b>Ca Ngày</b>, <b>Ca Đêm</b>, <b>Ra ca</b> (nếu có) và <b>Ghi chú nghỉ phép</b>, tự đối chiếu danh bạ (hoặc tự tạo nhân sự mới) rồi tính công <b>Mẫu 1 · Mẫu 2 · Mẫu 3</b> theo đúng nguyên tắc — <b>không cần tạo lịch ở Bước 2</b>.</p>
+     <div class="row center" style="justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+       <input type="file" id="mdlExtSchedFiles" accept=".xlsx,.xls,.docx,.csv" multiple style="flex:1;min-width:200px">
+       <button type="button" class="btn sm" id="mdlDownloadManualTpl">⬇️ Tải file mẫu (.xlsx)</button>
+     </div>
+     <div class="row center" style="gap:10px;margin-bottom:8px;flex-wrap:wrap">
+       <label class="fld" style="min-width:110px">Tháng mặc định<select id="mdlExtMonth">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}"${i + 1 === +state.config.attMonth ? ' selected' : ''}>Tháng ${i + 1}</option>`).join('')}</select></label>
+       <label class="fld" style="min-width:95px">Năm mặc định<input type="number" id="mdlExtYear" value="${+state.config.attYear || new Date().getFullYear()}" min="2020" max="2100"></label>
+       <label class="chk small" style="padding-top:16px"><input type="checkbox" id="mdlExtImportLeaves" checked> Tự nhập Phép / Công tác / Ốm từ cột Ghi chú</label>
+     </div>
+     <div id="mdlExtPreview"><div class="msg info small">Chọn file lịch trực thủ công để xem trước kết quả đọc &amp; đối chiếu nhân sự.</div></div>`,
     `<button type="button" class="btn" id="mdlExtClose">Đóng</button>
-     <button type="button" class="btn primary" id="mdlExtApply" disabled>Áp dụng vào Lịch trực</button>`
+     <button type="button" class="btn primary" id="mdlExtApply" disabled>${applyLabel}</button>`
   );
   $('#mdlExtClose').onclick = closeModal;
-  let parsedDays = [], manualMap = {};
+  $('#mdlDownloadManualTpl').onclick = () => downloadManualScheduleTemplateXlsx();
 
-  const splitRawNames = txt => {
-    const out = [];
-    for (let line of String(txt || '').split(/\r?\n/)){
-      line = line.replace(/\u00a0/g, ' ').trim();
-      if (!line || /^(?:tr[aạ]m|t[oổ]|k[ií]p)\s*\d*$/iu.test(line)) continue;
-      line = line.replace(/^(?:tr[aạ]m|t[oổ]|k[ií]p)\s*\d+\s*[:\-–]?\s*/iu, '').replace(/^\d+[.)/]\s*/, '');
-      for (let part of line.split(/\s+[-–—]\s*|\s*[;,]\s*/)){
-        part = part.replace(/[\(\[][^\)\]]*[\)\]]/g, '').replace(/^[\s\-–—•*·:+]+|[\s\-–—•*·:+]+$/g, '').trim();
-        if (part.length >= 2 && /\p{L}/u.test(part)) out.push(part);
-      }
-    }
-    return out;
+  let parsedDays = [], manualMap = {}, lastFiles = [];
+
+  const analyzeDays = () => {
+    const dayInfo = parsedDays.map(d => {
+      const ngay = parseShiftCellEntries(d.ngay);
+      const dem = parseShiftCellEntries(d.dem);
+      const raca = parseShiftCellEntries(d.raca);
+      const khacLeaves = parseLeaveNoteEntries(d.khac);
+      const allLeaves = [
+        ...ngay.absent.map(x => ({ name: x.name, code: x.absCode, doc: '' })),
+        ...dem.absent.map(x => ({ name: x.name, code: x.absCode, doc: '' })),
+        ...khacLeaves
+      ];
+      return { d, ngay: ngay.present, dem: dem.present, raca: raca.present, leaves: allLeaves };
+    });
+    return dayInfo;
   };
 
   const refreshExtPreview = () => {
     if (!parsedDays.length) return;
+    const activeStaff = state.staff.filter(p => p.active);
     const byNorm = new Map();
-    state.staff.filter(p => p.active).forEach(p => {
+    const byStrip = new Map();
+    activeStaff.forEach(p => {
       const k = normVN(p.name);
       (byNorm.get(k) || byNorm.set(k, []).get(k)).push(p);
+      const sk = strip(p.name);
+      (byStrip.get(sk) || byStrip.set(sk, []).get(sk)).push(p);
     });
-    const rawNames = new Map();
-    parsedDays.forEach(d => {
-      splitRawNames(d.ngay).forEach(n => rawNames.set(normVN(n), n));
-      splitRawNames(d.dem).forEach(n => rawNames.set(normVN(n), n));
+
+    const analyzed = analyzeDays();
+    const rawMeta = new Map(); // normKey -> { raw, group, atv }
+    const addMeta = entry => {
+      const nk = normVN(entry.name);
+      if (!nk) return;
+      const cur = rawMeta.get(nk) || { raw: entry.name, group: '', atv: false };
+      if (!cur.group && entry.group) cur.group = entry.group;
+      if (entry.atv) cur.atv = true;
+      rawMeta.set(nk, cur);
+    };
+    let totalDaySlots = 0, totalNightSlots = 0, racaDays = 0, totalLeaves = 0;
+    analyzed.forEach(item => {
+      totalDaySlots += item.ngay.length;
+      totalNightSlots += item.dem.length;
+      if (item.raca.length) racaDays++;
+      totalLeaves += item.leaves.length;
+      item.ngay.forEach(addMeta);
+      item.dem.forEach(addMeta);
+      item.raca.forEach(addMeta);
+      item.leaves.forEach(lv => addMeta({ name: lv.name, group: '', atv: false }));
     });
+
     const unresolved = [];
-    for (const [nk, raw] of rawNames){
+    for (const [nk, meta] of rawMeta){
       if (manualMap[nk]) continue;
-      const hits = byNorm.get(nk) || [];
-      if (hits.length !== 1) unresolved.push({ nk, raw, hits });
+      const exactHits = byNorm.get(nk) || [];
+      if (exactHits.length === 1) continue;
+      // Gợi ý tự động nếu khớp duy nhất không dấu
+      const looseHits = byStrip.get(strip(meta.raw)) || [];
+      unresolved.push({ nk, raw: meta.raw, group: meta.group, atv: meta.atv, hits: exactHits, suggested: looseHits.length === 1 ? looseHits[0] : null });
     }
-    let h = `<div class="msg ${unresolved.length ? 'warn' : 'ok'} small">Đọc được <b>${parsedDays.length} ngày</b> (${fmtDMY(parsedDays[0].iso)} → ${fmtDMY(parsedDays[parsedDays.length - 1].iso)}). ${unresolved.length ? `Cần xác nhận <b>${unresolved.length} tên</b> bên dưới:` : 'Tất cả họ tên đã khớp chính xác 100%!'}</div>`;
+
+    const summary = `Đọc được <b>${parsedDays.length} ngày</b> (${fmtDMY(parsedDays[0].iso)} → ${fmtDMY(parsedDays[parsedDays.length - 1].iso)}) · <b>${rawMeta.size} nhân sự</b> · ${totalDaySlots} lượt Ngày, ${totalNightSlots} lượt Đêm${racaDays ? ` · Có cột Ra ca (${racaDays} ngày)` : ''}${totalLeaves ? ` · ${totalLeaves} dòng nghỉ phép/công tác` : ''}.`;
+    let h = `<div class="msg ${unresolved.length ? 'warn' : 'ok'} small">${summary}<br>${unresolved.length ? `Có <b>${unresolved.length} tên chưa có trong danh bạ</b> (hoặc trùng tên) — bạn có thể gán vào người sẵn có hoặc bấm <b>"➕ Tự thêm tất cả tên mới"</b> để chấm công ngay:` : '✅ Tất cả họ tên đã khớp chính xác 100% — sẵn sàng chấm công!'}</div>`;
+
     if (unresolved.length){
-      const opts = `<option value="">-- Chọn nhân sự --</option><option value="skip">Bỏ qua người này</option>` +
-        state.staff.filter(p => p.active).map(p => `<option value="${p.id}">${esc(p.name)} (Tổ ${p.team}${p.code ? ' · ' + p.code : ''})</option>`).join('');
-      h += `<div class="sc" style="max-height:240px;margin-top:8px"><table><tr><th>Tên trong file</th><th>Gán vào nhân sự</th></tr>${unresolved.map(u =>
-        `<tr><td><b>${esc(u.raw)}</b><br><span class="small muted">${u.hits.length > 1 ? 'Trùng nhiều người cùng tên' : 'Chưa khớp chính xác dấu'}</span></td><td><select class="ext-map-sel" data-nk="${esc(u.nk)}">${opts}</select></td></tr>`
-      ).join('')}</table></div>`;
+      h += `<div class="row center" style="justify-content:flex-end;margin-top:6px">
+        <button type="button" class="btn sm teal" id="mdlExtAutoCreateAll">➕ Tự thêm tất cả ${unresolved.length} tên mới vào danh bạ</button>
+      </div>`;
+      const staffOpts = activeStaff.map(p => `<option value="${p.id}">${esc(p.name)} (${p.team === 5 ? 'HC' : 'Tổ ' + (p.team || '?')}${p.code ? ' · ' + esc(p.code) : ''})</option>`).join('');
+      h += `<div class="sc" style="max-height:240px;margin-top:6px"><table><tr><th>Tên trong file</th><th>Xử lý khi nạp</th></tr>${unresolved.map(u => {
+        const opts = `<option value="">-- Chọn cách xử lý --</option>` +
+          `<option value="create"${!u.suggested && u.hits.length === 0 ? ' selected' : ''}>➕ Tự thêm nhân sự mới (${esc(u.raw)})</option>` +
+          `<option value="skip">⏭️ Bỏ qua dòng này</option>` +
+          staffOpts.replace(u.suggested ? `value="${u.suggested.id}"` : '__NO_MATCH__', u.suggested ? `value="${u.suggested.id}" selected` : '__NO_MATCH__');
+        return `<tr><td><b>${esc(u.raw)}</b>${u.group ? ` <span class="pill">${esc(u.group)}</span>` : ''}${u.atv ? ' <span class="pill ok">ATVSV</span>' : ''}<br><span class="small muted">${u.hits.length > 1 ? 'Trùng nhiều người cùng tên' : (u.suggested ? `Gợi ý khớp: ${esc(u.suggested.name)}` : 'Chưa có trong danh bạ hiện tại')}</span></td><td><select class="ext-map-sel" data-nk="${esc(u.nk)}">${opts}</select></td></tr>`;
+      }).join('')}</table></div>`;
     }
     $('#mdlExtPreview').innerHTML = h;
-    $('#mdlExtApply').disabled = unresolved.length > 0;
+    // Đọc sẵn các lựa chọn đã được auto-select (create hoặc suggested)
     $$('.ext-map-sel').forEach(sel => {
-      sel.onchange = () => { if (sel.value) manualMap[sel.dataset.nk] = sel.value; refreshExtPreview(); };
+      if (sel.value) manualMap[sel.dataset.nk] = sel.value;
+      sel.onchange = () => {
+        if (sel.value) manualMap[sel.dataset.nk] = sel.value;
+        else delete manualMap[sel.dataset.nk];
+        $('#mdlExtApply').disabled = $$('.ext-map-sel').some(s => !s.value);
+      };
     });
+    const btnAutoAll = $('#mdlExtAutoCreateAll');
+    if (btnAutoAll) {
+      btnAutoAll.onclick = () => {
+        unresolved.forEach(u => { manualMap[u.nk] = u.suggested ? String(u.suggested.id) : 'create'; });
+        refreshExtPreview();
+      };
+    }
+    $('#mdlExtApply').disabled = $$('.ext-map-sel').some(s => !s.value);
   };
 
-  $('#mdlExtSchedFiles').onchange = async e => {
-    const files = Array.from(e.target.files || []);
-    if (!files.length) return;
+  const reparseFiles = async files => {
+    if (!files || !files.length) return;
+    lastFiles = files;
+    manualMap = {};
     try {
+      const fbMonth = Number($('#mdlExtMonth')?.value) || +state.config.attMonth;
+      const fbYear = Number($('#mdlExtYear')?.value) || +state.config.attYear;
       const map = new Map();
       for (const f of files){
-        const ds = await parseExternalScheduleDoc(f);
+        const ds = await parseExternalScheduleDoc(f, { fallbackMonth: fbMonth, fallbackYear: fbYear });
         ds.forEach(d => map.set(d.iso, d));
       }
       parsedDays = Array.from(map.values()).sort((a, b) => a.dn - b.dn);
-      if (!parsedDays.length) throw new Error('Không tìm thấy dòng ngày hợp lệ trong bảng.');
+      if (!parsedDays.length) throw new Error('Không tìm thấy dòng ngày hợp lệ (cần có cột Ngày, Ca Ngày và Ca Đêm). Bạn có thể bấm "⬇️ Tải file mẫu (.xlsx)" để xem định dạng chuẩn.');
       refreshExtPreview();
     } catch (err){
+      parsedDays = [];
+      $('#mdlExtApply').disabled = true;
       $('#mdlExtPreview').innerHTML = `<div class="msg bad small">${esc(err.message || err)}</div>`;
     }
   };
 
+  $('#mdlExtSchedFiles').onchange = e => reparseFiles(Array.from(e.target.files || []));
+  $('#mdlExtMonth').onchange = () => { if (lastFiles.length) reparseFiles(lastFiles); };
+  $('#mdlExtYear').onchange = () => { if (lastFiles.length) reparseFiles(lastFiles); };
+
   $('#mdlExtApply').onclick = () => {
+    const analyzed = analyzeDays();
+    if (!analyzed.length) return;
+
     const byNorm = new Map();
     state.staff.filter(p => p.active).forEach(p => { const k = normVN(p.name); (byNorm.get(k) || byNorm.set(k, []).get(k)).push(p); });
+    const createdByNorm = new Map();
+    const baseDn = analyzed[0].d.dn;
+    let createdCount = 0;
+
+    // Thu thập meta & suy đoán tổ (1..4) cho tên mới dựa trên ngày đầu tiên đi Ca Ngày / Ca Đêm
+    const metaByNorm = new Map();
+    const firstTeamHint = new Map();
+    analyzed.forEach(({ d, ngay, dem, raca }) => {
+      const phaseDay = (((d.dn - baseDn) % 4) + 4) % 4;
+      const teamForDay = phaseDay + 1;
+      const teamForNight = ((phaseDay + 3) % 4) + 1;
+      const teamForRaca = ((phaseDay + 2) % 4) + 1;
+      ngay.forEach(e => {
+        const nk = normVN(e.name);
+        if (!firstTeamHint.has(nk)) firstTeamHint.set(nk, teamForDay);
+        const cur = metaByNorm.get(nk) || { name: e.name, group: '', atv: false };
+        if (!cur.group && e.group) cur.group = e.group;
+        if (e.atv) cur.atv = true;
+        metaByNorm.set(nk, cur);
+      });
+      dem.forEach(e => {
+        const nk = normVN(e.name);
+        if (!firstTeamHint.has(nk)) firstTeamHint.set(nk, teamForNight);
+        const cur = metaByNorm.get(nk) || { name: e.name, group: '', atv: false };
+        if (!cur.group && e.group) cur.group = e.group;
+        if (e.atv) cur.atv = true;
+        metaByNorm.set(nk, cur);
+      });
+      raca.forEach(e => {
+        const nk = normVN(e.name);
+        if (!firstTeamHint.has(nk)) firstTeamHint.set(nk, teamForRaca);
+        const cur = metaByNorm.get(nk) || { name: e.name, group: '', atv: false };
+        if (!cur.group && e.group) cur.group = e.group;
+        if (e.atv) cur.atv = true;
+        metaByNorm.set(nk, cur);
+      });
+    });
+
     const resolvePid = raw => {
       const nk = normVN(raw);
-      if (manualMap[nk]) return manualMap[nk] === 'skip' ? null : +manualMap[nk];
+      if (!nk) return null;
+      if (createdByNorm.has(nk)) return createdByNorm.get(nk);
+      const mapped = manualMap[nk];
+      if (mapped === 'skip') return null;
+      if (mapped === 'create') {
+        const meta = metaByNorm.get(nk) || { name: raw, group: 'NV', atv: false };
+        const grp = meta.group || 'NV';
+        const titleByGrp = { CB: 'Cán bộ Đội CHKN', TT: 'Tổ trưởng CHKN', LX: 'Lái xe chữa cháy', NV: 'NV Khẩn nguy cứu hỏa' };
+        const newP = {
+          id: uid(),
+          code: '',
+          name: meta.name,
+          title: titleByGrp[grp] || 'NV Khẩn nguy cứu hỏa',
+          group: grp,
+          team: firstTeamHint.get(nk) || 1,
+          station: '',
+          atv: !!meta.atv,
+          active: true,
+          codes: [],
+          phase: -1,
+          hist: []
+        };
+        state.staff.push(newP);
+        createdByNorm.set(nk, newP.id);
+        createdCount++;
+        return newP.id;
+      }
+      if (mapped) return +mapped;
       const hits = byNorm.get(nk) || [];
       return hits.length === 1 ? hits[0].id : null;
     };
-    const staffMap = new Map(state.staff.map(p => [p.id, p]));
 
-    for (const d of parsedDays){
-      const dayPids = Array.from(new Set(splitRawNames(d.ngay).map(resolvePid).filter(Boolean)));
-      const nightPids = Array.from(new Set(splitRawNames(d.dem).map(resolvePid).filter(Boolean)));
-      // Đoán Tổ chính của Ca Ngày & Ca Đêm dựa trên đa số thành viên có mặt
+    const staffMap = new Map();
+    const rebuildStaffMap = () => { staffMap.clear(); state.staff.forEach(p => staffMap.set(p.id, p)); };
+
+    // Giải mã trước để tạo đủ nhân sự mới trước khi gom theo tổ
+    const resolvedDays = analyzed.map(({ d, ngay, dem, raca, leaves }) => ({
+      d,
+      dayPids: Array.from(new Set(ngay.map(e => resolvePid(e.name)).filter(Boolean))),
+      nightPids: Array.from(new Set(dem.map(e => resolvePid(e.name)).filter(Boolean))),
+      racaPids: Array.from(new Set(raca.map(e => resolvePid(e.name)).filter(Boolean))),
+      leaves: leaves.map(lv => ({ pid: resolvePid(lv.name), code: lv.code, doc: lv.doc })).filter(x => x.pid && x.code)
+    }));
+    rebuildStaffMap();
+
+    const importLeaves = $('#mdlExtImportLeaves')?.checked !== false;
+    let addedLeaves = 0;
+
+    for (const { d, dayPids, nightPids, racaPids, leaves } of resolvedDays){
+      if (importLeaves && leaves.length){
+        for (const lv of leaves){
+          const dup = state.leaves.some(x => x.pid === lv.pid && x.code === lv.code && x.from <= d.iso && x.to >= d.iso);
+          if (!dup){
+            state.leaves.push({ id: uid(), pid: lv.pid, code: lv.code, from: d.iso, to: d.iso, doc: lv.doc || '' });
+            addedLeaves++;
+          }
+        }
+      }
       const guessTeam = pids => {
         const cnt = [0, 0, 0, 0];
         pids.forEach(id => { const tm = staffMap.get(id)?.team; if (tm >= 1 && tm <= 4) cnt[tm - 1]++; });
-        return cnt.indexOf(Math.max(...cnt));
+        const maxV = Math.max(...cnt);
+        return maxV > 0 ? cnt.indexOf(maxV) : 0;
       };
-      const tDay = guessTeam(dayPids), tNight = (tDay === guessTeam(nightPids) ? (tDay + 1) % 4 : guessTeam(nightPids));
+      const tDay = guessTeam(dayPids);
+      const rawNight = guessTeam(nightPids);
+      const tNight = (tDay === rawNight ? (tDay + 1) % 4 : rawNight);
       const rem = [0, 1, 2, 3].filter(t => t !== tDay && t !== tNight);
       const buildImportedShift = (sIdx, sName, pName, mainT, poolT, pids) => {
         const mainMembers = activeMembersOfTeam(mainT + 1);
         const mainSet = new Set(mainMembers.map(p => p.id));
         const presentSet = new Set(pids);
         const manualAbsentIds = mainMembers.filter(p => !presentSet.has(p.id) && !getLeaveOnDate(p.id, d.iso)).map(p => p.id);
-        const subs = pids.filter(id => !mainSet.has(id)).map(id => ({ aPid: null, rPid: id, why: 'Nhập từ file lịch', manual: true }));
+        const subs = pids.filter(id => !mainSet.has(id)).map(id => ({ aPid: null, rPid: id, why: 'Lịch thủ công', manual: true }));
         return { idx: sIdx, name: sName, poolName: pName, team: mainT, poolTeam: poolT, minH: state.config.minH, manualAbsentIds, subs };
       };
       state.schedDays[d.iso] = {
-        iso: d.iso, locked: true,
+        iso: d.iso,
+        locked: true,
+        importedManual: true,
+        racaPids: racaPids.length ? racaPids : undefined,
         teams: [tDay, tNight, rem[0] ?? 2, rem[1] ?? 3],
         shifts: [
           buildImportedShift(0, 'Ngày', 'Nghỉ', tDay, rem[1] ?? 3, dayPids),
@@ -306,11 +579,34 @@ function openImportScheduleModal(){
         ]
       };
     }
+
+    // Xác định tháng chiếm nhiều ngày nhất trong file vừa up để tự nhảy đúng tháng chấm công
+    const monthFreq = new Map();
+    parsedDays.forEach(d => {
+      const o = fromDayNum(d.dn);
+      const key = `${o.y}-${o.m}`;
+      monthFreq.set(key, (monthFreq.get(key) || 0) + 1);
+    });
+    let bestMonthKey = '';
+    let bestCnt = -1;
+    for (const [k, c] of monthFreq){
+      if (c > bestCnt){ bestCnt = c; bestMonthKey = k; }
+    }
+    const [bestY, bestM] = bestMonthKey.split('-').map(Number);
+
     state.config.schedStart = parsedDays[0].iso;
     state.config.schedDays = parsedDays[parsedDays.length - 1].dn - parsedDays[0].dn + 1;
-    const o = fromDayNum(parsedDays[0].dn);
-    state.config.attMonth = o.m; state.config.attYear = o.y;
+    state.config.attMonth = bestM || fromDayNum(parsedDays[0].dn).m;
+    state.config.attYear = bestY || fromDayNum(parsedDays[0].dn).y;
+    if (!state.config.normHoursTouched) {
+      state.config.normHours = calcStandardMonthHours(state.config.attYear, state.config.attMonth);
+    }
     saveState(); syncControlsFromState(); closeModal(); renderAll();
+    if (fromAttendance) switchTab('att');
+    const extras = [];
+    if (createdCount) extras.push(`+${createdCount} nhân sự mới`);
+    if (addedLeaves) extras.push(`+${addedLeaves} ngày nghỉ/CT`);
+    showToast(`✅ Đã nạp ${parsedDays.length} ngày lịch thủ công & tự chấm công T${state.config.attMonth}/${state.config.attYear}${extras.length ? ` (${extras.join(', ')})` : ''}!`);
   };
 }
 
@@ -819,7 +1115,7 @@ function renderAttendanceTab(){
   // Cập nhật vùng cảnh báo & chuyển tháng sau
   const alerts = [];
   if (att.scheduledDaysInMonth === 0){
-    alerts.push(`<div class="msg warn small">Tháng <b>${att.m}/${att.y}</b> hiện chưa có ngày lịch trực nào được tạo (chỉ đang hiển thị công Hành chính và các đơn Nghỉ phép nếu có). Hãy qua <b>Bước 2 (Lịch trực 4 Tổ)</b> chọn tháng ${att.m}/${att.y} và bấm <b>"Tạo / Cập nhật lịch trực"</b>!</div>`);
+    alerts.push(`<div class="msg warn small" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>Tháng <b>${att.m}/${att.y}</b> chưa có dữ liệu lịch trực. Bạn có thể <b>up thẳng file lịch trực thủ công</b> (.xlsx / .xls / .docx / .csv) ngay tại đây để App tự chấm công, hoặc sang Bước 2 để tạo lịch tự động.</span><button type="button" class="btn sm primary" onclick="openImportScheduleModal({fromAttendance:true})">📤 Up lịch trực thủ công ngay</button></div>`);
   } else if (att.scheduledDaysInMonth < att.dim){
     alerts.push(`<div class="msg info small">Đã có lịch trực cho <b>${att.scheduledDaysInMonth}/${att.dim} ngày</b> trong tháng ${att.m}/${att.y}. Các ngày chưa lập lịch được đánh dấu "·".</div>`);
   }
@@ -1316,7 +1612,8 @@ $('#btnGenerateSched').onclick = () => {
   generateSchedule(false);
   showToast('Đã cập nhật lịch trực & đồng bộ bảng chấm công');
 };
-$('#btnOpenImportDocx').onclick = openImportScheduleModal;
+$('#btnOpenImportDocx').onclick = () => openImportScheduleModal({ fromAttendance: false });
+$('#btnUploadManualSchedAtt')?.addEventListener('click', () => openImportScheduleModal({ fromAttendance: true }));
 $('#btnLockUntil').onclick = () => {
   const dt = $('#inpLockUntil').value;
   if (!dt) return alert('Chọn ngày mốc cần khóa lịch.');

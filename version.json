@@ -1,5 +1,5 @@
 {
-  "version": "1.4.0",
-  "build": "2026-11-28.1",
-  "notes": "Tái cấu trúc mã nguồn theo từng tính năng (module CSS/JS + FEATURE_MAP.md) giúp sửa nhanh gọn, tiết kiệm token và giữ nguyên PWA offline."
+  "version": "1.5.0",
+  "build": "2026-11-28.2",
+  "notes": "Thêm tính năng up lịch trực thủ công (.xlsx/.xls/.docx/.csv) ngay tại Tab Chấm công để App tự chấm công Mẫu 1·2·3 không cần tạo lịch trước."
 }

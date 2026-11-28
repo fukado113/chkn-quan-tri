@@ -64,7 +64,7 @@
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v1.4.0</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v1.5.0</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden>📲 Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()">🔄 Kiểm tra cập nhật ứng dụng</button>
@@ -420,11 +420,12 @@
       <div class="card-h">
         <div class="card-title-group">
           <h2>Bảng Chấm Công Bám Sát Lịch Trực (Mẫu 1 · Mẫu 2 · Mẫu 3)</h2>
-          <p class="muted small">Tự động quy đổi Ca Ngày (12h), Ca Đêm (6h + 6h ra ca; giờ đêm 2h + 6h), Tăng cường Đêm (12h + 6h; đêm 8h + 6h) và tự trừ 6h ra ca nếu đêm trước nghỉ phép.</p>
+          <p class="muted small">Tự động chấm công theo lịch tạo ở Bước 2 <b>hoặc up trực tiếp file Lịch trực thủ công</b> (.xlsx / .xls / .docx / .csv) ngay tại đây — tự quy đổi 12h ngày, 6h+6h đêm/ra ca, giờ đêm Mẫu 3 và nghỉ phép.</p>
         </div>
         <div class="row center">
+          <button class="btn primary" type="button" id="btnUploadManualSchedAtt" title="Tải lên file lịch trực thủ công (Word/Excel/CSV) để App tự chấm công ngay không cần tạo lịch ở Bước 2">📤 Up lịch trực thủ công</button>
           <button class="btn teal" type="button" id="btnQuickExportStandalone">📥 Xuất Excel Đủ Mẫu 1·2·3</button>
-          <button class="btn primary" type="button" id="btnQuickExportTemplate">📥 Điền vào File Mẫu Đơn vị</button>
+          <button class="btn" type="button" id="btnQuickExportTemplate">📥 Điền vào File Mẫu Đơn vị</button>
         </div>
       </div>
 
@@ -1258,7 +1259,7 @@
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('batch')"><span class="qa-ico">📝</span><span><span class="qa-t">7. Cập nhật ĐT loạt</span><span class="qa-s">Cập nhật nhiều người</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('radar')"><span class="qa-ico">🎯</span><span><span class="qa-t">8. Radar hết hạn</span><span class="qa-s">Theo dõi quá hạn/sắp hạn</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('sync')"><span class="qa-ico">☁️</span><span><span class="qa-t">9. Drive &amp; Sao lưu</span><span class="qa-s">Đồng bộ &amp; cấu hình PIN</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico">🔄</span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v1.4.0</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico">🔄</span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v1.5.0</span></span></button>
       </div>
     </div>
   </div>

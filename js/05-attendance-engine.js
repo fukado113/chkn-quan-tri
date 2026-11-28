@@ -54,21 +54,25 @@ function computeMonthAttendance(){
   }
 
   // Nếu ngày có lịch trực nhưng ngày liền trước (dn - 1) chưa có trong schedDays (vd: ngày mùng 1 đầu tháng hoặc ngày bắt đầu đợt lịch như 27/11):
-  // suy ra những người thuộc Tổ đang ở trạng thái "Ra ca" ngày đó đã trực đêm hôm trước (trừ người đang nghỉ phép hôm trước)
+  // Ưu tiên 1: danh sách cột "Ra ca" đọc trực tiếp từ file lịch thủ công (dObj.racaPids)
+  // Ưu tiên 2: suy từ Tổ đang ở trạng thái "Ra ca" ngày đó (trừ người đang nghỉ phép hôm trước)
   const inferredRaCaByDn = new Map();
-  if (state.config.inferDay1){
-    for (let dn = monthStartDn; dn <= monthEndDn; dn++){
-      if (!scheduledDns.has(dn) || scheduledDns.has(dn - 1)) continue;
-      const dObj = state.schedDays[isoOf(dn)];
-      if (!dObj || !dObj.teams) continue;
-      const racaTeamNum = dObj.teams[2] + 1;
-      const prevIso = isoOf(dn - 1);
-      const set = new Set();
-      activeMembersOfTeam(racaTeamNum).forEach(p => {
-        if (!getLeaveOnDate(p.id, prevIso)) set.add(p.id);
-      });
-      inferredRaCaByDn.set(dn, set);
+  for (let dn = monthStartDn; dn <= monthEndDn; dn++){
+    if (!scheduledDns.has(dn) || scheduledDns.has(dn - 1)) continue;
+    const dObj = state.schedDays[isoOf(dn)];
+    if (!dObj) continue;
+    if (Array.isArray(dObj.racaPids) && dObj.racaPids.length){
+      inferredRaCaByDn.set(dn, new Set(dObj.racaPids));
+      continue;
     }
+    if (!state.config.inferDay1 || !dObj.teams) continue;
+    const racaTeamNum = dObj.teams[2] + 1;
+    const prevIso = isoOf(dn - 1);
+    const set = new Set();
+    activeMembersOfTeam(racaTeamNum).forEach(p => {
+      if (!getLeaveOnDate(p.id, prevIso)) set.add(p.id);
+    });
+    inferredRaCaByDn.set(dn, set);
   }
 
   const warnings = [], carryNextMonth = [];

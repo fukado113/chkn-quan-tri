@@ -721,98 +721,212 @@ function docxCellText(tc){
 }
 const getWVal = el => el ? (el.getAttributeNS(W_NS, 'val') ?? el.getAttribute('w:val') ?? el.getAttribute('val')) : null;
 
-async function parseExternalScheduleDoc(file){
+async function parseExternalScheduleDoc(file, opts = {}){
+  const fallbackYear = Number(opts.fallbackYear) || Number(state.config.attYear) || new Date().getFullYear();
+  const fallbackMonth = Number(opts.fallbackMonth) || Number(state.config.attMonth) || (new Date().getMonth() + 1);
   const buf = await file.arrayBuffer();
-  const z = await readZip(buf);
   const tables = [];
-  if (z.has('word/document.xml')){
-    const doc = parseXml(await entryText(z.get('word/document.xml')));
-    for (const tbl of Array.from(doc.getElementsByTagNameNS(W_NS, 'tbl'))){
-      let nested = false; for (let n = tbl.parentNode; n; n = n.parentNode) if (n.localName === 'tc'){ nested = true; break; }
-      if (nested) continue;
-      const gridRows = []; let prev = [];
-      for (const tr of kids(tbl, 'tr')){
-        const gb = +(getWVal(kids(kids(tr, 'trPr')[0], 'gridBefore')[0]) || 0);
-        const cur = Array.from({ length: gb }, () => ({ text: '', vMerged: false }));
-        for (const tc of kids(tr, 'tc')){
-          const tcPr = kids(tc, 'tcPr')[0];
-          const span = Math.max(1, +(getWVal(kids(tcPr, 'gridSpan')[0]) || 1));
-          const vmEl = kids(tcPr, 'vMerge')[0], vmVal = vmEl ? (getWVal(vmEl) || 'continue') : null;
-          const colIdx = cur.length, rawTxt = docxCellText(tc);
-          const isVC = vmEl && vmVal !== 'restart' && !rawTxt.trim();
-          cur.push({ text: isVC && prev[colIdx] ? prev[colIdx].text : rawTxt, vMerged: !!isVC });
-          for (let s = 1; s < span; s++) cur.push({ text: '', vMerged: !!isVC });
+  const fname = String(file.name || '').toLowerCase();
+
+  let parsedByZip = false;
+  if (fname.endsWith('.docx') || fname.endsWith('.xlsx')) {
+    try {
+      const z = await readZip(buf);
+      if (z.has('word/document.xml')){
+        parsedByZip = true;
+        const doc = parseXml(await entryText(z.get('word/document.xml')));
+        for (const tbl of Array.from(doc.getElementsByTagNameNS(W_NS, 'tbl'))){
+          let nested = false; for (let n = tbl.parentNode; n; n = n.parentNode) if (n.localName === 'tc'){ nested = true; break; }
+          if (nested) continue;
+          const gridRows = []; let prev = [];
+          for (const tr of kids(tbl, 'tr')){
+            const gb = +(getWVal(kids(kids(tr, 'trPr')[0], 'gridBefore')[0]) || 0);
+            const cur = Array.from({ length: gb }, () => ({ text: '', vMerged: false }));
+            for (const tc of kids(tr, 'tc')){
+              const tcPr = kids(tc, 'tcPr')[0];
+              const span = Math.max(1, +(getWVal(kids(tcPr, 'gridSpan')[0]) || 1));
+              const vmEl = kids(tcPr, 'vMerge')[0], vmVal = vmEl ? (getWVal(vmEl) || 'continue') : null;
+              const colIdx = cur.length, rawTxt = docxCellText(tc);
+              const isVC = vmEl && vmVal !== 'restart' && !rawTxt.trim();
+              cur.push({ text: isVC && prev[colIdx] ? prev[colIdx].text : rawTxt, vMerged: !!isVC });
+              for (let s = 1; s < span; s++) cur.push({ text: '', vMerged: !!isVC });
+            }
+            prev = cur; gridRows.push(cur);
+          }
+          tables.push(gridRows);
         }
-        prev = cur; gridRows.push(cur);
+      } else if (z.has('xl/workbook.xml')){
+        parsedByZip = true;
+        const wb = parseXml(await entryText(z.get('xl/workbook.xml')));
+        const rels = parseXml(await entryText(z.get('xl/_rels/workbook.xml.rels')));
+        const relMap = new Map(Array.from(rels.getElementsByTagName('Relationship')).map(r => [r.getAttribute('Id'), r.getAttribute('Target')]));
+        const sst = z.has('xl/sharedStrings.xml') ? sharedStrings(parseXml(await entryText(z.get('xl/sharedStrings.xml')))) : [];
+        for (const s of Array.from(wb.getElementsByTagNameNS(NS, 'sheet'))){
+          const path = resolveZipPath('xl/workbook.xml', relMap.get(s.getAttributeNS(NS_R, 'id')), z);
+          if (!path || !z.has(path)) continue;
+          const sh = new Sheet(parseXml(await entryText(z.get(path))), sst);
+          const rNums = Array.from(sh.rows.keys()).sort((a, b) => a - b);
+          if (!rNums.length) continue;
+          const mergeMap = new Map();
+          for (const m of sh.merges){
+            for (let r = m.r1; r <= m.r2; r++) for (let c = m.c1; c <= m.c2; c++){
+              if (r === m.r1 && c === m.c1) continue;
+              mergeMap.set(`${r}:${c}`, { topRef: m.topRef, vMerged: r > m.r1 && c === m.c1, hMerged: c > m.c1 });
+            }
+          }
+          const gridRows = [];
+          for (let r = rNums[0]; r <= rNums[rNums.length - 1]; r++){
+            let maxC = 0; const rEl = sh.rows.get(r);
+            if (rEl) for (const c of kids(rEl, 'c')) maxC = Math.max(maxC, splitRef(c.getAttribute('r')).c);
+            for (const m of sh.merges) if (m.r1 <= r && r <= m.r2) maxC = Math.max(maxC, m.c2);
+            if (!maxC) continue;
+            const arr = [];
+            for (let c = 1; c <= maxC; c++){
+              const mg = mergeMap.get(`${r}:${c}`);
+              if (mg && mg.hMerged){ arr.push({ text: '', vMerged: mg.vMerged }); continue; }
+              const info = sh.rawCellInfo(mg ? mg.topRef : colName(c) + r);
+              const serialIso = info.isNum && c <= 3 && info.num >= 43831 && info.num <= 73415 ? fmtDMY(Math.floor(info.num) - 25569) : null;
+              arr.push({ text: serialIso || info.text, vMerged: !!mg });
+            }
+            gridRows.push(arr);
+          }
+          tables.push(gridRows);
+        }
       }
-      tables.push(gridRows);
+    } catch (_) {
+      parsedByZip = false;
     }
-  } else if (z.has('xl/workbook.xml')){
-    const wb = parseXml(await entryText(z.get('xl/workbook.xml')));
-    const rels = parseXml(await entryText(z.get('xl/_rels/workbook.xml.rels')));
-    const relMap = new Map(Array.from(rels.getElementsByTagName('Relationship')).map(r => [r.getAttribute('Id'), r.getAttribute('Target')]));
-    const sst = z.has('xl/sharedStrings.xml') ? sharedStrings(parseXml(await entryText(z.get('xl/sharedStrings.xml')))) : [];
-    for (const s of Array.from(wb.getElementsByTagNameNS(NS, 'sheet'))){
-      const path = resolveZipPath('xl/workbook.xml', relMap.get(s.getAttributeNS(NS_R, 'id')), z);
-      if (!path || !z.has(path)) continue;
-      const sh = new Sheet(parseXml(await entryText(z.get(path))), sst);
-      const rNums = Array.from(sh.rows.keys()).sort((a, b) => a - b);
-      if (!rNums.length) continue;
+  }
+
+  // Fallback bằng SheetJS cho .xls, .csv hoặc file Excel đặc biệt
+  if (!parsedByZip) {
+    if (typeof XLSX === 'undefined') {
+      throw new Error('Chỉ hỗ trợ file lịch Word (.docx), Excel (.xlsx/.xls) hoặc CSV (.csv).');
+    }
+    const wb = XLSX.read(buf, { type: 'array', cellDates: false });
+    for (const sName of wb.SheetNames || []) {
+      const ws = wb.Sheets[sName];
+      if (!ws || !ws['!ref']) continue;
+      const range = XLSX.utils.decode_range(ws['!ref']);
       const mergeMap = new Map();
-      for (const m of sh.merges){
-        for (let r = m.r1; r <= m.r2; r++) for (let c = m.c1; c <= m.c2; c++){
-          if (r === m.r1 && c === m.c1) continue;
-          mergeMap.set(`${r}:${c}`, { topRef: m.topRef, vMerged: r > m.r1 && c === m.c1, hMerged: c > m.c1 });
+      for (const m of (ws['!merges'] || [])) {
+        for (let r = m.s.r; r <= m.e.r; r++) {
+          for (let c = m.s.c; c <= m.e.c; c++) {
+            if (r === m.s.r && c === m.s.c) continue;
+            mergeMap.set(`${r}:${c}`, { r1: m.s.r, c1: m.s.c, vMerged: r > m.s.r && c === m.s.c, hMerged: c > m.s.c });
+          }
         }
       }
       const gridRows = [];
-      for (let r = rNums[0]; r <= rNums[rNums.length - 1]; r++){
-        let maxC = 0; const rEl = sh.rows.get(r);
-        if (rEl) for (const c of kids(rEl, 'c')) maxC = Math.max(maxC, splitRef(c.getAttribute('r')).c);
-        for (const m of sh.merges) if (m.r1 <= r && r <= m.r2) maxC = Math.max(maxC, m.c2);
-        if (!maxC) continue;
+      for (let r = range.s.r; r <= range.e.r; r++) {
         const arr = [];
-        for (let c = 1; c <= maxC; c++){
+        for (let c = range.s.c; c <= range.e.c; c++) {
           const mg = mergeMap.get(`${r}:${c}`);
-          if (mg && mg.hMerged){ arr.push({ text: '', vMerged: mg.vMerged }); continue; }
-          const info = sh.rawCellInfo(mg ? mg.topRef : colName(c) + r);
-          const serialIso = info.isNum && c <= 3 && info.num >= 43831 && info.num <= 73415 ? fmtDMY(Math.floor(info.num) - 25569) : null;
-          arr.push({ text: serialIso || info.text, vMerged: !!mg });
+          if (mg && mg.hMerged) { arr.push({ text: '', vMerged: mg.vMerged }); continue; }
+          const cell = ws[XLSX.utils.encode_cell(mg ? { r: mg.r1, c: mg.c1 } : { r, c })];
+          let txt = '';
+          if (cell) {
+            if (cell.t === 'n' && c <= 2 && cell.v >= 43831 && cell.v <= 73415) {
+              txt = fmtDMY(Math.floor(cell.v) - 25569);
+            } else {
+              txt = String(cell.w ?? cell.v ?? '');
+            }
+          }
+          arr.push({ text: txt, vMerged: !!mg });
         }
         gridRows.push(arr);
       }
       tables.push(gridRows);
     }
-  } else throw new Error('Chỉ hỗ trợ file lịch Word (.docx) hoặc Excel (.xlsx).');
+  }
+
+  if (!tables.length) {
+    throw new Error('Không đọc được bảng dữ liệu trong file. Hãy chọn file Word (.docx), Excel (.xlsx/.xls) hoặc CSV (.csv).');
+  }
+
+  // Tự dò tháng/năm mặc định từ tiêu đề file hoặc dòng đầu bảng (nếu ngày trong bảng chỉ ghi dd/mm)
+  let detectedYear = fallbackYear, detectedMonth = fallbackMonth;
+  const detectMy = txt => {
+    const m = /th[aá]ng\s*(\d{1,2})\s*(?:năm|\/|-|\.)?\s*(20\d{2})/iu.exec(String(txt || ''));
+    if (m) {
+      const mo = +m[1], yr = +m[2];
+      if (mo >= 1 && mo <= 12) { detectedMonth = mo; detectedYear = yr; }
+    }
+  };
+  detectMy(file.name);
 
   const daysMap = new Map();
   for (const rows of tables){
+    rows.slice(0, 4).forEach(r => r.forEach(c => detectMy(c?.text)));
     let cm = null, cur = null, curDn = null;
     for (const row of rows){
       const hdr = {};
       row.forEach((cell, idx) => {
         const k = strip(cell?.text || '');
-        if (k.startsWith('ca ngay') || k === 'truc ngay') hdr.ngay = idx;
-        else if (k.startsWith('ca dem') || k === 'truc dem') hdr.dem = idx;
-        else if (k.startsWith('ngay') || k.includes('thu ngay')) hdr.date = idx;
-        else if (k.startsWith('nghi phep') || k.includes('cong tac')) hdr.khac = idx;
+        if (!k) return;
+        if (k.startsWith('ca ngay') || k.includes('truc ngay') || k.includes('06h-18h') || k.includes('06h–18h') || k === 'ca 1') hdr.ngay = idx;
+        else if (k.startsWith('ca dem') || k.includes('truc dem') || k.includes('18h-06h') || k.includes('18h–06h') || k === 'ca 2') hdr.dem = idx;
+        else if (k === 'ra ca' || k.startsWith('ra ca') || k.includes('nghi ra ca')) hdr.raca = idx;
+        else if (k.startsWith('nghi phep') || k.includes('cong tac') || k.startsWith('ghi chu') || k.startsWith('vang') || k.includes('nghi om')) hdr.khac = idx;
+        else if (hdr.date == null && (k === 'ngay' || k.startsWith('ngay ') || k.includes('thu ngay') || k.includes('ngay truc') || k.includes('thoi gian') || k === 'ngay/thang')) hdr.date = idx;
       });
       if (hdr.ngay != null && hdr.dem != null){
-        cm = { date: hdr.date ?? Math.max(0, Math.min(hdr.ngay, hdr.dem) - 1), ngay: hdr.ngay, dem: hdr.dem, khac: hdr.khac };
+        // Tránh nhận nhầm sheet Tổng hợp (chỉ ghi "Tổ 1", "Tổ 2") khi đã có sheet Chi tiết cùng tên cột
+        const rowTxt = strip(row.map(c => c?.text || '').join(' '));
+        if (rowTxt.includes('quan so ngay') && rowTxt.includes('to ra ca')) { cm = null; continue; }
+        cm = {
+          date: hdr.date ?? Math.max(0, Math.min(hdr.ngay, hdr.dem) - 1),
+          ngay: hdr.ngay,
+          dem: hdr.dem,
+          raca: hdr.raca,
+          khac: hdr.khac
+        };
         cur = null; curDn = null; continue;
       }
       if (!cm) continue;
+
       const parseDt = txt => {
-        const m = /(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{2,4})/.exec(String(txt || ''));
-        if (!m) return null;
-        const y = m[3].length === 2 ? 2000 + (+m[3]) : +m[3], mo = +m[2], d = +m[1];
-        const dn = Date.UTC(y, mo - 1, d) / DAY_MS;
-        return fromDayNum(dn).d === d ? dn : null;
+        const s = String(txt || '').trim();
+        if (!s) return null;
+        // ISO YYYY-MM-DD
+        let m = /(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
+        if (m) {
+          const y = +m[1], mo = +m[2], d = +m[3];
+          const dn = Date.UTC(y, mo - 1, d) / DAY_MS;
+          return (mo >= 1 && mo <= 12 && fromDayNum(dn).d === d) ? dn : null;
+        }
+        // DD/MM/YYYY hoặc DD/MM/YY
+        m = /(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{2,4})/.exec(s);
+        if (m) {
+          const y = m[3].length === 2 ? 2000 + (+m[3]) : +m[3], mo = +m[2], d = +m[1];
+          const dn = Date.UTC(y, mo - 1, d) / DAY_MS;
+          return (mo >= 1 && mo <= 12 && fromDayNum(dn).d === d) ? dn : null;
+        }
+        // DD/MM không năm -> ghép năm mặc định
+        m = /(?:^|[^\d])(\d{1,2})\s*[\/\-.]\s*(\d{1,2})(?:$|[^\d])/.exec(s);
+        if (m) {
+          const d = +m[1], mo = +m[2];
+          if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
+            const dn = Date.UTC(detectedYear, mo - 1, d) / DAY_MS;
+            return fromDayNum(dn).d === d ? dn : null;
+          }
+        }
+        // Số ngày thuần 1..31 -> ghép tháng/năm mặc định
+        m = /^\s*(\d{1,2})\s*$/.exec(s);
+        if (m) {
+          const d = +m[1];
+          if (d >= 1 && d <= 31) {
+            const dn = Date.UTC(detectedYear, detectedMonth - 1, d) / DAY_MS;
+            return fromDayNum(dn).d === d ? dn : null;
+          }
+        }
+        return null;
       };
+
       let dn = parseDt(row[cm.date]?.text) ?? parseDt(row[0]?.text);
       if (dn == null){
         if (cur){
-          for (const k of ['ngay', 'dem', 'khac']){
+          for (const k of ['ngay', 'dem', 'raca', 'khac']){
             if (cm[k] == null) continue;
             const c = row[cm[k]]; if (!c || c.vMerged) continue;
             if (c.text.trim()) cur[k] += (cur[k] ? '\n' : '') + c.text.trim();
@@ -823,18 +937,60 @@ async function parseExternalScheduleDoc(file){
       if (daysMap.has(dn)){
         cur = daysMap.get(dn);
         const same = curDn === dn; curDn = dn;
-        for (const k of ['ngay', 'dem', 'khac']){
+        for (const k of ['ngay', 'dem', 'raca', 'khac']){
           if (cm[k] == null) continue;
           const c = row[cm[k]]; if (!c || (same && c.vMerged)) continue;
           if (c.text.trim()) cur[k] += (cur[k] ? '\n' : '') + c.text.trim();
         }
       } else {
         curDn = dn;
-        cur = { dn, iso: isoOf(dn), ngay: String(row[cm.ngay]?.text || '').trim(), dem: String(row[cm.dem]?.text || '').trim(), khac: cm.khac != null ? String(row[cm.khac]?.text || '').trim() : '' };
+        cur = {
+          dn,
+          iso: isoOf(dn),
+          ngay: String(row[cm.ngay]?.text || '').trim(),
+          dem: String(row[cm.dem]?.text || '').trim(),
+          raca: cm.raca != null ? String(row[cm.raca]?.text || '').trim() : '',
+          khac: cm.khac != null ? String(row[cm.khac]?.text || '').trim() : ''
+        };
         daysMap.set(dn, cur);
       }
     }
   }
   return Array.from(daysMap.values()).sort((a, b) => a.dn - b.dn);
+}
+
+async function downloadManualScheduleTemplateXlsx(){
+  const y = +state.config.attYear || new Date().getFullYear();
+  const m = +state.config.attMonth || (new Date().getMonth() + 1);
+  const dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const rows = [
+    { r: 1, ht: 24, cells: [{ c: 1, s: 1, v: `MẪU LỊCH TRỰC THỦ CÔNG THÁNG ${pad2(m)}/${y} — ${(state.config.unitName || 'ĐỘI CHKN').toUpperCase()}` }] },
+    { r: 2, ht: 20, cells: [{ c: 1, s: 6, v: 'Hướng dẫn: Điền mỗi người 1 dòng trong cột Ca Ngày / Ca Đêm (có thể ghi kèm – CB/TT/LX/NV). Cột Ra ca (tùy chọn) giúp tính chuẩn 6h ra ca ngày mùng 1. Cột Ghi chú ghi dạng: Họ tên – Nghỉ phép / Công tác / Nghỉ ốm.' }] },
+    { r: 3, ht: 24, cells: ['Ngày', 'Thứ', 'Ca Ngày (06h–18h)', 'Ca Đêm (18h–06h)', 'Ra ca (tùy chọn)', 'Ghi chú (Phép · Công tác · Ốm…)'].map((h, i) => ({ c: i + 1, s: 3, v: h })) }
+  ];
+  for (let d = 1; d <= dim; d++) {
+    const dn = Date.UTC(y, m - 1, d) / DAY_MS;
+    const wd = fromDayNum(dn).wd;
+    rows.push({
+      r: 3 + d,
+      ht: d === 1 ? 42 : 24,
+      cells: [
+        { c: 1, s: 5, v: fmtDMY(dn) },
+        { c: 2, s: 5, v: WD_SHORT[wd] },
+        { c: 3, s: 10, v: d === 1 ? 'Nguyễn Văn A – TT\nTrần Văn B – LX' : '' },
+        { c: 4, s: 10, v: d === 1 ? 'Lê Văn C – TT\nPhạm Văn D – NV' : '' },
+        { c: 5, s: 10, v: d === 1 ? '(Người trực đêm ngày cuối tháng trước, nếu có)' : '' },
+        { c: 6, s: 10, v: d === 1 ? 'Hoàng Văn E – Nghỉ phép (theo CV số ...)' : '' }
+      ]
+    });
+  }
+  const bytes = await buildStandaloneXlsx([{
+    name: `Lich_truc_T${pad2(m)}_${y}`,
+    cols: [13, 8, 34, 34, 28, 36],
+    merges: ['A1:F1', 'A2:F2'],
+    rows,
+    landscape: true
+  }]);
+  downloadBlob(bytes, `Mau_Lich_Truc_Thu_Cong_T${pad2(m)}_${y}.xlsx`, 'schedExport');
 }
 
