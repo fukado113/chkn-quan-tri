@@ -64,7 +64,7 @@
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v1.6.0</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v1.7.0</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden>📲 Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()">🔄 Kiểm tra cập nhật ứng dụng</button>
@@ -568,6 +568,7 @@
             📂 Nạp danh sách Word / Excel (.docx, .xlsx)
             <input type="file" id="smartRosterInput" accept=".xlsx,.xls,.csv,.docx" multiple />
           </label>
+          <button type="button" class="btn teal" onclick="openHrExportCenterModal('auto')" title="Xuất file quản trị Excel 4 sheet, Word 3×4 hoặc JSON cho 1 người, 1 nhóm hoặc cả 37 người">📤 Xuất Hồ sơ (1 người / Nhóm / Cả đội)</button>
           <button type="button" onclick="openEditModal()">+ Thêm nhân sự</button>
           <button type="button" onclick="syncRecordsToScheduleStaff()" title="Đồng bộ danh sách nhân sự (kèm Tổ/Trạm nếu nhận diện được) sang Tab 1–3">🔄 Đồng bộ sang Lịch trực</button>
         </div>
@@ -649,6 +650,8 @@
           <span id="hrBulkInfo" class="muted">Tổng 0 hồ sơ · Tích chọn nhân sự để xóa hàng loạt hoặc chỉ giữ lại nhóm cần quản lý.</span>
         </div>
         <div class="row center" style="gap:6px;flex-wrap:wrap">
+          <button type="button" id="btnHrExportXlsxSel" class="btn sm teal" onclick="exportSelectedHrXlsx()" disabled title="Xuất file Excel quản trị 4 Sheet cho nhóm nhân sự đã tích chọn">📊 Xuất Excel (0)</button>
+          <button type="button" id="btnHrExportDocxSel" class="btn sm" onclick="exportSelectedHrDocx()" disabled title="Xuất file Word hồ sơ 3×4 cho nhóm nhân sự đã tích chọn">📄 Xuất Word (0)</button>
           <button type="button" id="btnHrDeleteSelected" class="btn sm danger" onclick="deleteSelectedHrRecords()" disabled>🗑️ Xóa đã chọn (0)</button>
           <button type="button" id="btnHrKeepSelected" class="btn sm teal" onclick="keepOnlySelectedHrRecords()" disabled title="Xóa tất cả nhân sự KHÔNG được tích chọn, chỉ giữ lại nhóm đã tích">✅ Chỉ giữ lại đã chọn</button>
           <button type="button" id="btnHrClearSel" class="btn sm" onclick="clearHrSelection()" disabled>Bỏ chọn</button>
@@ -1110,9 +1113,10 @@
 
     <div class="modal-actions">
       <button type="button" id="btnModalDeleteHr" class="danger" style="margin-right:auto" onclick="deleteEditingModalRecord()">🗑️ Xóa hồ sơ này</button>
-      <button onclick="exportSingleRecordDocx()">Xuất Word (.docx) người này</button>
-      <button onclick="closeEditModal()">Hủy</button>
-      <button class="primary" onclick="saveModalRecord()">Lưu Toàn Bộ Hồ Sơ</button>
+      <button type="button" onclick="exportSingleRecordXlsx()">📊 Xuất Excel người này</button>
+      <button type="button" onclick="exportSingleRecordDocx()">📄 Xuất Word (.docx) người này</button>
+      <button type="button" onclick="closeEditModal()">Hủy</button>
+      <button type="button" class="primary" onclick="saveModalRecord()">Lưu Toàn Bộ Hồ Sơ</button>
     </div>
   </div>
 </div>
@@ -1308,7 +1312,7 @@
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('batch')"><span class="qa-ico">📝</span><span><span class="qa-t">7. Cập nhật ĐT loạt</span><span class="qa-s">Cập nhật nhiều người</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('radar')"><span class="qa-ico">🎯</span><span><span class="qa-t">8. Radar hết hạn</span><span class="qa-s">Theo dõi quá hạn/sắp hạn</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('sync')"><span class="qa-ico">☁️</span><span><span class="qa-t">9. Drive &amp; Sao lưu</span><span class="qa-s">Đồng bộ &amp; cấu hình PIN</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico">🔄</span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v1.6.0</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico">🔄</span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v1.7.0</span></span></button>
       </div>
     </div>
   </div>

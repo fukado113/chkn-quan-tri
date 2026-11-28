@@ -737,6 +737,16 @@ function updateHrBulkBar(filteredList = null) {
       info.innerHTML = `Tổng <b>${totalCount}</b> nhân sự${visNote} · Tích chọn ô vuông ở từng dòng hoặc từng tầng để <b>xóa hàng loạt</b> hoặc <b>chỉ giữ lại nhóm cần quản lý</b>.`;
     }
   }
+  const btnExpXlsx = document.getElementById('btnHrExportXlsxSel');
+  const btnExpDocx = document.getElementById('btnHrExportDocxSel');
+  if (btnExpXlsx) {
+    btnExpXlsx.disabled = selCount === 0;
+    btnExpXlsx.textContent = `📊 Xuất Excel (${selCount})`;
+  }
+  if (btnExpDocx) {
+    btnExpDocx.disabled = selCount === 0;
+    btnExpDocx.textContent = `📄 Xuất Word (${selCount})`;
+  }
   if (btnDel) {
     btnDel.disabled = selCount === 0;
     btnDel.textContent = `🗑️ Xóa đã chọn (${selCount})`;

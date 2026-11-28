@@ -354,7 +354,12 @@ async function saveModalRecord() {
 }
 
 function exportSingleRecordDocx() {
-  exportTrainingDocx([collectModalObject()]);
+  const obj = collectModalObject();
+  exportTrainingDocx([obj], obj.hoTen || '');
+}
+function exportSingleRecordXlsx() {
+  const obj = collectModalObject();
+  exportFullXlsx(false, [obj], obj.hoTen || '');
 }
 
 function syncLiveOcrMatchesFromDom() {

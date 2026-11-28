@@ -2131,33 +2131,77 @@ async function smartImportFiles(fileList) {
   }
 });
 
-async function exportFullXlsx(isBackup = false) {
-  if (!records.length) return alert('Chưa có dữ liệu để xuất.');
+function enrichRecordWithStaffMeta(r) {
+  const cleanCode = extractCleanMnv(r.mnv);
+  const st = (typeof state !== 'undefined' && Array.isArray(state.staff))
+    ? state.staff.find(p => (cleanCode && extractCleanMnv(p.code) === cleanCode) || (r.hoTen && normVN(p.name) === normVN(r.hoTen)))
+    : null;
+  const toTruc = r.toTruc || (st ? (st.team === 5 ? 'Hành chính' : (st.team >= 1 && st.team <= 4 ? `Tổ ${st.team}` : '')) : '');
+  const station = r.sectionSub || (st ? (st.station || '') : '');
+  const atv = st ? (st.atv ? 'Có' : '') : '';
+  return { toTruc, station, atv, teamNum: st ? (Number(st.team) || 0) : parseTeamNumFromHrRecord(r) };
+}
+
+function getSelectedHrRecordsList() {
+  if (typeof hrSelectedMnvs === 'undefined' || !hrSelectedMnvs.size) return [];
+  return records.filter(r => hrSelectedMnvs.has(r.mnv));
+}
+
+function formatMatrixCellForTraining(t) {
+  const ev = evaluateTrainingItem(t);
+  if (ev.status === 'na') return 'Miễn / K.YC';
+  if (ev.status === 'untrained') return 'Chưa ĐT';
+  const y = String(t.namHoc || '').trim();
+  const re = String(t.daoTaoLai || '').trim();
+  if (ev.status === 'expired') return `QUÁ HẠN (${re || y})`;
+  if (ev.status === 'soon') return `Sắp hạn (${re || y})`;
+  return re ? `${y} → ${re}` : (y || 'Đạt');
+}
+
+async function exportFullXlsx(isBackup = false, customList = null, scopeLabel = '') {
+  const targetList = Array.isArray(customList) && customList.length ? customList : records;
+  if (!targetList.length) {
+    if (typeof state !== 'undefined' && state.staff && state.staff.length) {
+      if (confirm('Bảng Hồ sơ (Tab 5) hiện chưa có dữ liệu. Tự đồng bộ danh sách nhân sự từ Tab 1 sang rồi xuất Excel ngay?')) {
+        await syncScheduleStaffToRecords();
+        if (records.length) return exportFullXlsx(isBackup, null, scopeLabel);
+      }
+      return;
+    }
+    return alert('Chưa có dữ liệu nhân sự để xuất.');
+  }
   const xlsxLib = await ensureLib('XLSX');
   if (!xlsxLib) return alert('Chưa tải được thư viện XLSX.');
   const wb = xlsxLib.utils.book_new();
 
   const dynamicExtraKeys = [];
-  const hasHierarchy = records.some(r => r.sectionGroup || r.sectionSub || r.toTruc);
-  records.forEach(r => {
+  targetList.forEach(r => {
     Object.keys(r.extraFields || {}).forEach(k => {
       if (k && !dynamicExtraKeys.includes(k)) dynamicExtraKeys.push(k);
     });
   });
 
-  const titleRow = [lastSheetTitle];
+  const scopeSuffix = scopeLabel ? ` — ${scopeLabel.toUpperCase()}` : '';
+  const titleRow = [`${lastSheetTitle}${scopeSuffix} (${targetList.length} CBCNV)`];
   const headers = [
     ...BASE_COLUMNS.map(c => c.header),
-    ...(hasHierarchy ? ['Tầng / Khối', 'Nhánh / Trạm', 'Tổ trực'] : []),
+    'Tầng / Khối', 'Trạm trực', 'Tổ trực', 'ATVSV',
+    'Môn Đạt', 'Sắp hết hạn', 'Quá hạn', 'Chưa ĐT',
     ...dynamicExtraKeys
   ];
-  const dataRows = records.map((r, idx) => [
-    idx + 1, extractCleanMnv(r.mnv), r.hoTen || '', r.ngaySinh || '', r.noiO || '',
-    r.queQuan || '', r.chucVu || '', r.donVi || '', normalizeCccd(r.cccd),
-    r.ngayCap || '', r.sdt || '', r.email || '',
-    ...(hasHierarchy ? [r.sectionGroup || '', r.sectionSub || '', r.toTruc || ''] : []),
-    ...dynamicExtraKeys.map(k => (r.extraFields && r.extraFields[k]) ? r.extraFields[k] : '')
-  ]);
+  const dataRows = targetList.map((rawRec, idx) => {
+    const r = ensureRecordShape(rawRec);
+    const meta = enrichRecordWithStaffMeta(r);
+    const st = summarizeTrainingStats(r);
+    return [
+      idx + 1, extractCleanMnv(r.mnv), r.hoTen || '', r.ngaySinh || '', r.noiO || '',
+      r.queQuan || '', r.chucVu || '', r.donVi || '', normalizeCccd(r.cccd),
+      r.ngayCap || '', r.sdt || '', r.email || '',
+      r.sectionGroup || meta.toTruc || '', meta.station || '', meta.toTruc || '', meta.atv,
+      st.valid, st.soon, st.expired, st.untrained,
+      ...dynamicExtraKeys.map(k => (r.extraFields && r.extraFields[k]) ? r.extraFields[k] : '')
+    ];
+  });
   const ws1 = xlsxLib.utils.aoa_to_sheet([titleRow, headers, ...dataRows]);
   const range1 = xlsxLib.utils.decode_range(ws1['!ref']);
   for (let R = 2; R <= range1.e.r; R++) {
@@ -2166,28 +2210,76 @@ async function exportFullXlsx(isBackup = false) {
       if (ws1[addr]) { ws1[addr].t = 's'; ws1[addr].z = '@'; }
     });
   }
+  ws1['!cols'] = [
+    { wch: 5 }, { wch: 11 }, { wch: 24 }, { wch: 12 }, { wch: 26 },
+    { wch: 20 }, { wch: 24 }, { wch: 18 }, { wch: 16 }, { wch: 12 }, { wch: 14 }, { wch: 22 },
+    { wch: 14 }, { wch: 10 }, { wch: 11 }, { wch: 8 },
+    { wch: 9 }, { wch: 11 }, { wch: 9 }, { wch: 9 }
+  ];
   xlsxLib.utils.book_append_sheet(wb, ws1, 'NhanSu');
 
+  // Sheet 2: Ma trận đào tạo theo hàng ngang (1 người = 1 dòng × toàn bộ chuyên đề) — trực quan cho quản trị 37 người / 1 nhóm
+  const matrixHeaders = [
+    'STT', 'MNV', 'Họ và tên', 'Tổ trực', 'Chức vụ', 'Còn hạn', 'Sắp hạn', 'Quá hạn',
+    ...subjectCatalog.map(s => `${s.stt}. ${shortSubjectLabel(s.name, s.stt)}`)
+  ];
+  const matrixRows = targetList.map((rawRec, idx) => {
+    const r = ensureRecordShape(rawRec);
+    const meta = enrichRecordWithStaffMeta(r);
+    const st = summarizeTrainingStats(r);
+    const trMap = new Map((r.trainings || []).map(t => [Number(t.stt), t]));
+    return [
+      idx + 1, extractCleanMnv(r.mnv), r.hoTen || '', meta.toTruc || '', r.chucVu || '',
+      st.valid, st.soon, st.expired,
+      ...subjectCatalog.map(s => {
+        const t = trMap.get(Number(s.stt)) || { stt: s.stt, chuyenDe: s.name, namHoc: '', daoTaoLai: '', canCu: '' };
+        return formatMatrixCellForTraining(t);
+      })
+    ];
+  });
+  const wsMatrix = xlsxLib.utils.aoa_to_sheet([
+    [`MA TRẬN THEO DÕI ĐÀO TẠO ĐỊNH KỲ${scopeSuffix} (${targetList.length} CBCNV)`],
+    matrixHeaders,
+    ...matrixRows
+  ]);
+  wsMatrix['!cols'] = [
+    { wch: 5 }, { wch: 11 }, { wch: 24 }, { wch: 11 }, { wch: 22 }, { wch: 9 }, { wch: 9 }, { wch: 9 },
+    ...subjectCatalog.map(() => ({ wch: 18 }))
+  ];
+  xlsxLib.utils.book_append_sheet(wb, wsMatrix, 'MaTran_DaoTao');
+
   const ws2Data = [
-    ['MNV', 'Họ và tên', 'Nơi sinh', 'Trình độ chuyên môn', 'Giấy phép KTVHTB', 'Ngoại ngữ / Tin học'],
-    ...records.map(r => [extractCleanMnv(r.mnv), r.hoTen || '', r.noiSinh || '', r.trinhDoChuyenMon || '', r.giayPhepKTVHTB || '', r.ngoaiNguTinHoc || ''])
+    ['MNV', 'Họ và tên', 'Tổ trực', 'Nơi sinh', 'Trình độ chuyên môn', 'Giấy phép KTVHTB', 'Ngoại ngữ / Tin học'],
+    ...targetList.map(rawRec => {
+      const r = ensureRecordShape(rawRec);
+      const meta = enrichRecordWithStaffMeta(r);
+      return [extractCleanMnv(r.mnv), r.hoTen || '', meta.toTruc || '', r.noiSinh || '', r.trinhDoChuyenMon || '', r.giayPhepKTVHTB || '', r.ngoaiNguTinHoc || ''];
+    })
   ];
   xlsxLib.utils.book_append_sheet(wb, xlsxLib.utils.aoa_to_sheet(ws2Data), 'NangDinh_KTVHTB');
 
-  const ws3Data = [['MNV', 'Họ và tên', 'STT_Mon', 'Chuyên đề / Môn học', 'Năm học', 'Đào tạo lại', 'Số Quyết định & Mã khóa học']];
-  records.forEach(r => {
+  const ws3Data = [['MNV', 'Họ và tên', 'Tổ trực', 'STT_Mon', 'Chuyên đề / Môn học', 'Năm học', 'Đào tạo lại', 'Số Quyết định & Mã khóa học']];
+  targetList.forEach(rawRec => {
+    const r = ensureRecordShape(rawRec);
+    const meta = enrichRecordWithStaffMeta(r);
     (r.trainings || []).forEach(t => {
-      ws3Data.push([extractCleanMnv(r.mnv), r.hoTen || '', t.stt, t.chuyenDe, t.namHoc, t.daoTaoLai, t.canCu]);
+      ws3Data.push([extractCleanMnv(r.mnv), r.hoTen || '', meta.toTruc || '', t.stt, t.chuyenDe, t.namHoc, t.daoTaoLai, t.canCu]);
     });
   });
   xlsxLib.utils.book_append_sheet(wb, xlsxLib.utils.aoa_to_sheet(ws3Data), 'DaoTao_ChiTiet');
 
+  const dateTag = new Date().toISOString().slice(0, 10);
   const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
-  const fname = isBackup ? `Backup_CHKN_${stamp}.xlsx` : `HoSo_NhanSu_DaoTao_CHKN_2026.xlsx`;
+  const cleanTag = scopeLabel ? '_' + norm(scopeLabel).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') : '';
+  let fname = '';
+  if (isBackup) fname = `Backup_CHKN_${stamp}.xlsx`;
+  else if (targetList.length === 1) fname = `HoSo_QuanTri_${extractCleanMnv(targetList[0].mnv)}_${norm(targetList[0].hoTen).replace(/\s+/g, '_')}.xlsx`;
+  else fname = `HoSo_QuanTri_CHKN${cleanTag}_${targetList.length}_CBCNV_${dateTag}.xlsx`;
+
   const outArr = xlsxLib.write(wb, { bookType: 'xlsx', type: 'array' });
   const blob = new Blob([outArr], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   downloadBlob(blob, fname, 'hrExport');
-  if (!isBackup) markSynced(`Đã xuất file gốc 3 Sheet (${new Date().toLocaleTimeString('vi-VN')})`);
+  if (!isBackup) markSynced(`Đã xuất Excel 4 Sheet (${targetList.length} người · ${new Date().toLocaleTimeString('vi-VN')})`);
 }
 
 function escXml(s) {
@@ -2196,11 +2288,34 @@ function escXml(s) {
     .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 }
 
-async function exportTrainingDocx(targetList) {
+function base64ToUint8(b64) {
+  const bin = atob(b64);
+  const u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return u8;
+}
+
+async function exportTrainingDocx(targetList, scopeLabel = '') {
   if (!targetList || !targetList.length) return alert('Không có hồ sơ để xuất.');
-  const zipLib = await ensureLib('JSZip');
-  if (!zipLib) return alert('Chưa tải được thư viện JSZip.');
-  const zip = new zipLib();
+  let zipLib = null;
+  try { zipLib = await ensureLib('JSZip'); } catch (_) { zipLib = null; }
+  const usePureZip = !zipLib;
+  if (usePureZip && typeof writeZip !== 'function') {
+    return alert('Chưa tải được thư viện tạo file Word.');
+  }
+
+  const zip = usePureZip ? null : new zipLib();
+  const pureEntries = usePureZip ? new Map() : null;
+  const encUtf8 = new TextEncoder();
+  const addZipText = (p, txt) => {
+    if (usePureZip) pureEntries.set(p, { name: p, method: 0, raw: encUtf8.encode(txt) });
+    else zip.file(p, txt);
+  };
+  const addZipBase64 = (p, b64) => {
+    if (usePureZip) pureEntries.set(p, { name: p, method: 0, raw: base64ToUint8(b64) });
+    else zip.file(p, b64, { base64: true });
+  };
+
   const today = new Date();
   const dd = String(today.getDate()).padStart(2, '0');
   const mm = String(today.getMonth() + 1).padStart(2, '0');
@@ -2212,18 +2327,19 @@ async function exportTrainingDocx(targetList) {
 
   for (let idx = 0; idx < targetList.length; idx++) {
     const r = ensureRecordShape(targetList[idx]);
+    const meta = enrichRecordWithStaffMeta(r);
     let imgRelId = '';
     if (r.avatar && r.avatar.startsWith('data:image/')) {
       const base64Data = r.avatar.split(',')[1];
       const mediaName = `image${mediaCounter}.jpg`;
       imgRelId = `rIdImg${mediaCounter}`;
-      zip.file(`word/media/${mediaName}`, base64Data, { base64: true });
+      addZipBase64(`word/media/${mediaName}`, base64Data);
       relEntries.push(`<Relationship Id="${imgRelId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${mediaName}"/>`);
       mediaCounter++;
     }
 
     const avatarCellXml = imgRelId
-      ? `<w:p><w:jc w:val="center"/><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="1028700" cy="1371600"/><wp:docPr id="${idx + 1}" name="Avatar_${idx + 1}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="Avatar"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${imgRelId}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1028700" cy="1371600"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`
+      ? `<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="1028700" cy="1371600"/><wp:docPr id="${idx + 1}" name="Avatar_${idx + 1}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="Avatar"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${imgRelId}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1028700" cy="1371600"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`
       : `<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>ẢNH THẺ 3 x 4 cm</w:t></w:r></w:p>`;
 
     const infoLines = [
@@ -2231,7 +2347,7 @@ async function exportTrainingDocx(targetList) {
       ['Mã nhân viên:', extractCleanMnv(r.mnv)],
       ['Ngày sinh:', r.ngaySinh || ''],
       ['Nơi sinh:', r.noiSinh || r.queQuan || ''],
-      ['Chức danh công tác:', r.chucVu || ''],
+      ['Chức danh công tác:', `${r.chucVu || ''}${meta.toTruc ? ' (' + meta.toTruc + (meta.atv ? ' · ATVSV' : '') + ')' : ''}`],
       ['Trình độ chuyên môn:', r.trinhDoChuyenMon || ''],
       ['Giấy phép, năng định KTVHTB:', r.giayPhepKTVHTB || 'Chức danh này không cần giấy phép KTVHTB'],
       ['Trình độ ngoại ngữ / Tin học:', r.ngoaiNguTinHoc || '']
@@ -2280,19 +2396,206 @@ async function exportTrainingDocx(targetList) {
     `;
   }
 
-  zip.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/contenttypes"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`);
-  zip.file('_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`);
-  zip.file('word/_rels/document.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relEntries.join('\n')}</Relationships>`);
-  zip.file('word/document.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${bodyXml}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720"/></w:sectPr></w:body></w:document>`);
+  addZipText('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/contenttypes"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`);
+  addZipText('_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`);
+  addZipText('word/_rels/document.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relEntries.join('\n')}</Relationships>`);
+  addZipText('word/document.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${bodyXml}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720"/></w:sectPr></w:body></w:document>`);
 
-  const rawBlob = await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+  const docxMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  const rawBlob = usePureZip
+    ? new Blob([writeZip(pureEntries)], { type: docxMime })
+    : await zip.generateAsync({ type: 'blob', mimeType: docxMime });
+  const cleanTag = scopeLabel ? '_' + norm(scopeLabel).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') : '';
   const fname = targetList.length === 1
-    ? `HoSo_DaoTao_${targetList[0].mnv}_${norm(targetList[0].hoTen).replace(/\s+/g, '_')}.docx`
-    : `HO_SO_DAO_TAO_${targetList.length}_CBCNV_CHKN.docx`;
+    ? `HoSo_DaoTao_${extractCleanMnv(targetList[0].mnv)}_${norm(targetList[0].hoTen).replace(/\s+/g, '_')}.docx`
+    : `HO_SO_DAO_TAO${cleanTag}_${targetList.length}_CBCNV_CHKN.docx`;
   downloadBlob(rawBlob, fname, 'hrExport');
 }
 
 function exportFilteredDocx() {
-  exportTrainingDocx(lastFilteredRecords.length ? lastFilteredRecords : records);
+  const sel = getSelectedHrRecordsList();
+  if (sel.length) return exportTrainingDocx(sel, 'NhomChon');
+  exportTrainingDocx(lastFilteredRecords.length ? lastFilteredRecords : records, lastFilteredRecords.length !== records.length ? 'NhomLoc' : 'ToanDoi');
+}
+
+function exportSelectedHrXlsx() {
+  const sel = getSelectedHrRecordsList();
+  if (!sel.length) return alert('Hãy tích chọn ít nhất 1 nhân sự trong bảng trước.');
+  exportFullXlsx(false, sel, sel.length === 1 ? sel[0].hoTen : 'NhomChon');
+}
+
+function exportSelectedHrDocx() {
+  const sel = getSelectedHrRecordsList();
+  if (!sel.length) return alert('Hãy tích chọn ít nhất 1 nhân sự trong bảng trước.');
+  exportTrainingDocx(sel, sel.length === 1 ? sel[0].hoTen : 'NhomChon');
+}
+
+function exportHrGroupJson(targetList, scopeLabel = '') {
+  if (!targetList || !targetList.length) return alert('Không có hồ sơ để xuất.');
+  const dateTag = new Date().toISOString().slice(0, 10);
+  const cleanTag = scopeLabel ? '_' + norm(scopeLabel).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') : '';
+  const payload = {
+    type: 'chkn_hr_subset_v1',
+    version: 3,
+    exportedAt: new Date().toISOString(),
+    scope: scopeLabel || `${targetList.length} CBCNV`,
+    lastSheetTitle,
+    subjectCatalog,
+    records: targetList
+  };
+  const fname = targetList.length === 1
+    ? `HoSo_CaNhan_${extractCleanMnv(targetList[0].mnv)}_${norm(targetList[0].hoTen).replace(/\s+/g, '_')}_${dateTag}.json`
+    : `HoSo_CHKN${cleanTag}_${targetList.length}_CBCNV_${dateTag}.json`;
+  triggerJsonDownload(payload, fname);
+  if (typeof showToast === 'function') showToast(`Đã xuất gói JSON (${targetList.length} hồ sơ)`);
+}
+
+function openHrExportCenterModal(defaultScope = 'auto') {
+  const hasRecords = records.length > 0;
+  const hasStaff = typeof state !== 'undefined' && Array.isArray(state.staff) && state.staff.length > 0;
+  if (!hasRecords) {
+    openModal(
+      '📤 Trung tâm Xuất Hồ sơ & Quản trị Dữ liệu',
+      hasStaff
+        ? `<div class="msg warn small">Bảng Hồ sơ đào tạo (Tab 5) hiện đang trống, nhưng phân hệ Lịch trực (Tab 1) đang có <b>${state.staff.filter(p => p.active).length} nhân sự</b>.<br>Bấm nút bên dưới để tự đồng bộ sang Tab 5 rồi chọn xuất file cho 1 người, 1 nhóm hoặc cả ${state.staff.filter(p => p.active).length} người!</div>`
+        : `<div class="msg warn small">Chưa có dữ liệu nhân sự nào. Hãy nạp file Excel/Word ở Tab 5 hoặc nạp danh sách nhân sự ở Tab 1 trước.</div>`,
+      hasStaff
+        ? `<button type="button" class="btn" onclick="closeModal()">Đóng</button><button type="button" class="btn primary" id="btnAutoSyncThenExport">🔄 Đồng bộ từ Tab 1 &amp; Mở xuất file</button>`
+        : `<button type="button" class="btn" onclick="closeModal()">Đóng</button>`
+    );
+    const btnSync = document.getElementById('btnAutoSyncThenExport');
+    if (btnSync) {
+      btnSync.onclick = async () => {
+        await syncScheduleStaffToRecords();
+        closeModal();
+        if (records.length) openHrExportCenterModal(defaultScope);
+      };
+    }
+    return;
+  }
+
+  const selList = getSelectedHrRecordsList();
+  const visList = getFilteredHrRecords();
+  let initScope = defaultScope;
+  if (initScope === 'auto') {
+    if (selList.length > 0) initScope = 'selected';
+    else if (visList.length > 0 && visList.length < records.length) initScope = 'filtered';
+    else initScope = 'all';
+  }
+
+  const personOpts = records
+    .slice()
+    .sort((a, b) => (a.hoTen || '').localeCompare(b.hoTen || '', 'vi'))
+    .map(r => `<option value="${esc(r.mnv)}">${esc(r.hoTen)} (${esc(extractCleanMnv(r.mnv))}${r.toTruc ? ' · ' + esc(r.toTruc) : ''})</option>`)
+    .join('');
+
+  openModal(
+    '📤 Trung tâm Xuất Hồ sơ & Quản trị Dữ liệu',
+    `<p class="small muted" style="margin-top:0">Chọn phạm vi muốn xuất (<b>1 cá nhân</b>, <b>1 tổ</b>, <b>nhóm đang tích chọn/lọc</b> hoặc <b>toàn đội ${records.length} người</b>) rồi chọn định dạng xuất.</p>
+     <div style="display:flex;flex-direction:column;gap:10px">
+       <label class="fld">1. Chọn phạm vi nhân sự cần xuất
+         <select id="hrExpScope">
+           <option value="all"${initScope === 'all' ? ' selected' : ''}>👥 Toàn đội (${records.length} nhân sự)</option>
+           <option value="selected"${initScope === 'selected' ? ' selected' : ''}${selList.length ? '' : ' disabled'}>☑️ Nhóm đang tích chọn (${selList.length} nhân sự)</option>
+           <option value="filtered"${initScope === 'filtered' ? ' selected' : ''}>🔎 Danh sách đang lọc trên bảng (${visList.length} nhân sự)</option>
+           <option value="team"${initScope === 'team' ? ' selected' : ''}>🗂️ Xuất riêng theo từng Tổ trực</option>
+           <option value="single"${initScope === 'single' ? ' selected' : ''}>👤 Xuất riêng 1 cá nhân cụ thể</option>
+         </select>
+       </label>
+       <label class="fld" id="hrExpTeamWrap" style="display:none">Chọn Tổ trực
+         <select id="hrExpTeamSel">
+           <option value="1">Tổ 1</option>
+           <option value="2">Tổ 2</option>
+           <option value="3">Tổ 3</option>
+           <option value="4">Tổ 4</option>
+           <option value="5">Hành chính (HC)</option>
+           <option value="0">Chưa phân tổ</option>
+         </select>
+       </label>
+       <label class="fld" id="hrExpSingleWrap" style="display:none">Chọn cá nhân
+         <select id="hrExpSingleSel">${personOpts}</select>
+       </label>
+       <div class="msg info small" id="hrExpPreview"></div>
+       <div class="export-choice-grid" style="margin-top:2px">
+         <button type="button" class="export-choice-btn primary" id="btnRunHrExpXlsx">
+           <span class="ec-ico">📊</span>
+           <span><b>Xuất Excel Quản trị 4 Sheet (.xlsx)</b><br><span class="small" style="opacity:.92">Gồm: Tổng hợp nhân sự + <b>Ma trận ngang 12 môn ĐT</b> + Năng định KTVHTB + Chi tiết Quyết định</span></span>
+         </button>
+         <button type="button" class="export-choice-btn" id="btnRunHrExpDocx">
+           <span class="ec-ico">📄</span>
+           <span><b>Xuất Word Hồ sơ Đào tạo 3×4 (.docx)</b><br><span class="small muted">Mỗi người 1 trang chuẩn có ảnh thẻ 3×4 &amp; chữ ký xác nhận (chạy cả khi mất mạng)</span></span>
+         </button>
+         <button type="button" class="export-choice-btn" id="btnRunHrExpJson">
+           <span class="ec-ico">💾</span>
+           <span><b>Xuất gói dữ liệu JSON riêng (.json)</b><br><span class="small muted">Bàn giao hoặc sao lưu riêng dữ liệu của cá nhân / nhóm đã chọn</span></span>
+         </button>
+       </div>
+     </div>`,
+    `<button type="button" class="btn" onclick="closeModal()">Đóng</button>`
+  );
+
+  const resolveExportTarget = () => {
+    const scope = document.getElementById('hrExpScope')?.value || 'all';
+    if (scope === 'selected') return { list: selList, label: selList.length === 1 ? selList[0].hoTen : 'NhomChon' };
+    if (scope === 'filtered') return { list: visList, label: 'NhomLoc' };
+    if (scope === 'team') {
+      const tn = Number(document.getElementById('hrExpTeamSel')?.value || 0);
+      const list = records.filter(r => enrichRecordWithStaffMeta(r).teamNum === tn);
+      const lbl = tn === 5 ? 'HanhChinh' : (tn >= 1 && tn <= 4 ? `To_${tn}` : 'ChuaPhanTo');
+      return { list, label: lbl };
+    }
+    if (scope === 'single') {
+      const mnv = document.getElementById('hrExpSingleSel')?.value || '';
+      const hit = records.find(r => r.mnv === mnv);
+      return { list: hit ? [hit] : [], label: hit ? hit.hoTen : '' };
+    }
+    return { list: records, label: 'ToanDoi' };
+  };
+
+  const refreshExpPreview = () => {
+    const scope = document.getElementById('hrExpScope')?.value || 'all';
+    const tw = document.getElementById('hrExpTeamWrap');
+    const sw = document.getElementById('hrExpSingleWrap');
+    if (tw) tw.style.display = scope === 'team' ? '' : 'none';
+    if (sw) sw.style.display = scope === 'single' ? '' : 'none';
+    const { list } = resolveExportTarget();
+    const pv = document.getElementById('hrExpPreview');
+    const empty = list.length === 0;
+    if (pv) {
+      if (empty) {
+        pv.className = 'msg warn small';
+        pv.textContent = '⚠️ Nhóm đang chọn hiện có 0 nhân sự.';
+      } else {
+        const names = list.slice(0, 6).map(r => r.hoTen).join(', ') + (list.length > 6 ? `, … (+${list.length - 6} người)` : '');
+        pv.className = 'msg ok small';
+        pv.innerHTML = `Sẵn sàng xuất <b>${list.length} nhân sự</b>: ${esc(names)}`;
+      }
+    }
+    ['btnRunHrExpXlsx', 'btnRunHrExpDocx', 'btnRunHrExpJson'].forEach(id => {
+      const b = document.getElementById(id);
+      if (b) b.disabled = empty;
+    });
+  };
+
+  document.getElementById('hrExpScope')?.addEventListener('change', refreshExpPreview);
+  document.getElementById('hrExpTeamSel')?.addEventListener('change', refreshExpPreview);
+  document.getElementById('hrExpSingleSel')?.addEventListener('change', refreshExpPreview);
+  refreshExpPreview();
+
+  document.getElementById('btnRunHrExpXlsx').onclick = async () => {
+    const { list, label } = resolveExportTarget();
+    closeModal();
+    await exportFullXlsx(false, list, label);
+  };
+  document.getElementById('btnRunHrExpDocx').onclick = async () => {
+    const { list, label } = resolveExportTarget();
+    closeModal();
+    await exportTrainingDocx(list, label);
+  };
+  document.getElementById('btnRunHrExpJson').onclick = () => {
+    const { list, label } = resolveExportTarget();
+    closeModal();
+    exportHrGroupJson(list, label);
+  };
 }
 
