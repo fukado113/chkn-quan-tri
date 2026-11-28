@@ -276,21 +276,52 @@ function parseShiftCellEntries(txt){
   }
   return { present, absent };
 }
+const LEAVE_HEADER_RX = /^(?:(tai\s*nan\s*l[ađ]|tnld)|(thai\s*san|ts)|(duong\s*suc|ds)|(khong\s*luong|ko)|(nghi\s*le|nghi\s*tet|le)|(doi\s*ca|viec\s*rieng|dc)|(nghi\s*om|om)|(cong\s*tac|di\s*hoc|hoc|dao\s*tao|tap\s*huan|ct)|(nghi\s*phep|phep\s*nam|phep))\s*(?:[:\-–—]|$)\s*(.*)$/i;
+const stripKeepSep = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
 function parseLeaveNoteEntries(txt){
   const out = [];
+  let curCode = '';
   for (let rawLine of String(txt || '').split(/\r?\n/)){
-    let line = rawLine.replace(/\u00a0/g, ' ').replace(/^[\s\-–—•*·:+]+/, '').trim();
+    let line = rawLine.replace(/\u00a0/g, ' ').trim();
     if (!line || line === '—' || line === '-') continue;
-    // Dạng chuẩn: "Nguyễn Văn A – Nghỉ phép (theo CV 145)" hoặc "Nguyễn Văn A - CB: Công tác (CV...)"
-    const parts = line.split(/\s*[:–—]\s*|\s+-\s+/);
-    if (parts.length < 2) continue;
-    const rawName = parts[0].replace(/[\(\[][^\)\]]*[\)\]]/g, '').trim();
-    const rest = parts.slice(1).join(' – ').trim();
-    const code = detectLeaveCodeFromText(rest);
-    if (!rawName || !code || ROLE_NOISE_PAT.test(strip(rawName))) continue;
-    const docMatch = /\(([^)]+)\)/.exec(rest);
-    const doc = docMatch ? docMatch[1].trim() : '';
-    out.push({ name: rawName, code, doc });
+
+    // Dạng 1 (phổ biến trên file Word lịch trực): "Nghỉ phép: - Dương Văn Hóa", "Học - Trần Văn Thanh Tùng", "Ốm: - Nguyễn Hằng Hải"
+    const sLine = stripKeepSep(line);
+    const hm = LEAVE_HEADER_RX.exec(sLine);
+    if (hm) {
+      const codeByIdx = ['', 'TNLD', 'TS', 'DS', 'KO', 'LE', 'DC', 'OM', 'CT', 'F'];
+      for (let i = 1; i <= 9; i++) { if (hm[i]) { curCode = codeByIdx[i]; break; } }
+      // Cắt phần tên sau tiêu đề gốc trên dòng (giữ nguyên dấu tiếng Việt)
+      const sepIdx = line.search(/[:\-–—]/);
+      if (sepIdx >= 0) {
+        const afterSep = line.slice(sepIdx + 1).trim();
+        if (afterSep) {
+          const names = parseShiftCellEntries(afterSep).present;
+          names.forEach(n => out.push({ name: n.name, code: curCode, doc: '' }));
+        }
+      }
+      continue;
+    }
+
+    // Dạng 2 (tên trước, lý do sau): "Nguyễn Văn A – Nghỉ phép (theo CV 145)"
+    const cleanLine = line.replace(/^[\s\-–—•*·:+]+/, '').trim();
+    const parts = cleanLine.split(/\s*[:–—]\s*|\s+-\s+/);
+    if (parts.length >= 2) {
+      const rawName = parts[0].replace(/[\(\[][^\)\]]*[\)\]]/g, '').trim();
+      const rest = parts.slice(1).join(' – ').trim();
+      const code = detectLeaveCodeFromText(rest);
+      if (rawName && code && !ROLE_NOISE_PAT.test(strip(rawName))) {
+        const docMatch = /\(([^)]+)\)/.exec(rest);
+        out.push({ name: rawName, code, doc: docMatch ? docMatch[1].trim() : '' });
+        continue;
+      }
+    }
+
+    // Dạng 3 (dòng nối tiếp dưới tiêu đề "Nghỉ phép:" / "Học - ..."): "- Lê Ngọc Châu", "Đặng Thành Tú"
+    if (curCode) {
+      const names = parseShiftCellEntries(line).present;
+      names.forEach(n => out.push({ name: n.name, code: curCode, doc: '' }));
+    }
   }
   return out;
 }
@@ -312,7 +343,8 @@ function openImportScheduleModal(opts = {}){
      <div class="row center" style="gap:10px;margin-bottom:8px;flex-wrap:wrap">
        <label class="fld" style="min-width:110px">Tháng mặc định<select id="mdlExtMonth">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}"${i + 1 === +state.config.attMonth ? ' selected' : ''}>Tháng ${i + 1}</option>`).join('')}</select></label>
        <label class="fld" style="min-width:95px">Năm mặc định<input type="number" id="mdlExtYear" value="${+state.config.attYear || new Date().getFullYear()}" min="2020" max="2100"></label>
-       <label class="chk small" style="padding-top:16px"><input type="checkbox" id="mdlExtImportLeaves" checked> Tự nhập Phép / Công tác / Ốm từ cột Ghi chú</label>
+       <label class="chk small" style="padding-top:16px"><input type="checkbox" id="mdlExtImportLeaves" checked> Tự nhập Phép / Công tác / Học / Ốm</label>
+       <label class="chk small" style="padding-top:4px"><input type="checkbox" id="mdlExtClearOldMonth" checked> Xóa lịch cũ còn sót trong tháng để tránh cộng nhầm 18h</label>
      </div>
      <div id="mdlExtPreview"><div class="msg info small">Chọn file lịch trực thủ công để xem trước kết quả đọc &amp; đối chiếu nhân sự.</div></div>`,
     `<button type="button" class="btn" id="mdlExtClose">Đóng</button>
@@ -362,11 +394,18 @@ function openImportScheduleModal(opts = {}){
       rawMeta.set(nk, cur);
     };
     let totalDaySlots = 0, totalNightSlots = 0, racaDays = 0, totalLeaves = 0;
+    const fixedDateNotes = [];
+    const sameDayDupWarns = [];
     analyzed.forEach(item => {
       totalDaySlots += item.ngay.length;
       totalNightSlots += item.dem.length;
       if (item.raca.length) racaDays++;
       totalLeaves += item.leaves.length;
+      if (item.d.dateFixNote) fixedDateNotes.push(item.d.dateFixNote);
+      const dayNorms = new Set(item.ngay.map(x => normVN(x.name)));
+      item.dem.forEach(x => {
+        if (dayNorms.has(normVN(x.name))) sameDayDupWarns.push(`${x.name} (${fmtDM(item.d.iso)})`);
+      });
       item.ngay.forEach(addMeta);
       item.dem.forEach(addMeta);
       item.raca.forEach(addMeta);
@@ -385,6 +424,12 @@ function openImportScheduleModal(opts = {}){
 
     const summary = `Đọc được <b>${parsedDays.length} ngày</b> (${fmtDMY(parsedDays[0].iso)} → ${fmtDMY(parsedDays[parsedDays.length - 1].iso)}) · <b>${rawMeta.size} nhân sự</b> · ${totalDaySlots} lượt Ngày, ${totalNightSlots} lượt Đêm${racaDays ? ` · Có cột Ra ca (${racaDays} ngày)` : ''}${totalLeaves ? ` · ${totalLeaves} dòng nghỉ phép/công tác` : ''}.`;
     let h = `<div class="msg ${unresolved.length ? 'warn' : 'ok'} small">${summary}<br>${unresolved.length ? `Có <b>${unresolved.length} tên chưa có trong danh bạ</b> (hoặc trùng tên) — bạn có thể gán vào người sẵn có hoặc bấm <b>"➕ Tự thêm tất cả tên mới"</b> để chấm công ngay:` : '✅ Tất cả họ tên đã khớp chính xác 100% — sẵn sàng chấm công!'}</div>`;
+    if (fixedDateNotes.length) {
+      h += `<div class="msg info small" style="margin-top:6px">🔧 Tự phát hiện &amp; sửa lỗi gõ ngày trong file: <b>${esc(fixedDateNotes.join(', '))}</b></div>`;
+    }
+    if (sameDayDupWarns.length) {
+      h += `<div class="msg warn small" style="margin-top:6px">⚠️ Trong file có người bị ghi <b>trùng cả Ca Ngày lẫn Ca Đêm</b> cùng ngày (sẽ tính 18h nếu không sửa trong file): <b>${esc(sameDayDupWarns.join(', '))}</b></div>`;
+    }
 
     if (unresolved.length){
       h += `<div class="row center" style="justify-content:flex-end;margin-top:6px">
@@ -536,6 +581,28 @@ function openImportScheduleModal(opts = {}){
     }));
     rebuildStaffMap();
 
+    // Xác định tháng chính trong file vừa up
+    const monthFreq = new Map();
+    parsedDays.forEach(d => {
+      const o = fromDayNum(d.dn);
+      const key = `${o.y}-${o.m}`;
+      monthFreq.set(key, (monthFreq.get(key) || 0) + 1);
+    });
+    let bestMonthKey = '';
+    let bestCnt = -1;
+    for (const [k, c] of monthFreq){
+      if (c > bestCnt){ bestCnt = c; bestMonthKey = k; }
+    }
+    const [bestY, bestM] = bestMonthKey.split('-').map(Number);
+
+    // Nếu bật tùy chọn xóa lịch cũ còn sót trong tháng chính -> xóa trước để tránh ngày sót (VD ngày 27-30) cộng nhầm 18h
+    if ($('#mdlExtClearOldMonth')?.checked && bestY && bestM) {
+      const prefix = `${bestY}-${pad2(bestM)}-`;
+      Object.keys(state.schedDays).forEach(iso => {
+        if (iso.startsWith(prefix)) delete state.schedDays[iso];
+      });
+    }
+
     const importLeaves = $('#mdlExtImportLeaves')?.checked !== false;
     let addedLeaves = 0;
 
@@ -579,20 +646,6 @@ function openImportScheduleModal(opts = {}){
         ]
       };
     }
-
-    // Xác định tháng chiếm nhiều ngày nhất trong file vừa up để tự nhảy đúng tháng chấm công
-    const monthFreq = new Map();
-    parsedDays.forEach(d => {
-      const o = fromDayNum(d.dn);
-      const key = `${o.y}-${o.m}`;
-      monthFreq.set(key, (monthFreq.get(key) || 0) + 1);
-    });
-    let bestMonthKey = '';
-    let bestCnt = -1;
-    for (const [k, c] of monthFreq){
-      if (c > bestCnt){ bestCnt = c; bestMonthKey = k; }
-    }
-    const [bestY, bestM] = bestMonthKey.split('-').map(Number);
 
     state.config.schedStart = parsedDays[0].iso;
     state.config.schedDays = parsedDays[parsedDays.length - 1].dn - parsedDays[0].dn + 1;

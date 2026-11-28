@@ -138,6 +138,19 @@ function computeMonthAttendance(){
           v1 = 'NB';
           v3 = null;
         }
+      } else if (scheduledDns.has(dn - 1) && workedNightByDn.get(dn - 1)?.has(p.id)){
+        // Ngày hiện tại chưa lập lịch, nhưng đêm hôm trước người này trực Ca Đêm -> vẫn có 6h ra ca (00h-06h) & 6h giờ đêm
+        if (lv && lv.code !== 'NB'){
+          if (state.config.conflictPolicy === 'leave'){
+            v1 = lv.code; v3 = null;
+            warnings.push(`${staffDisplayName(p, dupSet)} ngày ${pad2(dom)}/${pad2(m)}: vừa có 6h ra ca đêm hôm trước vừa đăng ký ${lv.code}. Đã ghi ${lv.code} (theo cấu hình ưu tiên mã Nghỉ).`);
+          } else {
+            v1 = 6; v3 = 6;
+            warnings.push(`${staffDisplayName(p, dupSet)} ngày ${pad2(dom)}/${pad2(m)}: trùng 6h ra ca với ngày bắt đầu ${lv.code}. Đã giữ 6h công (theo cấu hình giữ giờ).`);
+          }
+        } else {
+          v1 = 6; v3 = 6;
+        }
       } else if (lv){
         // Ngày chưa lập lịch nhưng đã có đơn nghỉ phép
         v1 = lv.code; v3 = null;

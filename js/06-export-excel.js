@@ -886,21 +886,24 @@ async function parseExternalScheduleDoc(file, opts = {}){
       if (!cm) continue;
 
       const parseDt = txt => {
-        const s = String(txt || '').trim();
+        const rawS = String(txt || '').trim();
+        if (!rawS) return null;
+        // Bỏ tiền tố "Thứ 2..7" / "Chủ nhật" tránh dính số thứ với ngày (VD: "Thứ 21/11/2026" hoặc "Thứ 630/10/2026")
+        const s = rawS.replace(/th[ứu]\s*[2-7]\s*/iu, '').replace(/ch[ủu]\s*nh[ậa]t\s*/iu, '').trim();
         if (!s) return null;
         // ISO YYYY-MM-DD
         let m = /(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
         if (m) {
           const y = +m[1], mo = +m[2], d = +m[3];
           const dn = Date.UTC(y, mo - 1, d) / DAY_MS;
-          return (mo >= 1 && mo <= 12 && fromDayNum(dn).d === d) ? dn : null;
+          return (mo >= 1 && mo <= 12 && fromDayNum(dn).d === d) ? { dn, rawDay: d, rawText: m[0] } : null;
         }
         // DD/MM/YYYY hoặc DD/MM/YY
         m = /(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{2,4})/.exec(s);
         if (m) {
           const y = m[3].length === 2 ? 2000 + (+m[3]) : +m[3], mo = +m[2], d = +m[1];
           const dn = Date.UTC(y, mo - 1, d) / DAY_MS;
-          return (mo >= 1 && mo <= 12 && fromDayNum(dn).d === d) ? dn : null;
+          return (mo >= 1 && mo <= 12 && fromDayNum(dn).d === d) ? { dn, rawDay: d, rawText: m[0] } : null;
         }
         // DD/MM không năm -> ghép năm mặc định
         m = /(?:^|[^\d])(\d{1,2})\s*[\/\-.]\s*(\d{1,2})(?:$|[^\d])/.exec(s);
@@ -908,7 +911,7 @@ async function parseExternalScheduleDoc(file, opts = {}){
           const d = +m[1], mo = +m[2];
           if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
             const dn = Date.UTC(detectedYear, mo - 1, d) / DAY_MS;
-            return fromDayNum(dn).d === d ? dn : null;
+            return fromDayNum(dn).d === d ? { dn, rawDay: d, rawText: `${d}/${mo}` } : null;
           }
         }
         // Số ngày thuần 1..31 -> ghép tháng/năm mặc định
@@ -917,14 +920,14 @@ async function parseExternalScheduleDoc(file, opts = {}){
           const d = +m[1];
           if (d >= 1 && d <= 31) {
             const dn = Date.UTC(detectedYear, detectedMonth - 1, d) / DAY_MS;
-            return fromDayNum(dn).d === d ? dn : null;
+            return fromDayNum(dn).d === d ? { dn, rawDay: d, rawText: String(d) } : null;
           }
         }
         return null;
       };
 
-      let dn = parseDt(row[cm.date]?.text) ?? parseDt(row[0]?.text);
-      if (dn == null){
+      const dtInfo = parseDt(row[cm.date]?.text) ?? parseDt(row[0]?.text);
+      if (!dtInfo){
         if (cur){
           for (const k of ['ngay', 'dem', 'raca', 'khac']){
             if (cm[k] == null) continue;
@@ -934,6 +937,18 @@ async function parseExternalScheduleDoc(file, opts = {}){
         }
         continue;
       }
+
+      let dn = dtInfo.dn;
+      let dateFixNote = '';
+      // Tự sửa lỗi gõ nhầm tháng theo mạch ngày liên tiếp (VD: "01/1/2026" nằm ngay sau "31/10/2026" -> tự hiểu là "01/11/2026")
+      if (curDn != null && Math.abs(dn - curDn) > 15) {
+        const expected = curDn + 1;
+        if (fromDayNum(expected).d === dtInfo.rawDay) {
+          dateFixNote = `${dtInfo.rawText} → ${fmtDMY(expected)}`;
+          dn = expected;
+        }
+      }
+
       if (daysMap.has(dn)){
         cur = daysMap.get(dn);
         const same = curDn === dn; curDn = dn;
@@ -942,11 +957,13 @@ async function parseExternalScheduleDoc(file, opts = {}){
           const c = row[cm[k]]; if (!c || (same && c.vMerged)) continue;
           if (c.text.trim()) cur[k] += (cur[k] ? '\n' : '') + c.text.trim();
         }
+        if (dateFixNote && !cur.dateFixNote) cur.dateFixNote = dateFixNote;
       } else {
         curDn = dn;
         cur = {
           dn,
           iso: isoOf(dn),
+          dateFixNote,
           ngay: String(row[cm.ngay]?.text || '').trim(),
           dem: String(row[cm.dem]?.text || '').trim(),
           raca: cm.raca != null ? String(row[cm.raca]?.text || '').trim() : '',

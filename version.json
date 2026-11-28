@@ -1,5 +1,5 @@
 {
-  "version": "1.5.0",
-  "build": "2026-11-28.2",
-  "notes": "Thêm tính năng up lịch trực thủ công (.xlsx/.xls/.docx/.csv) ngay tại Tab Chấm công để App tự chấm công Mẫu 1·2·3 không cần tạo lịch trước."
+  "version": "1.5.1",
+  "build": "2026-11-28.3",
+  "notes": "Tự sửa lỗi gõ nhầm tháng theo mạch ngày (VD 01/1 → 01/11), xóa lịch cũ sót trong tháng tránh cộng nhầm 18h, đọc chuẩn cột Ốm/Học/Nghỉ phép nhiều dòng và giữ 6h ra ca sau ca đêm cuối kỳ."
 }
