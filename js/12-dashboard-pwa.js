@@ -108,10 +108,10 @@ function getTodayDutyInfoForPerson(personName, personCode) {
   if (lv) return `Nghỉ (${lv.code})`;
   const shDay = dayRec.shifts?.[0];
   const shNight = dayRec.shifts?.[1];
-  if (shDay && (shDay.team === p.team || (shDay.subs || []).some(s => s.rPid === p.id))) return `☀️ Ca Ngày (Tổ ${p.team})`;
-  if (shNight && (shNight.team === p.team || (shNight.subs || []).some(s => s.rPid === p.id))) return `🌙 Ca Đêm (Tổ ${p.team})`;
-  if (shDay && shDay.poolTeam === p.team) return `🔄 Ra ca (Tổ ${p.team})`;
-  return `🛌 Ngày nghỉ (Tổ ${p.team || '?'})`;
+  if (shDay && (shDay.team === p.team || (shDay.subs || []).some(s => s.rPid === p.id))) return `Ca Ngày · Tổ ${p.team}`;
+  if (shNight && (shNight.team === p.team || (shNight.subs || []).some(s => s.rPid === p.id))) return `Ca Đêm · Tổ ${p.team}`;
+  if (shDay && shDay.poolTeam === p.team) return `Ra ca · Tổ ${p.team}`;
+  return `Ngày nghỉ · Tổ ${p.team || '?'}`;
 }
 
 function renderDashboardTab() {
@@ -162,20 +162,28 @@ function renderDashboardTab() {
       };
       const todayNotes = getDayLeaveNotes(todayIso);
       const noteBar = todayNotes.length
-        ? `<div class="small" style="margin-top:8px;padding:6px 10px;border-radius:8px;background:var(--sf-2);border-left:3px solid var(--warn)"><b>📝 Ghi chú vắng hôm nay (${todayNotes.length}):</b> ${todayNotes.map(n => `<b>${esc(staffDisplayName(n.person))}</b> – ${esc(n.label)}${n.doc ? ` (${esc(n.doc)})` : ''}`).join(' · ')}</div>`
+        ? `<div class="small" style="margin-top:10px;padding:8px 11px;border-radius:var(--radius-sm);background:var(--sf-2);border-left:3px solid var(--warn)"><b>Ghi chú vắng hôm nay (${todayNotes.length}):</b> ${todayNotes.map(n => `<b>${esc(staffDisplayName(n.person))}</b> – ${esc(n.label)}${n.doc ? ` (${esc(n.doc)})` : ''}`).join(' · ')}</div>`
         : '';
       bodyEl.innerHTML = `<div class="duty-today-grid">
-        <div class="duty-slot day"><div class="duty-slot-h"><span>☀️ Ca Ngày (06h–18h)</span><span class="pill teal">${e0.presentCount}/${dSh.minH} người</span></div><div class="duty-slot-list">${renderShiftPreview(e0)}</div></div>
-        <div class="duty-slot night"><div class="duty-slot-h"><span>🌙 Ca Đêm (18h–06h)</span><span class="pill teal">${e1.presentCount}/${nSh.minH} người</span></div><div class="duty-slot-list">${renderShiftPreview(e1)}</div></div>
-        <div class="duty-slot raca"><div class="duty-slot-h"><span>🔄 Ra ca (6h)</span></div><div class="duty-slot-list">${renderRestPreview(tRaca)}</div></div>
-        <div class="duty-slot off"><div class="duty-slot-h"><span>🛌 Ngày nghỉ (NB)</span></div><div class="duty-slot-list">${renderRestPreview(tOff)}</div></div>
+        <div class="duty-slot day"><div class="duty-slot-h"><span>Ca Ngày (06h–18h) · Tổ ${(dayRec.teams?.[0] ?? 0) + 1}</span><span class="pill ${e0.presentCount < dSh.minH ? 'bad' : 'teal'}">${e0.presentCount}/${dSh.minH} người</span></div><div class="duty-slot-list">${renderShiftPreview(e0)}</div></div>
+        <div class="duty-slot night"><div class="duty-slot-h"><span>Ca Đêm (18h–06h) · Tổ ${(dayRec.teams?.[1] ?? 1) + 1}</span><span class="pill ${e1.presentCount < nSh.minH ? 'bad' : 'teal'}">${e1.presentCount}/${nSh.minH} người</span></div><div class="duty-slot-list">${renderShiftPreview(e1)}</div></div>
+        <div class="duty-slot raca"><div class="duty-slot-h"><span>Ra ca (06h) · Tổ ${tRaca}</span></div><div class="duty-slot-list">${renderRestPreview(tRaca)}</div></div>
+        <div class="duty-slot off"><div class="duty-slot-h"><span>Ngày nghỉ (NB) · Tổ ${tOff}</span></div><div class="duty-slot-list">${renderRestPreview(tOff)}</div></div>
       </div>${noteBar}`;
     }
   } else {
     if (elToday) elToday.textContent = 'Chưa có lịch';
     if (elTodaySub) elTodaySub.textContent = `Tổng ${Object.keys(state.schedDays || {}).length} ngày đã lập`;
     if (bodyEl) {
-      bodyEl.innerHTML = `<div class="drive-status-banner">Ngày hôm nay (<b>${fmtDMY(todayIso)}</b>) chưa nằm trong lịch trực hiện tại. Bấm <button type="button" class="btn sm teal" onclick="switchTab('sched')">Mở Tab Lịch trực 4 Tổ</button> để khởi tạo nhanh.</div>`;
+      bodyEl.innerHTML = `<div class="empty-state">
+        <div class="empty-state-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-calendar"/></svg></div>
+        <div class="empty-state-title">Chưa có lịch trực ngày hôm nay (${fmtDMY(todayIso)})</div>
+        <div class="empty-state-desc">Khởi tạo lịch trực 4 Tổ hoặc nạp nhanh Đội mẫu 37 người để theo dõi quân số trực Ca Ngày, Ca Đêm và Ra ca ngay tại đây.</div>
+        <div class="empty-state-act">
+          <button type="button" class="btn primary sm" onclick="switchTab('sched')">Mở Lịch trực 4 Tổ</button>
+          ${!state.staff.length ? `<button type="button" class="btn sm" onclick="loadSampleCHKN();showToast('Đã nạp Đội mẫu CHKN (37 nhân sự) & tạo lịch trực')">Nạp đội mẫu (37 người)</button>` : ''}
+        </div>
+      </div>`;
     }
   }
 
@@ -196,7 +204,11 @@ function renderDashboardTab() {
   const sumBox = document.getElementById('dashTrainingSummary');
   if (sumBox) {
     if (!records.length) {
-      sumBox.innerHTML = '<span class="small muted">Chưa nạp hồ sơ đào tạo. Bấm <b>"📂 Nạp DS Word / Excel"</b> để quét tự động.</span>';
+      sumBox.innerHTML = `<div class="empty-state" style="width:100%;padding:20px 14px">
+        <div class="empty-state-title">Chưa nạp hồ sơ đào tạo</div>
+        <div class="empty-state-desc">Nạp danh sách Word / Excel ở Tab 5 để tự động theo dõi hạn huấn luyện của 12 chuyên đề.</div>
+        <div class="empty-state-act"><button type="button" class="btn sm teal" onclick="switchTab('search')">Nạp hồ sơ tại Tab 5</button></div>
+      </div>`;
     } else {
       sumBox.innerHTML = subjectCatalog.map(s => {
         let tr = 0, req = 0, ex = 0;
@@ -206,7 +218,7 @@ function renderDashboardTab() {
           if (ev.trained) tr++;
           if (ev.status === 'expired') ex++;
         });
-        return `<button type="button" class="f-pill" onclick="switchTab('search');filterHrBySubject(${s.stt})" title="${esc(s.name)}">${s.stt}. ${esc(shortSubjectLabel(s.name, s.stt))}: <b>${tr}</b>/${req}${ex ? ` · 🔴${ex}` : ''}</button>`;
+        return `<button type="button" class="f-pill" onclick="switchTab('search');filterHrBySubject(${s.stt})" title="${esc(s.name)}">${s.stt}. ${esc(shortSubjectLabel(s.name, s.stt))}: <b>${tr}</b>/${req}${ex ? ` · <span style="color:var(--bad);font-weight:700">${ex} hạn</span>` : ''}</button>`;
       }).join('');
     }
   }
@@ -258,7 +270,11 @@ function renderDashboardDonutChart(totals) {
   if (!box) return;
   const totalReq = (totals.valid || 0) + (totals.soon || 0) + (totals.expired || 0) + (totals.untrained || 0);
   if (!records.length || totalReq === 0) {
-    box.innerHTML = '<div class="small muted" style="padding:18px 8px;text-align:center">Chưa có dữ liệu đào tạo. Nạp danh sách ở Tab 5 hoặc đồng bộ từ Tab 1 để xem biểu đồ.</div>';
+    box.innerHTML = `<div class="empty-state" style="padding:22px 14px">
+      <div class="empty-state-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-shield"/></svg></div>
+      <div class="empty-state-title">Chưa có số liệu tuân thủ đào tạo</div>
+      <div class="empty-state-desc">Nạp danh sách ở Tab 5 hoặc đồng bộ từ Tab 1 để phân tích tỷ lệ Còn hạn, Sắp hạn và Quá hạn.</div>
+    </div>`;
     return;
   }
   const passPct = Math.round(((totals.valid + totals.soon) / totalReq) * 100);
@@ -321,7 +337,11 @@ function renderDashboardTeamCompare() {
 
   const activeStaff = (state.staff || []).filter(p => p.active);
   if (!activeStaff.length && !records.length) {
-    box.innerHTML = '<div class="small muted" style="padding:18px 8px;text-align:center">Chưa có danh sách nhân sự phân tổ.</div>';
+    box.innerHTML = `<div class="empty-state" style="padding:22px 14px">
+      <div class="empty-state-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-users"/></svg></div>
+      <div class="empty-state-title">Chưa có dữ liệu 4 Tổ trực</div>
+      <div class="empty-state-desc">Thêm nhân sự tại Tab 1 để so sánh quân số, tỷ lệ đào tạo và lượt tăng cường giữa các Tổ.</div>
+    </div>`;
     return;
   }
 
@@ -362,7 +382,10 @@ function renderDashboardHeatmap() {
   const wrap = document.getElementById('dashHeatmapWrap');
   if (!wrap) return;
   if (!records.length || !subjectCatalog.length) {
-    wrap.innerHTML = '<div class="small muted" style="padding:18px;text-align:center">Chưa có dữ liệu hồ sơ đào tạo để hiển thị Bản đồ nhiệt 37×12.</div>';
+    wrap.innerHTML = `<div class="empty-state" style="border:0;border-radius:0">
+      <div class="empty-state-title">Chưa có dữ liệu Bản đồ nhiệt Đào tạo</div>
+      <div class="empty-state-desc">Khi nạp hồ sơ nhân sự ở Tab 5, ma trận trạng thái toàn đội × 12 chuyên đề sẽ hiển thị trực quan tại đây.</div>
+    </div>`;
     return;
   }
   const teamFilter = document.getElementById('selDashHmTeam')?.value || 'all';
@@ -372,7 +395,7 @@ function renderDashboardHeatmap() {
     return String(m.teamNum) === String(teamFilter);
   });
   if (!list.length) {
-    wrap.innerHTML = '<div class="small muted" style="padding:16px;text-align:center">Không có nhân sự thuộc Tổ đang chọn.</div>';
+    wrap.innerHTML = '<div class="small muted" style="padding:18px;text-align:center">Không có nhân sự thuộc Tổ đang chọn.</div>';
     return;
   }
 
@@ -447,7 +470,11 @@ function renderQuickSearchResults() {
   }
 
   if (!hits.length) {
-    box.innerHTML = '<div class="small muted" style="padding:14px;text-align:center">Không tìm thấy nhân sự hoặc môn học phù hợp.</div>';
+    box.innerHTML = `<div class="empty-state" style="padding:22px 14px">
+      <div class="empty-state-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-search"/></svg></div>
+      <div class="empty-state-title">${q ? 'Không tìm thấy kết quả phù hợp' : 'Chưa có dữ liệu nhân sự'}</div>
+      <div class="empty-state-desc">${q ? 'Hãy thử gõ tên khác, mã nhân viên, số điện thoại hoặc tên chuyên đề đào tạo.' : 'Nạp danh sách nhân sự tại Tab 1 hoặc Tab 5 để tra cứu nhanh 360°.'}</div>
+    </div>`;
     return;
   }
 
@@ -465,7 +492,7 @@ function renderQuickSearchResults() {
           </div>
         </div>
         <div class="row center" style="gap:6px">
-          ${sdt ? `<a class="qs-call-btn" href="tel:${esc(sdt.replace(/\s+/g,''))}">📞 ${esc(sdt)}</a>` : ''}
+          ${sdt ? `<a class="qs-call-btn" href="tel:${esc(sdt.replace(/\s+/g,''))}"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-phone"/></svg>${esc(sdt)}</a>` : ''}
           ${todayDuty ? `<span class="pill teal">${esc(todayDuty)}</span>` : ''}
         </div>
       </div>
@@ -513,6 +540,11 @@ document.addEventListener('keydown', e => {
     closeMoreMenu();
     if (typeof closeStaffEditModal === 'function') closeStaffEditModal();
     if (typeof closeStaffSwapModal === 'function') closeStaffSwapModal();
+    if (typeof closeTrainingHistoryModal === 'function') closeTrainingHistoryModal();
+    if (typeof closeEditModal === 'function') closeEditModal();
+    if (typeof closeModal === 'function') closeModal();
+    const rawM = document.getElementById('ocrRawModal');
+    if (rawM && rawM.style.display && rawM.style.display !== 'none') rawM.style.display = 'none';
   } else if (e.altKey && /^[0-9]$/.test(e.key)) {
     const tabMap = ['dash', 'hr', 'sched', 'att', 'exp', 'search', 'ocr', 'batch', 'radar', 'sync'];
     const target = tabMap[Number(e.key)];
@@ -536,8 +568,8 @@ async function triggerPwaInstall() {
   const btn = document.getElementById('btnInstallPwa');
   if (btn) btn.hidden = true;
 }
-const APP_VERSION = '1.9.2';
-const APP_BUILD = '2026-11-28.10';
+const APP_VERSION = '2.0.0';
+const APP_BUILD = '2026-11-28.11';
 const PWA_INDEX_SIG_KEY = 'chkn_pwa_index_sig_v1';
 const isHttpHosted = typeof location !== 'undefined' && /^https?:/i.test(location.protocol || '');
 let swRegistration = null;

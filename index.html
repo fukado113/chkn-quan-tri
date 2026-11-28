@@ -3,11 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0f766e">
+<meta name="theme-color" content="#ffffff">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Quản trị CHKN">
+<script>
+try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')document.documentElement.setAttribute('data-theme',_t);}catch(_e){}
+</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -15,7 +18,7 @@
 <meta name="description" content="Hệ thống quản trị nhân sự, chia lịch trực 4 tổ quay vòng, điều động tăng cường thông minh, chấm công tự động Mẫu 1, Mẫu 2, Mẫu 3, hồ sơ đào tạo và đồng bộ Google Drive cho Đội Cứu Hỏa Khẩn Nguy.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <link rel="stylesheet" href="./css/core.css">
 <link rel="stylesheet" href="./css/schedule-att.css">
@@ -23,14 +26,55 @@
 </head>
 <body>
 
+<!-- Monoline Vector Icon Sprite (Offline-Ready · Zero Emoji Chrome) -->
+<svg hidden aria-hidden="true" style="display:none">
+  <defs>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+    <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-15.5-6.36L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15.5 6.36L21 16"/><path d="M16 16h5v5"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.5" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M18 20V10M12 20V4M6 20v-6"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.59 13.51l6.83 3.98M15.41 6.51l-6.82 3.98"/></symbol>
+    <symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+    <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></symbol>
+    <symbol id="i-printer" viewBox="0 0 24 24"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></symbol>
+  </defs>
+</svg>
+
 <header class="top">
   <div class="top-in">
     <div class="top-bar">
       <div style="display:flex;align-items:center;gap:10px;min-width:0">
-        <button type="button" class="btn sb-toggle-btn" id="btnToggleSidebar" onclick="toggleDesktopSidebar()" title="Thu gọn / Mở rộng thanh điều hướng trái" aria-label="Thu gọn hoặc mở rộng menu trái">☰</button>
+        <button type="button" class="btn sb-toggle-btn" id="btnToggleSidebar" onclick="toggleDesktopSidebar()" title="Thu gọn / Mở rộng thanh điều hướng trái" aria-label="Thu gọn hoặc mở rộng menu trái">
+          <svg class="ico" aria-hidden="true"><use href="#i-menu"/></svg>
+        </button>
         <div class="brand" style="cursor:pointer" onclick="switchTab('dash')" title="Về màn hình Tổng quan">
           <div class="brand-mark" aria-hidden="true">
-            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 2L4 5v6c0 5.25 3.4 9.74 8 11 4.6-1.26 8-5.75 8-11V5l-8-3z"/>
               <path d="M12 8v5"/>
               <path d="M9.5 11.5L12 14l2.5-2.5"/>
@@ -44,22 +88,26 @@
       </div>
       <div class="top-utils">
         <button type="button" class="qs-trigger" id="btnQuickSearch" onclick="openQuickSearchModal()" title="Tìm nhanh nhân sự, ca trực hôm nay hoặc môn đào tạo (Ctrl+K)">
-          <span>🔍 <span class="qs-txt">Tìm nhanh nhân sự, môn học...</span></span>
+          <span style="display:inline-flex;align-items:center;gap:7px"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg><span class="qs-txt">Tìm nhanh nhân sự, môn học...</span></span>
           <span class="qs-kbd">Ctrl+K</span>
         </button>
         <button type="button" class="btn sm bell-btn" id="btnInboxBell" onclick="openInboxModal()" title="Hộp thư Quyết định đào tạo tự động trên Google Drive">
-          📥 <span class="qs-txt">Hộp thư QĐ</span>
+          <svg class="ico ico-sm" aria-hidden="true"><use href="#i-inbox"/></svg><span class="qs-txt">Hộp thư QĐ</span>
           <span class="bell-badge" id="bdgInbox" hidden>0</span>
         </button>
         <button type="button" class="btn sm teal" id="btnTopDriveSync" onclick="quickDriveSyncAction()" title="Đồng bộ dữ liệu 2 chiều với Google Drive (hoặc mở cấu hình Drive)">
-          ☁️ <span id="topDriveLabel">Drive</span>
+          <svg class="ico ico-sm" aria-hidden="true"><use href="#i-cloud"/></svg><span id="topDriveLabel">Drive</span>
         </button>
         <button type="button" class="btn sm top-update-btn" id="btnTopUpdate" onclick="applyAppUpdate()" hidden title="Đã có phiên bản mới — bấm để cập nhật ngay">
-          <span class="upd-dot" aria-hidden="true"></span>🔄 <span class="qs-txt">Cập nhật</span>
+          <span class="upd-dot" aria-hidden="true"></span><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg><span class="qs-txt">Cập nhật</span>
         </button>
-        <button type="button" class="btn icon-btn" id="btnThemeToggle" title="Chuyển chế độ Sáng / Tối">🌙</button>
+        <button type="button" class="btn icon-btn" id="btnThemeToggle" title="Chuyển chế độ Sáng / Tối" aria-label="Chuyển chế độ Sáng hoặc Tối">
+          <svg class="ico" aria-hidden="true"><use href="#i-moon"/></svg>
+        </button>
         <div class="more-wrap">
-          <button type="button" class="btn icon-btn" id="btnMoreMenu" onclick="toggleMoreMenu(event)" title="Công cụ sao lưu JSON, tải HTML & cài đặt App">⋮</button>
+          <button type="button" class="btn icon-btn" id="btnMoreMenu" onclick="toggleMoreMenu(event)" title="Công cụ sao lưu JSON, tải HTML & cài đặt App" aria-label="Menu tiện ích mở rộng">
+            <svg class="ico" aria-hidden="true"><use href="#i-more"/></svg>
+          </button>
           <div class="more-pop" id="moreMenuPop" hidden>
             <div class="more-meta">
               <span class="save-pill" id="savePill" style="padding:2px 0;border:0;background:transparent">
@@ -67,17 +115,17 @@
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v1.9.2</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.0.0</span>
             </div>
-            <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden>📲 Cài App lên màn hình chính</button>
-            <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()">🔄 Kiểm tra cập nhật ứng dụng</button>
-            <button type="button" id="btnHeaderSaveJson" onclick="closeMoreMenu();exportJsonBackup()">💾 Xuất sao lưu JSON (Ctrl+S)</button>
+            <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
+            <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
+            <button type="button" id="btnHeaderSaveJson" onclick="closeMoreMenu();exportJsonBackup()"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Xuất sao lưu JSON (Ctrl+S)</button>
             <label>
-              📂 Khôi phục từ file JSON
+              <svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg>Khôi phục từ file JSON
               <input type="file" id="headerJsonInput" accept=".json" hidden />
             </label>
-            <button type="button" onclick="closeMoreMenu();downloadSelfHtml()">⬇ Tải bản HTML độc lập</button>
-            <button type="button" onclick="closeMoreMenu();switchTab('sync')">⚙️ Cấu hình Google Drive &amp; PIN</button>
+            <button type="button" onclick="closeMoreMenu();downloadSelfHtml()"><svg class="ico" aria-hidden="true"><use href="#i-file"/></svg>Tải bản HTML độc lập</button>
+            <button type="button" onclick="closeMoreMenu();switchTab('sync')"><svg class="ico" aria-hidden="true"><use href="#i-settings"/></svg>Cấu hình Google Drive &amp; PIN</button>
           </div>
         </div>
       </div>
@@ -86,7 +134,7 @@
     <nav class="tabs nav-groups" role="tablist" aria-label="Các phân hệ quản trị">
       <div class="nav-group">
         <button type="button" role="tab" data-tab="dash" aria-selected="true" title="Tổng quan nhanh & Biểu đồ">
-          <span class="step-num nav-home-ico">🏠</span>
+          <span class="step-num nav-home-ico"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-home"/></svg></span>
           <span class="nav-txt">Tổng quan</span>
         </button>
       </div>
@@ -150,23 +198,35 @@
 
     <div class="dash-hero" id="dashKpiGrid">
       <div class="dash-kpi teal" onclick="switchTab('search')">
-        <span class="k">Quân số quản lý</span>
+        <div class="dash-kpi-top">
+          <span class="k">Quân số quản lý</span>
+          <span class="dash-kpi-ico"><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg></span>
+        </div>
         <span class="v" id="dkpiStaff">0</span>
         <span class="s" id="dkpiStaffSub">Hồ sơ ĐT · Đội trực</span>
       </div>
       <div class="dash-kpi" onclick="switchTab('sched')">
-        <span class="k">Trực hôm nay</span>
+        <div class="dash-kpi-top">
+          <span class="k">Trực hôm nay</span>
+          <span class="dash-kpi-ico"><svg class="ico" aria-hidden="true"><use href="#i-calendar"/></svg></span>
+        </div>
         <span class="v" id="dkpiToday">—</span>
         <span class="s" id="dkpiTodaySub">Chưa tạo lịch ngày hôm nay</span>
       </div>
       <div class="dash-kpi danger" onclick="switchTab('radar')">
-        <span class="k">Cảnh báo đào tạo</span>
+        <div class="dash-kpi-top">
+          <span class="k">Cảnh báo đào tạo</span>
+          <span class="dash-kpi-ico"><svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg></span>
+        </div>
         <span class="v" id="dkpiTrainAlert">0</span>
         <span class="s" id="dkpiTrainSub">Quá hạn · Sắp hết hạn</span>
       </div>
       <div class="dash-kpi warn" onclick="switchTab('sync')">
-        <span class="k">Đồng bộ Google Drive</span>
-        <span class="v" id="dkpiDrive" style="font-size:17px;padding-top:4px">Chưa nối</span>
+        <div class="dash-kpi-top">
+          <span class="k">Đồng bộ Google Drive</span>
+          <span class="dash-kpi-ico"><svg class="ico" aria-hidden="true"><use href="#i-cloud"/></svg></span>
+        </div>
+        <span class="v" id="dkpiDrive" style="font-size:18px;padding-top:3px">Chưa nối</span>
         <span class="s" id="dkpiDriveSub">Bấm để cấu hình cầu nối Drive</span>
       </div>
     </div>
@@ -175,11 +235,11 @@
       <section class="card">
         <div class="card-h">
           <div class="card-title-group">
-            <h2>📅 Ca trực hôm nay (<span id="dashTodayDateStr">—</span>)</h2>
-            <p class="muted small">Hiển thị tức thì quân số Ca Ngày, Ca Đêm, Ra ca, Ngày nghỉ và các trường hợp Nghỉ phép / Tăng cường.</p>
+            <h2>Ca trực hôm nay (<span id="dashTodayDateStr">—</span>)</h2>
+            <p class="muted small">Quân số thực tế Ca Ngày, Ca Đêm, Ra ca, Ngày nghỉ và các trường hợp Nghỉ phép / Tăng cường.</p>
           </div>
           <div class="row center">
-            <button type="button" class="btn sm" onclick="switchTab('sched')">Mở toàn bộ lịch →</button>
+            <button type="button" class="btn sm" onclick="switchTab('sched')">Mở lịch trực →</button>
           </div>
         </div>
         <div id="dashTodayBody"></div>
@@ -189,33 +249,33 @@
         <section class="card">
           <div class="card-h">
             <div class="card-title-group">
-              <h2>⚡ Thao tác nhanh 1 chạm</h2>
+              <h2>Thao tác nhanh</h2>
               <p class="muted small">Truy cập tức thì các tác vụ thường dùng nhất trên điện thoại &amp; PC.</p>
             </div>
           </div>
           <div class="quick-act-grid">
             <button type="button" class="quick-act-btn" onclick="openInboxModal()">
-              <span class="qa-ico">📥</span>
+              <span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-inbox"/></svg></span>
               <span><span class="qa-t">Hộp thư Quyết định</span><span class="qa-s">Quét QĐ đào tạo từ Drive</span></span>
             </button>
             <button type="button" class="quick-act-btn" onclick="openQuickSearchModal()">
-              <span class="qa-ico">🔍</span>
+              <span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-search"/></svg></span>
               <span><span class="qa-t">Tra cứu 360°</span><span class="qa-s">Gọi điện · Ca trực · Môn ĐT</span></span>
             </button>
             <button type="button" class="quick-act-btn" onclick="switchTab('search')">
-              <span class="qa-ico">📂</span>
+              <span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-folder"/></svg></span>
               <span><span class="qa-t">Nạp DS Word / Excel</span><span class="qa-s">Quét &amp; phân tầng thông minh</span></span>
             </button>
             <button type="button" class="quick-act-btn" onclick="quickDriveSyncAction()">
-              <span class="qa-ico">☁️</span>
-              <span><span class="qa-t">Đồng bộ Drive ngay</span><span class="qa-s">Đẩy/Kéo dữ liệu PC ↔ Android</span></span>
+              <span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-cloud"/></svg></span>
+              <span><span class="qa-t">Đồng bộ Drive ngay</span><span class="qa-s">Đẩy/Kéo dữ liệu PC ↔ Di động</span></span>
             </button>
             <button type="button" class="quick-act-btn" onclick="exportScheduleOnlyXlsx()">
-              <span class="qa-ico">📅</span>
+              <span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-calendar"/></svg></span>
               <span><span class="qa-t">Xuất Lịch trực (.xlsx)</span><span class="qa-s">Chia sẻ Zalo / Lưu Drive</span></span>
             </button>
             <button type="button" class="quick-act-btn" onclick="exportStandaloneAttendanceXlsx()">
-              <span class="qa-ico">📊</span>
+              <span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-chart"/></svg></span>
               <span><span class="qa-t">Xuất Chấm công (.xlsx)</span><span class="qa-s">Đủ Mẫu 1 · Mẫu 2 · Mẫu 3</span></span>
             </button>
           </div>
@@ -224,7 +284,7 @@
         <section class="card">
           <div class="card-h">
             <div class="card-title-group">
-              <h2>🎓 Tình hình đào tạo toàn Đội</h2>
+              <h2>Tình hình đào tạo toàn Đội</h2>
               <p class="muted small">Bấm vào từng môn để lọc danh sách ngay tại Tab 5.</p>
             </div>
             <button type="button" class="btn sm" onclick="switchTab('radar')">Radar hạn →</button>
@@ -239,7 +299,7 @@
       <section class="card">
         <div class="card-h">
           <div class="card-title-group">
-            <h2>📊 Tỷ lệ Tuân thủ Đào tạo Toàn Đội</h2>
+            <h2>Tỷ lệ Tuân thủ Đào tạo Toàn Đội</h2>
             <p class="muted small">Bấm vào từng trạng thái để mở thẳng danh sách lọc tại Tab 5.</p>
           </div>
         </div>
@@ -249,7 +309,7 @@
       <section class="card">
         <div class="card-h">
           <div class="card-title-group">
-            <h2>🛡️ So sánh 4 Tổ trực &amp; Hành chính</h2>
+            <h2>So sánh 4 Tổ trực &amp; Hành chính</h2>
             <p class="muted small">Quân số hiện diện · Tỷ lệ hoàn thành đào tạo · Số ca tăng cường trong kỳ.</p>
           </div>
           <button type="button" class="btn sm" onclick="switchTab('hr')">Quản lý Tổ →</button>
@@ -261,7 +321,7 @@
     <!-- BẢN ĐỒ NHIỆT ĐÀO TẠO 37 NGƯỜI × 12 MÔN -->
     <section class="card" id="dashHeatmapCard">
       <details class="smart-fold" open>
-        <summary>🗺️ Bản đồ nhiệt Đào tạo (Toàn đội × Các chuyên đề) — Bấm vào ô màu để mở hồ sơ</summary>
+        <summary>Bản đồ nhiệt Đào tạo (Toàn đội × Các chuyên đề) — Bấm vào ô màu để mở hồ sơ</summary>
         <div class="row center between" style="margin-bottom:8px;gap:8px">
           <div class="legend-bar">
             <span class="legend-item"><span class="hm-cell valid" style="width:14px;height:14px;cursor:default"></span> Còn hạn</span>
@@ -295,9 +355,9 @@
         <div class="row center">
           <button class="btn teal" type="button" id="btnAddStaff">+ Thêm nhân sự</button>
           <button class="btn" type="button" id="btnSwapStaff" title="Đổi chéo tổ cho 2 nhân sự giữa hai tổ khác nhau">⇄ Đổi chéo Tổ</button>
-          <button class="btn" type="button" id="btnPickRoster">📂 Nạp từ Excel</button>
+          <button class="btn" type="button" id="btnPickRoster"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>Nạp từ Excel</button>
           <input type="file" id="inpRosterFile" accept=".xlsx,.xls,.csv" hidden>
-          <button class="btn" type="button" onclick="syncRecordsToScheduleStaff()" title="Lấy danh sách nhân sự từ phân hệ Hồ sơ & Đào tạo (Tab 5–9)">🔄 Lấy từ Hồ sơ ĐT</button>
+          <button class="btn" type="button" onclick="syncRecordsToScheduleStaff()" title="Lấy danh sách nhân sự từ phân hệ Hồ sơ & Đào tạo (Tab 5–9)"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>Lấy từ Hồ sơ ĐT</button>
           <button class="btn" type="button" id="btnLoadSample">Nạp đội mẫu (37 người)</button>
           <button class="btn ghost" type="button" id="btnClearStaff">Xóa hết</button>
         </div>
@@ -320,10 +380,10 @@
         </div>
         <div class="row center" style="gap:8px;flex-wrap:wrap">
           <div class="hr-view-toggle" id="hrViewToggle" role="group" aria-label="Chế độ hiển thị nhân sự">
-            <button type="button" data-hrview="teams" aria-pressed="true">🗂️ Từng Tổ</button>
-            <button type="button" data-hrview="table" aria-pressed="false">📋 Bảng chi tiết</button>
+            <button type="button" data-hrview="teams" aria-pressed="true"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-grid"/></svg>Từng Tổ</button>
+            <button type="button" data-hrview="table" aria-pressed="false"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-list"/></svg>Bảng chi tiết</button>
           </div>
-          <input id="inpFilterStaff" placeholder="🔍 Tìm tên, mã NV, chức danh..." style="min-width:210px;max-width:280px">
+          <input id="inpFilterStaff" placeholder="Tìm tên, mã NV, chức danh..." style="min-width:210px;max-width:280px">
         </div>
       </div>
 
@@ -334,7 +394,7 @@
       </div>
 
       <details class="panel-band">
-        <summary class="small" style="cursor:pointer;font-weight:700;color:var(--tx-2)">⚙️ Tùy chọn nâng cao khi đọc Excel (lọc từ khóa Đội, phân nhóm chức danh &amp; chia tổ)</summary>
+        <summary class="small" style="cursor:pointer;font-weight:700;color:var(--tx-2)">Tùy chọn nâng cao khi đọc Excel (lọc từ khóa Đội, phân nhóm chức danh &amp; chia tổ)</summary>
         <div class="row" style="margin-top:8px">
           <label class="fld" style="flex:1;min-width:220px">Từ khóa lọc chức danh thuộc Đội<input id="inpKw" value="CHKN, cứu hỏa, khẩn nguy"></label>
           <label class="chk" style="padding-bottom:7px"><input type="checkbox" id="chkOnlyKw" checked> Chỉ lọc người thuộc Đội khi đọc Excel</label>
@@ -383,7 +443,7 @@
     </section>
 
     <div class="workflow-footer no-print">
-      <span class="small muted">💡 Sau khi kiểm tra đủ danh sách nhân sự và các đợt nghỉ phép, chuyển sang Bước 2 để tự động chia lịch 4 Tổ.</span>
+      <span class="small muted">Sau khi kiểm tra đủ danh sách nhân sự và các đợt nghỉ phép, chuyển sang Bước 2 để tự động chia lịch 4 Tổ.</span>
       <button class="btn primary" type="button" id="btnGoToSched">Sang Bước 2: Chia Lịch trực →</button>
     </div>
   </div>
@@ -397,13 +457,13 @@
           <p class="muted small">Chu kỳ quay vòng chuẩn: <b>Ngày (06h–18h) → Đêm (18h–06h) → Ra ca → Ngày nghỉ</b>. Ca Ngày thiếu người lấy từ tổ <b>Ngày nghỉ</b>; Ca Đêm thiếu người lấy từ tổ <b>Ra ca</b>.</p>
         </div>
         <div class="row center">
-          <button class="btn" type="button" id="btnOpenImportDocx">📥 Nhập lịch từ Word/Excel</button>
-          <button class="btn primary" type="button" id="btnGenerateSched">⚡ Tạo / Cập nhật lịch trực</button>
+          <button class="btn" type="button" id="btnOpenImportDocx"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>Nhập lịch từ Word/Excel</button>
+          <button class="btn primary" type="button" id="btnGenerateSched"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-bolt"/></svg>Tạo / Cập nhật lịch trực</button>
         </div>
       </div>
 
       <details class="smart-fold">
-        <summary>⚙️ Thiết lập định biên, pha 4 Tổ &amp; quy tắc điều động tăng cường</summary>
+        <summary>Thiết lập định biên, pha 4 Tổ &amp; quy tắc điều động tăng cường</summary>
         <div style="display:flex;flex-direction:column;gap:12px">
           <div class="panel-band">
             <div class="band-label">1. Thời gian, định biên &amp; pha 4 Tổ ngày đầu kỳ</div>
@@ -430,10 +490,10 @@
             <div class="row center">
               <span class="small muted"><b>Khóa lịch đã thực hiện:</b></span>
               <input type="date" id="inpLockUntil" aria-label="Khóa đến hết ngày">
-              <button class="btn sm" type="button" id="btnLockUntil">🔒 Khóa đến ngày này</button>
-              <button class="btn sm" type="button" id="btnUnlockAll">🔓 Mở khóa tất cả</button>
+              <button class="btn sm" type="button" id="btnLockUntil"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-lock"/></svg>Khóa đến ngày này</button>
+              <button class="btn sm" type="button" id="btnUnlockAll"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-unlock"/></svg>Mở khóa tất cả</button>
             </div>
-            <span class="small muted">💡 Bấm <b>"✏️ Tùy biến"</b> ở bất kỳ ca nào dưới bảng để đổi người trực hoặc thêm người cao điểm.</span>
+            <span class="small muted">Bấm <b>"Tùy biến"</b> ở bất kỳ ca nào dưới bảng để đổi người trực hoặc thêm người cao điểm.</span>
           </div>
         </div>
       </details>
@@ -449,8 +509,8 @@
           <p class="muted small">Hiển thị đồng thời nhân sự 4 trạng thái: <b>Ca Ngày</b>, <b>Ca Đêm</b>, <b>Ra ca</b> và <b>Ngày nghỉ</b>.</p>
         </div>
         <div class="row center">
-          <button class="btn" type="button" id="btnPrintSched">🖨️ In lịch A4</button>
-          <button class="btn teal" type="button" id="btnExportSchedXlsx">📊 Xuất Excel Lịch trực (3 sheet)</button>
+          <button class="btn" type="button" id="btnPrintSched"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-printer"/></svg>In lịch A4</button>
+          <button class="btn teal" type="button" id="btnExportSchedXlsx"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-download"/></svg>Xuất Excel Lịch trực (3 sheet)</button>
           <button class="btn primary" type="button" id="btnGoToAtt">Sang Bước 3: Chấm công →</button>
         </div>
       </div>
@@ -458,13 +518,13 @@
       <div class="toolbar-strip no-print">
         <div class="row center" style="gap:10px;flex-wrap:wrap">
           <div class="seg" role="group" aria-label="Chế độ xem lịch trực">
-            <button type="button" id="btnSchedViewTable" aria-pressed="true" onclick="setSchedViewMode('table')">📋 Bảng chi tiết</button>
-            <button type="button" id="btnSchedViewCal" aria-pressed="false" onclick="setSchedViewMode('calendar')">📅 Lịch tháng</button>
+            <button type="button" id="btnSchedViewTable" aria-pressed="true" onclick="setSchedViewMode('table')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-list"/></svg>Bảng chi tiết</button>
+            <button type="button" id="btnSchedViewCal" aria-pressed="false" onclick="setSchedViewMode('calendar')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-calendar"/></svg>Lịch tháng</button>
           </div>
           <label class="chk small"><input type="checkbox" id="chkShowRoster" checked> Hiển thị đầy đủ nhân sự</label>
           <label class="chk small"><input type="checkbox" id="chkShowStation"> Phân nhóm Trạm 1 / Trạm 2</label>
         </div>
-        <input id="inpFindInSched" placeholder="🔍 Tìm &amp; tô sáng nhân sự trên lịch..." style="min-width:230px;max-width:300px">
+        <input id="inpFindInSched" placeholder="Tìm &amp; tô sáng nhân sự trên lịch..." style="min-width:230px;max-width:300px">
       </div>
 
       <div class="sched-print-title" id="schedPrintTitle"></div>
@@ -495,14 +555,14 @@
           <p class="muted small">Tự động chấm công theo lịch tạo ở Bước 2 <b>hoặc up trực tiếp file Lịch trực thủ công</b> (.xlsx / .xls / .docx / .csv) ngay tại đây — tự quy đổi 12h ngày, 6h+6h đêm/ra ca, giờ đêm Mẫu 3 và nghỉ phép.</p>
         </div>
         <div class="row center">
-          <button class="btn primary" type="button" id="btnUploadManualSchedAtt" title="Tải lên file lịch trực thủ công (Word/Excel/CSV) để App tự chấm công ngay không cần tạo lịch ở Bước 2">📤 Up lịch trực thủ công</button>
-          <button class="btn teal" type="button" id="btnQuickExportStandalone">📥 Xuất Excel Đủ Mẫu 1·2·3</button>
-          <button class="btn" type="button" id="btnQuickExportTemplate">📥 Điền vào File Mẫu Đơn vị</button>
+          <button class="btn primary" type="button" id="btnUploadManualSchedAtt" title="Tải lên file lịch trực thủ công (Word/Excel/CSV) để App tự chấm công ngay không cần tạo lịch ở Bước 2"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>Up lịch trực thủ công</button>
+          <button class="btn teal" type="button" id="btnQuickExportStandalone"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-download"/></svg>Xuất Excel Đủ Mẫu 1·2·3</button>
+          <button class="btn" type="button" id="btnQuickExportTemplate"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>Điền vào File Mẫu Đơn vị</button>
         </div>
       </div>
 
       <details class="smart-fold">
-        <summary>⚙️ Tùy chọn tháng, định mức giờ chuẩn &amp; quy tắc Ra ca trùng Nghỉ</summary>
+        <summary>Tùy chọn tháng, định mức giờ chuẩn &amp; quy tắc Ra ca trùng Nghỉ</summary>
         <div class="panel-band" style="border:0;padding:0;background:transparent">
           <div class="row">
             <label class="fld">Tháng chấm công<select id="selAttMonth"></select></label>
@@ -522,7 +582,7 @@
             <label class="chk small"><input type="checkbox" id="chkInferDay1" checked> Tự suy 6h ra ca cho tổ Ra ca ở ngày đầu kỳ lịch (khi chưa có lịch ngày liền trước)</label>
             <div class="row center">
               <button class="btn sm" type="button" id="btnClearCellOverrides" hidden>↩ Hoàn tác các ô sửa tay</button>
-              <span class="small muted">💡 Click vào bất kỳ ô ngày nào ở Mẫu 1 / Mẫu 3 để chỉnh tay.</span>
+              <span class="small muted">Click vào bất kỳ ô ngày nào ở Mẫu 1 / Mẫu 3 để chỉnh tay.</span>
             </div>
           </div>
         </div>
@@ -547,7 +607,7 @@
             <option value="4">Tổ 4</option>
             <option value="5">Hành chính</option>
           </select>
-          <input id="inpAttSearch" placeholder="🔍 Tìm nhân sự..." style="min-width:170px;max-width:210px">
+          <input id="inpAttSearch" placeholder="Tìm nhân sự..." style="min-width:170px;max-width:210px">
         </div>
       </div>
 
@@ -590,7 +650,7 @@
         </ul>
         <label class="fld">Tên đơn vị hiển thị trên tiêu đề bảng<input id="inpUnitName" value="ĐỘI CỨU HỎA KHẨN NGUY"></label>
         <div class="row" style="margin-top:auto;padding-top:6px">
-          <button class="btn teal" type="button" id="btnExportStandaloneFull">📥 Tải Bảng Chấm Công Riêng (.xlsx)</button>
+          <button class="btn teal" type="button" id="btnExportStandaloneFull"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-download"/></svg>Tải Bảng Chấm Công Riêng (.xlsx)</button>
         </div>
       </section>
 
@@ -599,7 +659,7 @@
         <h2>Chế độ B: Điền vào File Excel Mẫu gốc của Đơn vị</h2>
         <p class="muted small">Giữ nguyên 100% phông chữ, căn lề, chữ ký, công thức sẵn có và các dòng ẩn của phòng ban khác trên file <code>.xlsx</code> mẫu của đơn vị bạn. File mẫu được lưu sẵn trên trình duyệt cho các tháng sau.</p>
         <div class="row center">
-          <button class="btn" type="button" id="btnPickTemplate">📄 Chọn file .xlsx Mẫu gốc</button>
+          <button class="btn" type="button" id="btnPickTemplate"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>Chọn file .xlsx Mẫu gốc</button>
           <input type="file" id="inpTemplateFile" accept=".xlsx" hidden>
           <button class="btn ghost sm" type="button" id="btnForgetTemplate" hidden>Xóa mẫu đã lưu</button>
         </div>
@@ -610,7 +670,7 @@
           <label class="chk small"><input type="checkbox" id="chkTplNote" checked> Ghi nội dung tổng hợp Phép/Ốm/Công tác vào ô Ghi chú Mau 1</label>
         </div>
         <div class="row" style="margin-top:auto;padding-top:6px">
-          <button class="btn primary" type="button" id="btnExportFromTemplate" disabled>📥 Điền vào File Mẫu &amp; Tải về (.xlsx)</button>
+          <button class="btn primary" type="button" id="btnExportFromTemplate" disabled><svg class="ico ico-sm" aria-hidden="true"><use href="#i-download"/></svg>Điền vào File Mẫu &amp; Tải về (.xlsx)</button>
         </div>
       </section>
     </div>
@@ -622,8 +682,8 @@
           <p class="muted small">Toàn bộ danh bạ nhân sự, cờ ATVSV, lịch sử nghỉ phép và lịch trực đã tùy biến được lưu tự động trên máy này. Xuất file <code>.json</code> để sao lưu định kỳ hoặc chuyển sang máy tính khác.</p>
         </div>
         <div class="row center">
-          <button class="btn" type="button" id="btnBackupJson">💾 Xuất sao lưu (.json)</button>
-          <button class="btn" type="button" id="btnRestoreJson">📂 Khôi phục (.json)</button>
+          <button class="btn" type="button" id="btnBackupJson"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-download"/></svg>Xuất sao lưu (.json)</button>
+          <button class="btn" type="button" id="btnRestoreJson"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>Khôi phục (.json)</button>
           <input type="file" id="inpRestoreJson" accept=".json" hidden>
         </div>
       </div>
@@ -640,19 +700,19 @@
         </div>
         <div class="toolbar">
           <label class="file-btn primary" title="Chọn 1 hoặc nhiều file Excel / Word danh sách đội hoặc hồ sơ đào tạo">
-            📂 Nạp danh sách Word / Excel (.docx, .xlsx)
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>Nạp danh sách Word / Excel (.docx, .xlsx)
             <input type="file" id="smartRosterInput" accept=".xlsx,.xls,.csv,.docx" multiple />
           </label>
-          <button type="button" class="btn teal" onclick="openHrExportCenterModal('auto')" title="Xuất file quản trị Excel 4 sheet, Word 3×4 hoặc JSON cho 1 người, 1 nhóm hoặc cả 37 người">📤 Xuất Hồ sơ (1 người / Nhóm / Cả đội)</button>
+          <button type="button" class="btn" onclick="openHrExportCenterModal('auto')" title="Xuất file quản trị Excel 4 sheet, Word 3×4 hoặc JSON cho 1 người, 1 nhóm hoặc cả 37 người"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>Xuất Hồ sơ (1 người / Nhóm / Cả đội)</button>
           <button type="button" onclick="openEditModal()">+ Thêm nhân sự</button>
-          <button type="button" onclick="syncRecordsToScheduleStaff()" title="Đồng bộ danh sách nhân sự (kèm Tổ/Trạm nếu nhận diện được) sang Tab 1–3">🔄 Đồng bộ sang Lịch trực</button>
+          <button type="button" onclick="syncRecordsToScheduleStaff()" title="Đồng bộ danh sách nhân sự (kèm Tổ/Trạm nếu nhận diện được) sang Tab 1–3"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>Đồng bộ sang Lịch trực</button>
         </div>
       </div>
       <div id="smartImportReport" class="import-report-box"></div>
     </div>
 
     <details class="smart-fold">
-      <summary>⚡ Trích xuất nhanh bằng câu lệnh Offline (CCCD, Đào tạo, Hết hạn)</summary>
+      <summary>Trích xuất nhanh bằng câu lệnh Offline (CCCD, Đào tạo, Hết hạn)</summary>
       <div class="card" style="border:0;padding:0;background:transparent;box-shadow:none">
         <div class="cmd-row">
           <input type="text" id="cmdInput" class="cmd-input"
@@ -686,9 +746,9 @@
       <div class="toolbar-strip">
         <div class="row center" style="gap:8px">
           <div class="seg" role="group" aria-label="Chế độ hiển thị danh sách">
-            <button type="button" id="btnHrViewGrouped" aria-pressed="true" onclick="setHrTableView('grouped')">🗂️ Phân tầng</button>
-            <button type="button" id="btnHrViewFlat" aria-pressed="false" onclick="setHrTableView('flat')">📋 Bảng phẳng</button>
-            <button type="button" id="btnHrViewCards" aria-pressed="false" onclick="setHrTableView('cards')">🪪 Thẻ hồ sơ</button>
+            <button type="button" id="btnHrViewGrouped" aria-pressed="true" onclick="setHrTableView('grouped')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>Phân tầng</button>
+            <button type="button" id="btnHrViewFlat" aria-pressed="false" onclick="setHrTableView('flat')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-list"/></svg>Bảng phẳng</button>
+            <button type="button" id="btnHrViewCards" aria-pressed="false" onclick="setHrTableView('cards')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-grid"/></svg>Thẻ hồ sơ</button>
           </div>
           <select id="selHrGroupBy" onchange="onHrGroupByChange()" aria-label="Tiêu chí phân tầng" style="min-width:215px">
             <option value="auto">Tự động theo bố cục file đã nạp</option>
@@ -699,29 +759,29 @@
           <button type="button" class="btn sm" id="btnHrExpandAll" onclick="toggleAllHrGroups(false)">Mở rộng hết</button>
           <button type="button" class="btn sm" id="btnHrCollapseAll" onclick="toggleAllHrGroups(true)">Thu gọn hết</button>
         </div>
-        <input type="text" id="inpSearchHrTable" oninput="renderMainTable()" placeholder="🔍 Lọc nhanh tên, MNV, Tổ, CCCD, môn học..." style="min-width:230px;max-width:300px" />
+        <input type="text" id="inpSearchHrTable" oninput="renderMainTable()" placeholder="Lọc nhanh tên, MNV, Tổ, CCCD, môn học..." style="min-width:230px;max-width:300px" />
       </div>
 
       <div id="hrTrainBar" class="hr-train-bar">
-        <strong style="color:var(--teal);white-space:nowrap">🎓 Tra cứu nhanh môn đào tạo:</strong>
+        <strong style="color:var(--teal);white-space:nowrap">Tra cứu nhanh môn đào tạo:</strong>
         <select id="selHrSubjectFilter" onchange="renderMainTable()" aria-label="Lọc theo môn học" style="min-width:255px;max-width:360px">
           <option value="all">Tất cả chuyên đề / môn học</option>
         </select>
         <select id="selHrTrainStatus" onchange="renderMainTable()" aria-label="Lọc theo trạng thái đào tạo" style="min-width:190px">
           <option value="all">Tất cả trạng thái học</option>
-          <option value="trained">✅ Đã đào tạo (mọi hạn)</option>
-          <option value="valid">🟢 Đã học — Còn hạn</option>
-          <option value="soon">🟠 Đã học — Sắp hết hạn</option>
-          <option value="expired">🔴 Đã học — Quá hạn</option>
-          <option value="untrained">❌ Chưa đào tạo</option>
-          <option value="na">➖ Không yêu cầu (Miễn)</option>
+          <option value="trained">Đã đào tạo (mọi hạn)</option>
+          <option value="valid">Đã học — Còn hạn</option>
+          <option value="soon">Đã học — Sắp hết hạn</option>
+          <option value="expired">Đã học — Quá hạn</option>
+          <option value="untrained">Chưa đào tạo</option>
+          <option value="na">Không yêu cầu (Miễn)</option>
         </select>
         <label class="row center small" style="gap:5px;cursor:pointer;margin-left:auto">
           <input type="checkbox" id="chkHrShowSubjectChips" checked onchange="renderMainTable()" style="width:auto" />
           Hiện thẻ từng môn học ngay trên bảng
         </label>
         <button type="button" class="btn sm ghost" id="btnHrResetTrainFilter" onclick="resetHrTrainFilter()" hidden>✕ Bỏ lọc môn</button>
-        <button type="button" class="btn sm tr-hist-open-btn" onclick="openTrainingHistoryModal()" title="Xem lịch sử những ai vừa được cập nhật đào tạo & xóa nhanh nếu nhầm">🕘 Lịch sử ĐT (<span class="tr-hist-count-badge">0</span>)</button>
+        <button type="button" class="btn sm tr-hist-open-btn" onclick="openTrainingHistoryModal()" title="Xem lịch sử những ai vừa được cập nhật đào tạo & xóa nhanh nếu nhầm"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-clock"/></svg>Lịch sử ĐT (<span class="tr-hist-count-badge">0</span>)</button>
       </div>
 
       <div id="hrBulkBar" class="hr-bulk-bar">
@@ -729,14 +789,14 @@
           <span id="hrBulkInfo" class="muted">Tổng 0 hồ sơ · Tích chọn nhân sự để xóa hàng loạt hoặc chỉ giữ lại nhóm cần quản lý.</span>
         </div>
         <div class="row center" style="gap:6px;flex-wrap:wrap">
-          <button type="button" id="btnHrExportCvSel" class="btn sm primary" onclick="openSelectedHrCvCanvas()" disabled title="Xem và xuất CV Canvas chuẩn A4 Times New Roman (PNG / ZIP / In PDF) cho nhóm đã tích chọn">🖼️ CV Canvas (0)</button>
-          <button type="button" id="btnHrExportXlsxSel" class="btn sm teal" onclick="exportSelectedHrXlsx()" disabled title="Xuất file Excel quản trị 4 Sheet (Times New Roman) cho nhóm nhân sự đã tích chọn">📊 Xuất Excel (0)</button>
-          <button type="button" id="btnHrExportDocxSel" class="btn sm" onclick="exportSelectedHrDocx()" disabled title="Xuất file Word CV hồ sơ 3×4 (Times New Roman) cho nhóm nhân sự đã tích chọn">📄 Word CV (0)</button>
-          <button type="button" id="btnHrDeleteSelected" class="btn sm danger" onclick="deleteSelectedHrRecords()" disabled>🗑️ Xóa đã chọn (0)</button>
-          <button type="button" id="btnHrKeepSelected" class="btn sm teal" onclick="keepOnlySelectedHrRecords()" disabled title="Xóa tất cả nhân sự KHÔNG được tích chọn, chỉ giữ lại nhóm đã tích">✅ Chỉ giữ lại đã chọn</button>
+          <button type="button" id="btnHrExportCvSel" class="btn sm primary" onclick="openSelectedHrCvCanvas()" disabled title="Xem và xuất CV Canvas chuẩn A4 Times New Roman (PNG / ZIP / In PDF) cho nhóm đã tích chọn"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-image"/></svg>CV Canvas (0)</button>
+          <button type="button" id="btnHrExportXlsxSel" class="btn sm" onclick="exportSelectedHrXlsx()" disabled title="Xuất file Excel quản trị 4 Sheet (Times New Roman) cho nhóm nhân sự đã tích chọn"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-chart"/></svg>Xuất Excel (0)</button>
+          <button type="button" id="btnHrExportDocxSel" class="btn sm" onclick="exportSelectedHrDocx()" disabled title="Xuất file Word CV hồ sơ 3×4 (Times New Roman) cho nhóm nhân sự đã tích chọn"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>Word CV (0)</button>
+          <button type="button" id="btnHrDeleteSelected" class="btn sm danger" onclick="deleteSelectedHrRecords()" disabled><svg class="ico ico-sm" aria-hidden="true"><use href="#i-trash"/></svg>Xóa đã chọn (0)</button>
+          <button type="button" id="btnHrKeepSelected" class="btn sm" onclick="keepOnlySelectedHrRecords()" disabled title="Xóa tất cả nhân sự KHÔNG được tích chọn, chỉ giữ lại nhóm đã tích"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-check"/></svg>Chỉ giữ lại đã chọn</button>
           <button type="button" id="btnHrClearSel" class="btn sm" onclick="clearHrSelection()" disabled>Bỏ chọn</button>
-          <button type="button" id="btnHrUndoDelete" class="btn sm" onclick="undoLastHrDelete()" hidden title="Khôi phục lại danh sách trước thao tác xóa gần nhất">↩️ Hoàn tác xóa</button>
-          <button type="button" id="btnHrClearAll" class="btn sm ghost" onclick="clearAllHrRecords()" disabled title="Xóa toàn bộ nhân sự trong bảng Hồ sơ này">🧹 Xóa hết bảng</button>
+          <button type="button" id="btnHrUndoDelete" class="btn sm" onclick="undoLastHrDelete()" hidden title="Khôi phục lại danh sách trước thao tác xóa gần nhất">↩ Hoàn tác xóa</button>
+          <button type="button" id="btnHrClearAll" class="btn sm ghost" onclick="clearAllHrRecords()" disabled title="Xóa toàn bộ nhân sự trong bảng Hồ sơ này">Xóa hết bảng</button>
         </div>
       </div>
 
@@ -768,16 +828,16 @@
     <div class="card">
       <div class="card-h">
         <div class="card-title-group">
-          <h2>📷 Đọc Văn Bản Scan Tiếng Việt (300 DPI) &amp; Tự Tạo Khóa Học</h2>
+          <h2>Đọc Văn Bản Scan Tiếng Việt (300 DPI) &amp; Tự Tạo Khóa Học</h2>
           <p class="muted small">Tự phát hiện &amp; xoay trang bảng điểm khổ ngang bị scan dọc (±90°/180°), khử dấu mộc đỏ, xóa đường kẻ ô bảng và đối chiếu tự động cho 37 CBCNV Đội CHKN.</p>
         </div>
-        <button type="button" class="btn sm tr-hist-open-btn" onclick="openTrainingHistoryModal()" title="Xem lịch sử đã cập nhật những ai & xóa nhanh nếu nhầm">🕘 Lịch sử cập nhật (<span class="tr-hist-count-badge">0</span>)</button>
+        <button type="button" class="btn sm tr-hist-open-btn" onclick="openTrainingHistoryModal()" title="Xem lịch sử đã cập nhật những ai & xóa nhanh nếu nhầm"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-clock"/></svg>Lịch sử cập nhật (<span class="tr-hist-count-badge">0</span>)</button>
       </div>
 
       <!-- Vùng tải tệp trực quan 2 lựa chọn chính -->
       <div class="ocr-dropzone-grid">
         <label class="file-btn ocr-drop-card">
-          <span class="ocr-drop-ico">📄</span>
+          <span class="ocr-drop-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-file"/></svg></span>
           <span>
             <span class="ocr-drop-title">1. Chọn File PDF Scan (15–20 trang)</span>
             <span class="ocr-drop-sub">Hỗ trợ PDF scan hỗn hợp trang dọc &amp; bảng điểm ngang</span>
@@ -786,7 +846,7 @@
         </label>
 
         <label class="file-btn ocr-drop-card">
-          <span class="ocr-drop-ico">🖼️</span>
+          <span class="ocr-drop-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-image"/></svg></span>
           <span>
             <span class="ocr-drop-title">2. Chọn Nhiều Ảnh Trang Scan (.jpg/.png)</span>
             <span class="ocr-drop-sub">Chọn cùng lúc nhiều ảnh chụp Quyết định &amp; danh sách</span>
@@ -799,17 +859,17 @@
       <div class="ocr-sub-toolbar">
         <div class="toolbar">
           <label class="file-btn" title="Mở tệp .json đã lưu trước đó để nạp ngay Hồ sơ + Kết quả quét mà không cần quét lại PDF">
-            📂 Mở JSON đã lưu
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>Mở JSON đã lưu
             <input type="file" id="ocrJsonInput" accept=".json" />
           </label>
-          <button type="button" onclick="exportJsonBackup()" title="Lưu toàn bộ Hồ sơ + Kết quả quét ra file .json">💾 Lưu Toàn Bộ JSON</button>
+          <button type="button" onclick="exportJsonBackup()" title="Lưu toàn bộ Hồ sơ + Kết quả quét ra file .json"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-download"/></svg>Lưu Toàn Bộ JSON</button>
         </div>
-        <button type="button" onclick="togglePasteRawBox()">📋 Dán / Phân tích văn bản OCR thô</button>
+        <button type="button" onclick="togglePasteRawBox()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>Dán / Phân tích văn bản OCR thô</button>
       </div>
 
       <!-- Thu gọn tùy chọn kỹ thuật nâng cao để tiết kiệm diện tích màn hình -->
       <details class="smart-fold">
-        <summary>⚙️ Tùy chọn chiều xoay trang &amp; chế độ xử lý PDF nâng cao</summary>
+        <summary>Tùy chọn chiều xoay trang &amp; chế độ xử lý PDF nâng cao</summary>
         <div class="ocr-opt-grid" style="margin-top:0;padding-top:0;border-top:0">
           <div class="field">
             <label>Chiều xoay trang khi quét PDF / Ảnh</label>
@@ -852,7 +912,7 @@
     <!-- KHU VỰC DUYỆT KẾT QUẢ SAU KHI QUÉT -->
     <div id="ocrReviewSection" style="display:none; gap:16px;">
       <div class="ocr-alert-banner" id="ocrNoRosterBanner">
-        <strong>Lưu ý:</strong> Bạn chưa nạp danh sách 37 nhân sự gốc (ở Tab 9 hoặc nút <em>📂 Mở JSON đã lưu</em>), nên hệ thống mới trích xuất <strong>Văn bản Tiếng Việt chuẩn + Số Quyết định + Tên khóa học</strong>. Hãy bấm <em>"Xem văn bản Tiếng Việt quét được"</em> để kiểm tra chữ, hoặc nạp danh sách CBCNV để tự động khớp tên!
+        <strong>Lưu ý:</strong> Bạn chưa nạp danh sách 37 nhân sự gốc (ở Tab 9 hoặc nút <em>Mở JSON đã lưu</em>), nên hệ thống mới trích xuất <strong>Văn bản Tiếng Việt chuẩn + Số Quyết định + Tên khóa học</strong>. Hãy bấm <em>"Xem văn bản Tiếng Việt quét được"</em> để kiểm tra chữ, hoặc nạp danh sách CBCNV để tự động khớp tên!
       </div>
 
       <div class="card">
@@ -901,16 +961,16 @@
           </div>
 
           <div class="ocr-manual-add-bar">
-            <strong style="font-size:0.82rem; color:var(--tx-2);">➕ Bổ sung thủ công nếu sót tên:</strong>
+            <strong style="font-size:0.82rem; color:var(--tx-2);">+ Bổ sung thủ công nếu sót tên:</strong>
             <select id="manualAddStaffSelect" style="flex:1; min-width:220px;"></select>
             <button type="button" onclick="manualAddStaffToOcr()">+ Thêm vào danh sách</button>
           </div>
         </div>
 
         <div class="ocr-sub-toolbar" style="margin-top:4px">
-          <button type="button" onclick="openOcrRawModal()">📄 Xem văn bản Tiếng Việt quét được &amp; Xoay trang</button>
+          <button type="button" onclick="openOcrRawModal()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>Xem văn bản Tiếng Việt quét được &amp; Xoay trang</button>
           <div class="toolbar">
-            <button type="button" class="btn-save-json-ok" onclick="exportJsonBackup()">💾 Lưu Toàn Bộ Ra JSON</button>
+            <button type="button" class="btn-save-json-ok" onclick="exportJsonBackup()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-download"/></svg>Lưu Toàn Bộ Ra JSON</button>
             <button type="button" onclick="exportOcrSessionJson()">Lưu riêng bản quét (.json)</button>
           </div>
         </div>
@@ -938,28 +998,28 @@
           <strong id="ocrSelectedCountInfo">Đã tích chọn 0 nhân sự</strong>
           <span class="small muted">Kiểm tra xong danh sách phía trên rồi bấm xác nhận để ghi vào hồ sơ đào tạo.</span>
         </div>
-        <button type="button" class="btn primary ocr-confirm-btn" onclick="commitOcrResultsToDb()">✅ Xác Nhận Lưu Vào Dữ Liệu Quản Lý</button>
+        <button type="button" class="btn primary ocr-confirm-btn" onclick="commitOcrResultsToDb()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-check"/></svg>Xác Nhận Lưu Vào Dữ Liệu Quản Lý</button>
       </div>
     </div>
 
     <section class="card" id="ocrHistoryCard">
       <div class="card-h">
         <div class="card-title-group">
-          <h2>🕘 Lịch Sử Cập Nhật Đào Tạo (Xem &amp; Xóa Nhanh Nếu Nhầm)</h2>
+          <h2>Lịch Sử Cập Nhật Đào Tạo (Xem &amp; Xóa Nhanh Nếu Nhầm)</h2>
           <p class="muted small">Lưu chi tiết từng đợt cập nhật từ Quét OCR, Hộp thư Drive hoặc Cập nhật loạt — hỗ trợ xóa/hoàn tác riêng từng người hoặc cả đợt chỉ với 1 chạm.</p>
         </div>
-        <button type="button" class="btn sm ghost" onclick="clearTrainingUpdateHistory()">🧹 Xóa nhật ký hiển thị</button>
+        <button type="button" class="btn sm ghost" onclick="clearTrainingUpdateHistory()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-trash"/></svg>Xóa nhật ký hiển thị</button>
       </div>
       <div id="ocrTrainingHistoryWrap"></div>
     </section>
   </div>
 
-  <!-- TAB 3: CẬP NHẬT THỦ CÔNG HÀNG LOẠT -->
+  <!-- TAB 7: CẬP NHẬT THỦ CÔNG HÀNG LOẠT -->
   <div id="tab-batch" class="tab-pane hr-mod" hidden>
     <div class="card">
       <div class="card-h" style="margin-bottom:4px">
         <h3 style="margin:0; color:var(--accent); font-size:1rem;">Cập nhật kết quả khóa học thủ công hàng loạt</h3>
-        <button type="button" class="btn sm tr-hist-open-btn" onclick="openTrainingHistoryModal()" title="Xem lịch sử đã cập nhật những ai & xóa nhanh nếu nhầm">🕘 Lịch sử cập nhật (<span class="tr-hist-count-badge">0</span>)</button>
+        <button type="button" class="btn sm tr-hist-open-btn" onclick="openTrainingHistoryModal()" title="Xem lịch sử đã cập nhật những ai & xóa nhanh nếu nhầm"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-clock"/></svg>Lịch sử cập nhật (<span class="tr-hist-count-badge">0</span>)</button>
       </div>
       <div class="grid-2">
         <div class="field">
@@ -1017,22 +1077,22 @@
         <strong>Xác nhận cập nhật hàng loạt</strong>
         <span class="small muted">Áp dụng kết quả chuyên đề cho các nhân sự đã tích chọn ở bảng trên.</span>
       </div>
-      <button type="button" class="btn primary ocr-confirm-btn" onclick="applyBatchCourseUpdate()">✅ Lưu Cập Nhật Hàng Loạt</button>
+      <button type="button" class="btn primary ocr-confirm-btn" onclick="applyBatchCourseUpdate()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-check"/></svg>Lưu Cập Nhật Hàng Loạt</button>
     </div>
 
     <section class="card" id="batchHistoryCard">
       <div class="card-h">
         <div class="card-title-group">
-          <h2>🕘 Lịch Sử Cập Nhật Đào Tạo Gần Đây</h2>
+          <h2>Lịch Sử Cập Nhật Đào Tạo Gần Đây</h2>
           <p class="muted small">Xem danh sách những ai đã được cập nhật và bấm <b>✕ Xóa</b> để hoàn tác ngay nếu chọn nhầm.</p>
         </div>
-        <button type="button" class="btn sm ghost" onclick="clearTrainingUpdateHistory()">🧹 Xóa nhật ký hiển thị</button>
+        <button type="button" class="btn sm ghost" onclick="clearTrainingUpdateHistory()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-trash"/></svg>Xóa nhật ký hiển thị</button>
       </div>
       <div id="batchTrainingHistoryWrap"></div>
     </section>
   </div>
 
-  <!-- TAB 4: RADAR HẾT HẠN & NĂNG ĐỊNH -->
+  <!-- TAB 8: RADAR HẾT HẠN & NĂNG ĐỊNH -->
   <div id="tab-radar" class="tab-pane hr-mod" hidden>
     <div class="card">
       <div class="toolbar">
@@ -1067,7 +1127,7 @@
     <div class="card">
       <div class="card-h">
         <div class="card-title-group">
-          <h2>☁️ Trung tâm Đồng bộ Google Drive &amp; Hộp thư Quyết định Tự động</h2>
+          <h2>Trung tâm Đồng bộ Google Drive &amp; Hộp thư Quyết định Tự động</h2>
           <p class="muted small">Kết nối trực tiếp với Google Drive cá nhân qua <b>Google Apps Script Bridge (<code>CHKN_Drive_Bridge.gs</code>)</b>. Toàn bộ dữ liệu chỉ nằm trên Google Drive riêng của bạn và được bảo vệ bằng Mã PIN bí mật.</p>
         </div>
         <div class="row center">
@@ -1098,26 +1158,26 @@
       </div>
 
       <div class="toolbar" style="margin-top:12px">
-        <button type="button" class="btn teal" onclick="saveAndTestDriveConfig()">🔗 Lưu &amp; Kiểm tra kết nối Drive</button>
-        <button type="button" class="btn primary" id="btnScanDriveNow" onclick="scanDriveInboxNow({ openModalOnFound: true })">🔍 Quét Drive ngay</button>
-        <button type="button" class="btn" onclick="pushAllToDrive(false)">☁️ Đẩy dữ liệu lên Drive</button>
-        <button type="button" class="btn" onclick="pullAllFromDrive()">⬇️ Tải bản mới nhất từ Drive</button>
-        <button type="button" class="btn" onclick="openInboxModal()">📥 Mở Hộp thư Quyết định</button>
-        <button type="button" class="btn sm ghost" onclick="copyDriveBridgeHint()">📋 Xem hướng dẫn cài Bridge (3 phút)</button>
+        <button type="button" class="btn teal" onclick="saveAndTestDriveConfig()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-check"/></svg>Lưu &amp; Kiểm tra kết nối Drive</button>
+        <button type="button" class="btn primary" id="btnScanDriveNow" onclick="scanDriveInboxNow({ openModalOnFound: true })"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg>Quét Drive ngay</button>
+        <button type="button" class="btn" onclick="pushAllToDrive(false)"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-cloud"/></svg>Đẩy dữ liệu lên Drive</button>
+        <button type="button" class="btn" onclick="pullAllFromDrive()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-download"/></svg>Tải bản mới nhất từ Drive</button>
+        <button type="button" class="btn" onclick="openInboxModal()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-inbox"/></svg>Mở Hộp thư Quyết định</button>
+        <button type="button" class="btn sm ghost" onclick="copyDriveBridgeHint()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>Xem hướng dẫn cài Bridge (3 phút)</button>
       </div>
 
-      <div id="driveStatusBanner" class="drive-status-banner">Chưa kết nối Google Drive. Hãy dán Web App URL &amp; Mã PIN rồi bấm <b>"🔗 Lưu &amp; Kiểm tra kết nối Drive"</b> để hệ thống tự tạo đủ 5 thư mục chuẩn trên Drive.</div>
+      <div id="driveStatusBanner" class="drive-status-banner">Chưa kết nối Google Drive. Hãy dán Web App URL &amp; Mã PIN rồi bấm <b>"Lưu &amp; Kiểm tra kết nối Drive"</b> để hệ thống tự tạo đủ 5 thư mục chuẩn trên Drive.</div>
 
       <!-- CÀI ĐẶT QUÉT NGAY & GIỜ TỰ ĐỘNG QUÉT THƯ MỤC DRIVE -->
       <div class="panel-band" id="driveScanScheduleBox" style="margin-top:12px">
         <div class="row center between" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
           <div>
-            <b>⏰ Cài giờ &amp; Lịch tự động quét thư mục Google Drive</b>
+            <b>Cài giờ &amp; Lịch tự động quét thư mục Google Drive</b>
             <div class="small muted">Tự động quét thư mục <code>05_HopThu_QuyetDinh_DaoTao</code> theo chu kỳ hoặc khung giờ cố định hàng ngày — kèm nút quét ngay lập tức sau khi bạn vừa tải file lên Drive.</div>
           </div>
           <div class="row center" style="gap:6px">
-            <button type="button" class="btn sm teal" onclick="scanDriveInboxNow({ openModalOnFound: true })">🔍 Quét ngay</button>
-            <button type="button" class="btn sm" onclick="scanDriveInboxNow({ openModalOnFound: true, forceRescan: true })" title="Bắt buộc đọc OCR lại toàn bộ file đang chờ trên Drive">♻️ Quét OCR lại</button>
+            <button type="button" class="btn sm teal" onclick="scanDriveInboxNow({ openModalOnFound: true })"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg>Quét ngay</button>
+            <button type="button" class="btn sm" onclick="scanDriveInboxNow({ openModalOnFound: true, forceRescan: true })" title="Bắt buộc đọc OCR lại toàn bộ file đang chờ trên Drive"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>Quét OCR lại</button>
           </div>
         </div>
         <div class="row" style="gap:10px;align-items:flex-end;flex-wrap:wrap">
@@ -1143,7 +1203,7 @@
             <label class="fld" style="min-width:105px">Giờ quét 2<input type="time" id="inpDriveScanTime2" value="12:00" /></label>
             <label class="fld" style="min-width:105px">Giờ quét 3<input type="time" id="inpDriveScanTime3" value="17:30" /></label>
           </div>
-          <button type="button" class="btn primary" id="btnSaveDriveScanSchedule" onclick="saveDriveScanSchedule()">💾 Lưu lịch quét</button>
+          <button type="button" class="btn primary" id="btnSaveDriveScanSchedule" onclick="saveDriveScanSchedule()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-check"/></svg>Lưu lịch quét</button>
         </div>
         <div class="row center between" style="margin-top:8px;gap:8px;flex-wrap:wrap">
           <label class="chk small">
@@ -1158,12 +1218,12 @@
     <div class="card">
       <div class="card-h">
         <div class="card-title-group">
-          <h2>🗄️ Phân loại Lưu trữ 3 tầng &amp; Bản sao lưu trên Google Drive</h2>
+          <h2>Phân loại Lưu trữ 3 tầng &amp; Bản sao lưu trên Google Drive</h2>
           <p class="muted small">Tách riêng <b>Tầng 1 Core nhẹ (~100 KB)</b> để đồng bộ 4G dưới 1 giây, <b>Tầng 2 Ảnh thẻ 3×4 &amp; Mẫu Excel</b> chỉ đồng bộ khi đổi, và <b>Tầng 3 Sao lưu theo ngày</b> trên Drive.</p>
         </div>
         <div class="row center" style="gap:6px">
-          <button type="button" class="btn sm teal" onclick="createDriveSnapshotBackup()">📸 Tạo bản sao lưu ngay</button>
-          <button type="button" class="btn sm" onclick="refreshDriveBackupList()">🔄 Tải lại danh sách</button>
+          <button type="button" class="btn sm teal" onclick="createDriveSnapshotBackup()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-cloud"/></svg>Tạo bản sao lưu ngay</button>
+          <button type="button" class="btn sm" onclick="refreshDriveBackupList()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>Tải lại danh sách</button>
         </div>
       </div>
       <div class="layer-pills" id="storageTierStats" style="margin-bottom:10px"></div>
@@ -1182,8 +1242,8 @@
         </div>
       </div>
       <div class="toolbar">
-        <button type="button" class="btn teal" onclick="syncRecordsToScheduleStaff()">🔄 Đồng bộ từ Hồ sơ → Lịch trực &amp; Chấm công</button>
-        <button type="button" class="btn" onclick="syncScheduleStaffToRecords()">🔄 Đồng bộ từ Lịch trực → Hồ sơ đào tạo</button>
+        <button type="button" class="btn teal" onclick="syncRecordsToScheduleStaff()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>Đồng bộ từ Hồ sơ → Lịch trực &amp; Chấm công</button>
+        <button type="button" class="btn" onclick="syncScheduleStaffToRecords()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>Đồng bộ từ Lịch trực → Hồ sơ đào tạo</button>
       </div>
     </div>
     <div class="card">
@@ -1229,11 +1289,11 @@
 </div>
 
 <!-- MODAL CHI TIẾT HỒ SƠ CÁ NHÂN -->
-<div class="hr-modal-backdrop hr-mod" id="editModal">
+<div class="hr-modal-backdrop hr-mod" id="editModal" onclick="if(event.target===this) closeEditModal()">
   <div class="hr-modal">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
       <h3 style="margin:0; color:var(--accent);" id="hrModalTitle">Hồ sơ chi tiết</h3>
-      <button onclick="closeEditModal()">Đóng [X]</button>
+      <button type="button" class="btn sm ghost" onclick="closeEditModal()">✕ Đóng</button>
     </div>
 
     <div style="display:flex; gap:14px; margin-top:12px; flex-wrap:wrap; align-items:flex-start;">
@@ -1264,24 +1324,24 @@
     </div>
 
     <div class="modal-actions">
-      <button type="button" id="btnModalDeleteHr" class="danger" style="margin-right:auto" onclick="deleteEditingModalRecord()">🗑️ Xóa hồ sơ này</button>
-      <button type="button" onclick="openSingleRecordCvCanvas()">🖼️ Xem CV Canvas</button>
-      <button type="button" onclick="exportSingleRecordXlsx()">📊 Xuất Excel</button>
-      <button type="button" onclick="exportSingleRecordDocx()">📄 Word CV (.docx)</button>
+      <button type="button" id="btnModalDeleteHr" class="danger" style="margin-right:auto" onclick="deleteEditingModalRecord()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-trash"/></svg>Xóa hồ sơ này</button>
+      <button type="button" onclick="openSingleRecordCvCanvas()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-image"/></svg>Xem CV Canvas</button>
+      <button type="button" onclick="exportSingleRecordXlsx()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-chart"/></svg>Xuất Excel</button>
+      <button type="button" onclick="exportSingleRecordDocx()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>Word CV (.docx)</button>
       <button type="button" onclick="closeEditModal()">Hủy</button>
-      <button type="button" class="primary" onclick="saveModalRecord()">Lưu Toàn Bộ Hồ Sơ</button>
+      <button type="button" class="primary" onclick="saveModalRecord()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-check"/></svg>Lưu Toàn Bộ Hồ Sơ</button>
     </div>
   </div>
 </div>
 
 <!-- MODAL XEM VĂN BẢN THÔ OCR & XOAY LẠI TỪNG TRANG -->
-<div class="hr-modal-backdrop hr-mod" id="ocrRawModal">
+<div class="hr-modal-backdrop hr-mod" id="ocrRawModal" onclick="if(event.target===this) this.style.display='none'">
   <div class="hr-modal">
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-      <h3 style="margin:0; color:var(--accent);">📄 Văn bản Tiếng Việt trích xuất từ từng trang</h3>
+      <h3 style="margin:0; color:var(--accent);">Văn bản Tiếng Việt trích xuất từ từng trang</h3>
       <div style="display:flex; gap:6px; flex-wrap:wrap;">
-        <button type="button" onclick="copyRawOcrText()">📋 Copy toàn bộ</button>
-        <button type="button" onclick="document.getElementById('ocrRawModal').style.display='none'">✕ Đóng</button>
+        <button type="button" onclick="copyRawOcrText()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>Copy toàn bộ</button>
+        <button type="button" class="btn sm ghost" onclick="document.getElementById('ocrRawModal').style.display='none'">✕ Đóng</button>
       </div>
     </div>
 
@@ -1307,7 +1367,7 @@
 <div class="cmd-modal-bd" id="quickSearchModal" onclick="if(event.target===this) closeQuickSearchModal()">
   <div class="cmd-modal-box" role="dialog" aria-modal="true" aria-label="Tìm nhanh nhân sự và môn học">
     <div class="cmd-modal-hd">
-      <strong>🔍 Tìm nhanh toàn cục 360° (Tên · MNV · Tổ · SĐT · Môn đào tạo)</strong>
+      <strong style="display:inline-flex;align-items:center;gap:8px"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg>Tìm nhanh toàn cục 360° (Tên · MNV · Tổ · SĐT · Môn đào tạo)</strong>
       <button type="button" class="btn sm ghost" onclick="closeQuickSearchModal()">✕ Đóng</button>
     </div>
     <div class="cmd-modal-body">
@@ -1322,17 +1382,17 @@
   <div class="cmd-modal-box" style="max-width:860px" role="dialog" aria-modal="true" aria-label="Hộp thư Quyết định đào tạo tự động">
     <div class="cmd-modal-hd">
       <div>
-        <strong>📥 Hộp thư Quyết định Đào tạo Tự động</strong>
-        <div class="small muted">Thả PDF / Ảnh chụp / Word / Excel vào <code>05_HopThu_QuyetDinh_DaoTao</code> trên Google Drive — tự đọc, đối chiếu nhân sự &amp; tự tạo môn mới!</div>
+        <strong style="display:inline-flex;align-items:center;gap:8px"><svg class="ico" aria-hidden="true"><use href="#i-inbox"/></svg>Hộp thư Quyết định Đào tạo Tự động</strong>
+        <div class="small muted">Thả PDF / Ảnh chụp / Word / Excel vào <code>05_HopThu_QuyetDinh_DaoTao</code> trên Google Drive — tự đọc, đối chiếu nhân sự &amp; tự tạo môn mới.</div>
       </div>
       <div class="row center" style="gap:6px;flex-wrap:wrap">
         <label class="btn sm teal" title="Tải ngay file Quyết định từ máy/điện thoại vào thư mục 05_HopThu_QuyetDinh_DaoTao">
-          ⬆️ Thả file QĐ
+          <svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>Thả file QĐ
           <input type="file" id="inpInboxDirectUpload" accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.xls" hidden />
         </label>
-        <button type="button" class="btn sm primary" onclick="scanDriveInboxNow({ openModalOnFound: false })" title="Quét ngay các file vừa tải lên Google Drive">🔍 Quét ngay</button>
-        <button type="button" class="btn sm" onclick="scanDriveInboxNow({ openModalOnFound: false, forceRescan: true })" title="Chạy OCR lại toàn bộ file đang chờ trong thư mục Drive">♻️ OCR lại</button>
-        <button type="button" class="btn sm" onclick="openDriveScanSettingsFromInbox()" title="Cài chu kỳ hoặc khung giờ tự động quét Drive">⏰ Cài giờ</button>
+        <button type="button" class="btn sm primary" onclick="scanDriveInboxNow({ openModalOnFound: false })" title="Quét ngay các file vừa tải lên Google Drive"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg>Quét ngay</button>
+        <button type="button" class="btn sm" onclick="scanDriveInboxNow({ openModalOnFound: false, forceRescan: true })" title="Chạy OCR lại toàn bộ file đang chờ trong thư mục Drive"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>OCR lại</button>
+        <button type="button" class="btn sm" onclick="openDriveScanSettingsFromInbox()" title="Cài chu kỳ hoặc khung giờ tự động quét Drive"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-clock"/></svg>Cài giờ</button>
         <button type="button" class="btn sm ghost" onclick="closeInboxModal()">✕</button>
       </div>
     </div>
@@ -1342,10 +1402,10 @@
       <div class="inbox-hist-divider" id="inboxTrainingHistorySection">
         <div class="row center between" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
           <div>
-            <strong style="font-size:14px">🕘 Lịch Sử Cập Nhật Đào Tạo (Xem &amp; Xóa Nhanh Nếu Nhầm)</strong>
-            <div class="small muted">Bấm <b>✕ Xóa</b> để hoàn tác riêng từng người hoặc <b>↩️ Xóa cả đợt</b> nếu cập nhật nhầm.</div>
+            <strong style="font-size:14px">Lịch Sử Cập Nhật Đào Tạo (Xem &amp; Xóa Nhanh Nếu Nhầm)</strong>
+            <div class="small muted">Bấm <b>✕ Xóa</b> để hoàn tác riêng từng người hoặc <b>↩ Xóa cả đợt</b> nếu cập nhật nhầm.</div>
           </div>
-          <button type="button" class="btn sm ghost" onclick="clearTrainingUpdateHistory()">🧹 Xóa nhật ký</button>
+          <button type="button" class="btn sm ghost" onclick="clearTrainingUpdateHistory()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-trash"/></svg>Xóa nhật ký</button>
         </div>
         <div id="inboxTrainingHistoryWrap"></div>
       </div>
@@ -1358,11 +1418,11 @@
   <div class="cmd-modal-box" style="max-width:820px" role="dialog" aria-modal="true" aria-label="Lịch sử cập nhật đào tạo">
     <div class="cmd-modal-hd">
       <div>
-        <strong>🕘 Lịch Sử Cập Nhật Đào Tạo (Xem &amp; Xóa Nhanh Nếu Nhầm)</strong>
+        <strong style="display:inline-flex;align-items:center;gap:8px"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg>Lịch Sử Cập Nhật Đào Tạo (Xem &amp; Xóa Nhanh Nếu Nhầm)</strong>
         <div class="small muted">Ghi lại chi tiết những ai đã được cập nhật từ Quét OCR, Hộp thư Drive hoặc Cập nhật loạt — hỗ trợ hoàn tác 1 chạm.</div>
       </div>
       <div class="row center" style="gap:6px">
-        <button type="button" class="btn sm ghost" onclick="clearTrainingUpdateHistory()">🧹 Xóa nhật ký</button>
+        <button type="button" class="btn sm ghost" onclick="clearTrainingUpdateHistory()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-trash"/></svg>Xóa nhật ký</button>
         <button type="button" class="btn sm ghost" onclick="closeTrainingHistoryModal()">✕</button>
       </div>
     </div>
@@ -1376,22 +1436,22 @@
 <div class="cmd-modal-bd" id="smartExportModal" onclick="if(event.target===this) closeSmartExportModal()">
   <div class="cmd-modal-box" style="max-width:480px" role="dialog" aria-modal="true" aria-label="Tùy chọn xuất và chia sẻ file">
     <div class="cmd-modal-hd">
-      <strong>📤 Xuất &amp; Chia sẻ tệp kết quả</strong>
+      <strong style="display:inline-flex;align-items:center;gap:8px"><svg class="ico" aria-hidden="true"><use href="#i-upload"/></svg>Xuất &amp; Chia sẻ tệp kết quả</strong>
       <button type="button" class="btn sm ghost" onclick="closeSmartExportModal()">✕</button>
     </div>
     <div class="cmd-modal-body">
       <div class="small muted">Tệp đã sẵn sàng: <b id="seFileName" style="color:var(--tx)">—</b> (<span id="seFileSize">—</span>)</div>
       <div class="export-choice-grid">
         <button type="button" class="export-choice-btn primary" id="btnSeShare" onclick="runSmartExportAction('share')">
-          <span class="ec-ico">📲</span>
-          <span><b>Chia sẻ ngay (Zalo / Gmail / Apps)</b><br><span class="small" style="opacity:.9">Gửi trực tiếp từ điện thoại Android hoặc mở bằng Sheets/Word</span></span>
+          <span class="ec-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-share"/></svg></span>
+          <span><b>Chia sẻ ngay (Zalo / Gmail / Apps)</b><br><span class="small" style="opacity:.9">Gửi trực tiếp từ điện thoại hoặc mở bằng Sheets/Word</span></span>
         </button>
         <button type="button" class="export-choice-btn" id="btnSeDrive" onclick="runSmartExportAction('drive')">
-          <span class="ec-ico">☁️</span>
+          <span class="ec-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-cloud"/></svg></span>
           <span><b>Lưu thẳng lên Google Drive</b><br><span class="small muted" id="seDriveTargetDesc">Tự lưu vào đúng thư mục 03_ / 04_ &amp; lấy link gửi báo cáo</span></span>
         </button>
         <button type="button" class="export-choice-btn" id="btnSeDownload" onclick="runSmartExportAction('download')">
-          <span class="ec-ico">⬇️</span>
+          <span class="ec-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-download"/></svg></span>
           <span><b>Tải về bộ nhớ máy</b><br><span class="small muted">Lưu file trực tiếp vào thư mục Downloads của thiết bị</span></span>
         </button>
       </div>
@@ -1404,7 +1464,7 @@
 <div class="cmd-modal-bd" id="staffEditModal" onclick="if(event.target===this) closeStaffEditModal()">
   <div class="cmd-modal-box" style="max-width:520px" role="dialog" aria-modal="true" aria-label="Chỉnh sửa nhân sự trong tổ">
     <div class="cmd-modal-hd">
-      <strong id="seModalTitle">✏️ Chỉnh sửa nhân sự</strong>
+      <strong id="seModalTitle">Chỉnh sửa nhân sự</strong>
       <button type="button" class="btn sm ghost" onclick="closeStaffEditModal()">✕</button>
     </div>
     <form class="cmd-modal-body" id="formStaffEdit" onsubmit="saveStaffEditModal(event)">
@@ -1444,15 +1504,15 @@
             <option value="Trạm 2">Trạm 2</option>
           </select>
         </label>
-        <label class="chk full"><input type="checkbox" id="esAtv"> 🛡️ Là An toàn vệ sinh viên (ATVSV)</label>
-        <label class="chk full"><input type="checkbox" id="esActive" checked> ✅ Đang tham gia trực (bỏ tick để tạm ngưng trực mà không xóa)</label>
-        <label class="chk full"><input type="checkbox" id="esSyncRecord" checked> 🔄 Tự đồng bộ Tổ &amp; chức danh sang Hồ sơ đào tạo (Tab 5)</label>
+        <label class="chk full"><input type="checkbox" id="esAtv"> Là An toàn vệ sinh viên (ATVSV)</label>
+        <label class="chk full"><input type="checkbox" id="esActive" checked> Đang tham gia trực (bỏ tick để tạm ngưng trực mà không xóa)</label>
+        <label class="chk full"><input type="checkbox" id="esSyncRecord" checked> Tự đồng bộ Tổ &amp; chức danh sang Hồ sơ đào tạo (Tab 5)</label>
       </div>
       <div class="row center" style="justify-content:space-between;margin-top:12px;padding-top:10px;border-top:1px solid var(--ln)">
-        <button type="button" class="btn ghost" id="btnEsDelete" style="color:var(--bad)" onclick="deleteStaffFromModal()" hidden>🗑️ Xóa nhân sự</button>
+        <button type="button" class="btn danger sm" id="btnEsDelete" onclick="deleteStaffFromModal()" hidden><svg class="ico ico-sm" aria-hidden="true"><use href="#i-trash"/></svg>Xóa nhân sự</button>
         <div class="row center" style="margin-left:auto">
           <button type="button" class="btn ghost" onclick="closeStaffEditModal()">Hủy</button>
-          <button type="submit" class="btn teal">💾 Lưu thay đổi</button>
+          <button type="submit" class="btn teal"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-check"/></svg>Lưu thay đổi</button>
         </div>
       </div>
     </form>
@@ -1483,45 +1543,45 @@
   </div>
 </div>
 
-<!-- MENU MỞ RỘNG CHO ĐIỆN THOẠI ANDROID -->
+<!-- MENU MỞ RỘNG CHO ĐIỆN THOẠI DI ĐỘNG -->
 <div class="cmd-modal-bd" id="mobileMoreSheet" onclick="if(event.target===this) closeMobileMoreSheet()">
   <div class="cmd-modal-box" style="max-width:460px" role="dialog" aria-modal="true" aria-label="Tất cả phân hệ quản trị">
     <div class="cmd-modal-hd">
-      <strong>☰ Phân hệ &amp; Công cụ quản trị</strong>
+      <strong style="display:inline-flex;align-items:center;gap:8px"><svg class="ico" aria-hidden="true"><use href="#i-grid"/></svg>Phân hệ &amp; Công cụ quản trị</strong>
       <button type="button" class="btn sm ghost" onclick="closeMobileMoreSheet()">✕</button>
     </div>
     <div class="cmd-modal-body">
       <div class="quick-act-grid" style="margin-top:0">
-        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('hr')"><span class="qa-ico">👷</span><span><span class="qa-t">1. Nhân sự từng Tổ</span><span class="qa-s">Sửa tổ, chuyển tổ &amp; phép</span></span></button>
-        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('exp')"><span class="qa-ico">📤</span><span><span class="qa-t">4. Xuất công Mẫu 1·2·3</span><span class="qa-s">Xuất Excel / Mẫu đơn vị</span></span></button>
-        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('ocr')"><span class="qa-ico">📷</span><span><span class="qa-t">6. Quét Scan OCR</span><span class="qa-s">Đọc QĐ PDF/Ảnh offline</span></span></button>
-        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('batch')"><span class="qa-ico">📝</span><span><span class="qa-t">7. Cập nhật ĐT loạt</span><span class="qa-s">Cập nhật nhiều người</span></span></button>
-        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();openTrainingHistoryModal()"><span class="qa-ico">🕘</span><span><span class="qa-t">Lịch sử cập nhật ĐT (<span class="tr-hist-count-badge">0</span>)</span><span class="qa-s">Xem ai vừa cập nhật &amp; xóa nhanh</span></span></button>
-        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('radar')"><span class="qa-ico">🎯</span><span><span class="qa-t">8. Radar hết hạn</span><span class="qa-s">Theo dõi quá hạn/sắp hạn</span></span></button>
-        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('sync')"><span class="qa-ico">☁️</span><span><span class="qa-t">9. Drive &amp; Sao lưu</span><span class="qa-s">Đồng bộ &amp; cấu hình PIN</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico">🔄</span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v1.9.2</span></span></button>
+        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('hr')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-users"/></svg></span><span><span class="qa-t">1. Nhân sự từng Tổ</span><span class="qa-s">Sửa tổ, chuyển tổ &amp; phép</span></span></button>
+        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('exp')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-upload"/></svg></span><span><span class="qa-t">4. Xuất công Mẫu 1·2·3</span><span class="qa-s">Xuất Excel / Mẫu đơn vị</span></span></button>
+        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('ocr')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-scan"/></svg></span><span><span class="qa-t">6. Quét Scan OCR</span><span class="qa-s">Đọc QĐ PDF/Ảnh offline</span></span></button>
+        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('batch')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-edit"/></svg></span><span><span class="qa-t">7. Cập nhật ĐT loạt</span><span class="qa-s">Cập nhật nhiều người</span></span></button>
+        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();openTrainingHistoryModal()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-clock"/></svg></span><span><span class="qa-t">Lịch sử cập nhật ĐT (<span class="tr-hist-count-badge">0</span>)</span><span class="qa-s">Xem ai vừa cập nhật &amp; xóa nhanh</span></span></button>
+        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('radar')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-alert"/></svg></span><span><span class="qa-t">8. Radar hết hạn</span><span class="qa-s">Theo dõi quá hạn/sắp hạn</span></span></button>
+        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('sync')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-cloud"/></svg></span><span><span class="qa-t">9. Drive &amp; Sao lưu</span><span class="qa-s">Đồng bộ &amp; cấu hình PIN</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.0.0</span></span></button>
       </div>
     </div>
   </div>
 </div>
 
-<!-- THANH ĐIỀU HƯỚNG ĐÁY CHO ĐIỆN THOẠI ANDROID (< 768px) -->
+<!-- THANH ĐIỀU HƯỚNG ĐÁY CHO ĐIỆN THOẠI (< 768px) -->
 <nav class="mobile-bnav" id="mobileBottomNav" aria-label="Điều hướng di động">
-  <button type="button" data-mtab="dash" aria-selected="true" onclick="switchTab('dash')"><span class="mb-ico">🏠</span>Tổng quan</button>
-  <button type="button" data-mtab="sched" aria-selected="false" onclick="switchTab('sched')"><span class="mb-ico">📅</span>Lịch trực</button>
-  <button type="button" data-mtab="att" aria-selected="false" onclick="switchTab('att')"><span class="mb-ico">📊</span>Chấm công</button>
-  <button type="button" data-mtab="search" aria-selected="false" onclick="switchTab('search')"><span class="mb-ico">👥</span>Hồ sơ ĐT</button>
-  <button type="button" data-mtab="more" aria-selected="false" onclick="openMobileMoreSheet()"><span class="mb-ico">☰</span>Thêm</button>
+  <button type="button" data-mtab="dash" aria-selected="true" onclick="switchTab('dash')"><span class="mb-ico"><svg class="ico" aria-hidden="true"><use href="#i-home"/></svg></span>Tổng quan</button>
+  <button type="button" data-mtab="sched" aria-selected="false" onclick="switchTab('sched')"><span class="mb-ico"><svg class="ico" aria-hidden="true"><use href="#i-calendar"/></svg></span>Lịch trực</button>
+  <button type="button" data-mtab="att" aria-selected="false" onclick="switchTab('att')"><span class="mb-ico"><svg class="ico" aria-hidden="true"><use href="#i-chart"/></svg></span>Chấm công</button>
+  <button type="button" data-mtab="search" aria-selected="false" onclick="switchTab('search')"><span class="mb-ico"><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg></span>Hồ sơ ĐT</button>
+  <button type="button" data-mtab="more" aria-selected="false" onclick="openMobileMoreSheet()"><span class="mb-ico"><svg class="ico" aria-hidden="true"><use href="#i-menu"/></svg></span>Thêm</button>
 </nav>
 
 <!-- Banner thông báo có phiên bản PWA mới -->
 <div class="pwa-update-banner no-print" id="pwaUpdateBanner" role="status" aria-live="polite" hidden>
   <div class="pub-info">
-    <div class="pub-title" id="pwaUpdateTitle">🆕 Đã có phiên bản mới!</div>
+    <div class="pub-title" id="pwaUpdateTitle">Đã có phiên bản mới!</div>
     <div class="pub-sub" id="pwaUpdateNotes">Bấm Cập nhật ngay để áp dụng bản mới (dữ liệu trên máy vẫn được giữ nguyên).</div>
   </div>
   <div class="pub-actions">
-    <button type="button" class="btn sm teal" id="btnApplyPwaUpdate" onclick="applyAppUpdate()">🔄 Cập nhật ngay</button>
+    <button type="button" class="btn sm teal" id="btnApplyPwaUpdate" onclick="applyAppUpdate()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>Cập nhật ngay</button>
     <button type="button" class="btn sm ghost" onclick="dismissPwaUpdateBanner()">Để sau</button>
   </div>
 </div>

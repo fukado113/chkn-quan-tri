@@ -1,5 +1,5 @@
 {
-  "version": "1.9.2",
-  "build": "2026-11-28.10",
-  "notes": "Hiển thị Lịch sử cập nhật đào tạo trực tiếp trong Hộp thư Drive, nút mở nhanh ngay đầu Tab 5/6/7, menu Thêm trên điện thoại và đồng bộ lịch sử qua Google Drive."
+  "version": "2.0.0",
+  "build": "2026-11-28.11",
+  "notes": "Nâng cấp toàn diện giao diện chuẩn Appllama HIG (Light/Dark, SVG Icons, Segmented Controls, Mobile Sheet)"
 }

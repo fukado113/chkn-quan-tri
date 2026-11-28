@@ -580,7 +580,7 @@ function markDirty(msg) {
   const saveBtn = document.getElementById('btnHeaderSaveJson');
   if (saveBtn) {
     saveBtn.classList.add('dirty');
-    saveBtn.textContent = '💾 Lưu JSON ●';
+    saveBtn.innerHTML = '<svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Xuất sao lưu JSON ●';
   }
 }
 
@@ -590,7 +590,7 @@ function markSynced(msg) {
   const saveBtn = document.getElementById('btnHeaderSaveJson');
   if (saveBtn) {
     saveBtn.classList.remove('dirty');
-    saveBtn.textContent = '💾 Lưu JSON';
+    saveBtn.innerHTML = '<svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Xuất sao lưu JSON (Ctrl+S)';
   }
 }
 
@@ -760,19 +760,19 @@ function updateHrBulkBar(filteredList = null) {
   const btnExpDocx = document.getElementById('btnHrExportDocxSel');
   if (btnExpCv) {
     btnExpCv.disabled = selCount === 0;
-    btnExpCv.textContent = `🖼️ CV Canvas (${selCount})`;
+    btnExpCv.innerHTML = `<svg class="ico ico-sm" aria-hidden="true"><use href="#i-image"/></svg> CV Canvas (${selCount})`;
   }
   if (btnExpXlsx) {
     btnExpXlsx.disabled = selCount === 0;
-    btnExpXlsx.textContent = `📊 Xuất Excel (${selCount})`;
+    btnExpXlsx.innerHTML = `<svg class="ico ico-sm" aria-hidden="true"><use href="#i-chart"/></svg> Xuất Excel (${selCount})`;
   }
   if (btnExpDocx) {
     btnExpDocx.disabled = selCount === 0;
-    btnExpDocx.textContent = `📄 Word CV (${selCount})`;
+    btnExpDocx.innerHTML = `<svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg> Word CV (${selCount})`;
   }
   if (btnDel) {
     btnDel.disabled = selCount === 0;
-    btnDel.textContent = `🗑️ Xóa đã chọn (${selCount})`;
+    btnDel.innerHTML = `<svg class="ico ico-sm" aria-hidden="true"><use href="#i-trash"/></svg> Xóa đã chọn (${selCount})`;
   }
   if (btnKeep) btnKeep.disabled = selCount === 0 || selCount === totalCount;
   if (btnClearSel) btnClearSel.disabled = selCount === 0;
@@ -780,7 +780,7 @@ function updateHrBulkBar(filteredList = null) {
   if (btnUndo) {
     btnUndo.hidden = !lastDeletedHrBackup;
     if (lastDeletedHrBackup) {
-      btnUndo.textContent = `↩️ Hoàn tác (${lastDeletedHrBackup.label})`;
+      btnUndo.innerHTML = `<svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg> Hoàn tác (${esc(lastDeletedHrBackup.label)})`;
     }
   }
   if (chkAll) {
@@ -918,13 +918,13 @@ function renderHrStaffRow(r) {
     const ev = evaluateTrainingItem(t);
     const subMeta = subjectCatalog.find(s => s.stt === sttNum);
     const sLabel = shortSubjectLabel(t?.chuyenDe || subMeta?.name || `Môn ${sttNum}`, sttNum);
-    const icon = ev.status === 'valid' ? '🟢' : (ev.status === 'soon' ? '🟠' : (ev.status === 'expired' ? '🔴' : (ev.status === 'na' ? '➖' : '❌')));
+    const icon = ev.status === 'valid' ? '✓' : (ev.status === 'soon' ? '!' : (ev.status === 'expired' ? '✕' : (ev.status === 'na' ? '—' : '○')));
     const yrInfo = t?.namHoc ? `Học: <b>${esc(t.namHoc)}</b>` : '';
     const dtInfo = t?.daoTaoLai ? ` · Hạn: <b>${esc(t.daoTaoLai)}</b>` : '';
     const ccInfo = t?.canCu && !norm(t.canCu).startsWith('chua ') && !norm(t.canCu).startsWith('khong ')
       ? `<div class="muted" style="font-size:10.5px;margin-top:2px">${esc(t.canCu)}</div>` : '';
     trainingDetailHtml = `<div class="tr-focus-box ${ev.status}">
-      <div>${icon} <b>${esc(sLabel)}</b>: ${esc(ev.label)}</div>
+      <div><b>${icon} ${esc(sLabel)}</b>: ${esc(ev.label)}</div>
       ${ev.trained ? `<div>${yrInfo}${dtInfo}</div>` : ''}
       ${ccInfo}
     </div>`;
@@ -980,11 +980,11 @@ function renderHrStaffRow(r) {
     <td style="font-size:0.78rem;">${esc(r.trinhDoChuyenMon || '') || '<span class="muted">Chưa nạp ĐT</span>'}${r.giayPhepKTVHTB ? `<br><span class="small muted">${esc(r.giayPhepKTVHTB)}</span>` : ''}</td>
     <td><div>${badges.join(' ')}</div>${trainingDetailHtml}</td>
     <td class="mono">${esc(r.cccd || '')}</td>
-    <td class="mono">${r.sdt ? `<a class="qs-call-btn" href="tel:${esc(r.sdt.replace(/\s+/g,''))}" title="Gọi trực tiếp từ điện thoại">📞 ${esc(r.sdt)}</a>` : ''}</td>
+    <td class="mono">${r.sdt ? `<a class="qs-call-btn" href="tel:${esc(r.sdt.replace(/\s+/g,''))}" title="Gọi trực tiếp từ điện thoại"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-phone"/></svg> ${esc(r.sdt)}</a>` : ''}</td>
     <td>
       <div class="hr-row-actions">
-        <button type="button" class="btn sm" data-mnv="${esc(r.mnv)}" onclick="openEditModal(this.dataset.mnv)">Sửa</button>
-        <button type="button" class="btn sm danger" data-mnv="${esc(r.mnv)}" title="Xóa nhân sự này" onclick="deleteHrRecord(this.dataset.mnv)">🗑️</button>
+        <button type="button" class="btn sm" data-mnv="${esc(r.mnv)}" onclick="openEditModal(this.dataset.mnv)"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-edit"/></svg> Sửa</button>
+        <button type="button" class="btn sm danger" data-mnv="${esc(r.mnv)}" title="Xóa nhân sự này" aria-label="Xóa nhân sự" onclick="deleteHrRecord(this.dataset.mnv)"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-trash"/></svg></button>
       </div>
     </td>
   </tr>`;
@@ -1028,14 +1028,14 @@ function renderHrCardItem(rawRec) {
       <div class="hr-pcard-prog-bar"><div class="hr-pcard-prog-fill ${progCls}" style="width:${pct}%"></div></div>
     </div>
     <div class="hr-pcard-stats">
-      <span class="pill ok">🟢 ${st.valid} đạt</span>
-      ${st.soon ? `<span class="pill soon">🟠 ${st.soon} sắp hạn</span>` : ''}
-      ${st.expired ? `<span class="pill expired">🔴 ${st.expired} quá hạn</span>` : ''}
-      ${st.untrained ? `<span class="pill">⚪ ${st.untrained} chưa ĐT</span>` : ''}
+      <span class="pill ok">✓ ${st.valid} đạt</span>
+      ${st.soon ? `<span class="pill soon">! ${st.soon} sắp hạn</span>` : ''}
+      ${st.expired ? `<span class="pill expired">✕ ${st.expired} quá hạn</span>` : ''}
+      ${st.untrained ? `<span class="pill">○ ${st.untrained} chưa ĐT</span>` : ''}
     </div>
     <div class="hr-pcard-foot">
-      <button type="button" class="btn sm teal" data-mnv="${esc(r.mnv)}" onclick="openHrCardCvByMnv(this.dataset.mnv)">🖼️ Xem CV</button>
-      <button type="button" class="btn sm" data-mnv="${esc(r.mnv)}" onclick="openEditModal(this.dataset.mnv)">✏️ Sửa hồ sơ</button>
+      <button type="button" class="btn sm teal" data-mnv="${esc(r.mnv)}" onclick="openHrCardCvByMnv(this.dataset.mnv)"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-image"/></svg> Xem CV</button>
+      <button type="button" class="btn sm" data-mnv="${esc(r.mnv)}" onclick="openEditModal(this.dataset.mnv)"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-edit"/></svg> Sửa hồ sơ</button>
     </div>
   </article>`;
 }
@@ -1050,9 +1050,17 @@ function renderMainTable() {
 
   pruneHrSelection();
   if (!records.length) {
-    const emptyMsg = 'Chưa có dữ liệu hồ sơ. Hãy bấm nút <b>"📂 Nạp danh sách Word / Excel (.docx, .xlsx)"</b> ngay phía trên để quét và tự động phân tầng nhân sự!';
-    if (tbody) tbody.innerHTML = `<tr><td colspan="10" style="text-align:center;color:var(--mu);padding:28px;">${emptyMsg}</td></tr>`;
-    if (cardsGrid) cardsGrid.innerHTML = `<div class="muted small" style="grid-column:1/-1;text-align:center;padding:28px;border:1px dashed var(--ln);border-radius:10px">${emptyMsg}</div>`;
+    const emptyBlock = `<div class="empty-state" style="grid-column:1/-1;border:0;background:transparent;padding:28px 16px">
+      <div class="empty-state-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-folder"/></svg></div>
+      <div class="empty-state-title">Chưa có hồ sơ nhân sự &amp; đào tạo</div>
+      <div class="empty-state-desc">Nạp danh sách Word / Excel (.docx, .xlsx) để hệ thống tự động quét 12 chuyên đề và phân tầng nhân sự.</div>
+      <div class="empty-state-act">
+        <button type="button" class="btn teal sm" onclick="document.getElementById('smartRosterInput')?.click()">Nạp danh sách Word / Excel</button>
+        <button type="button" class="btn sm" onclick="openEditModal()">+ Thêm nhân sự mới</button>
+      </div>
+    </div>`;
+    if (tbody) tbody.innerHTML = `<tr><td colspan="10">${emptyBlock}</td></tr>`;
+    if (cardsGrid) cardsGrid.innerHTML = emptyBlock;
     updateHrBulkBar([]);
     return;
   }
@@ -1062,8 +1070,13 @@ function renderMainTable() {
   updateHrBulkBar(filtered);
 
   if (!filtered.length) {
-    if (tbody) tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;color:var(--mu);padding:24px;">Không tìm thấy nhân sự khớp từ khóa lọc.</td></tr>';
-    if (cardsGrid) cardsGrid.innerHTML = '<div class="muted small" style="grid-column:1/-1;text-align:center;padding:24px;border:1px dashed var(--ln);border-radius:10px">Không tìm thấy nhân sự khớp từ khóa lọc.</div>';
+    const noMatchBlock = `<div class="empty-state" style="grid-column:1/-1;border:0;background:transparent;padding:24px 16px">
+      <div class="empty-state-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-search"/></svg></div>
+      <div class="empty-state-title">Không tìm thấy nhân sự phù hợp</div>
+      <div class="empty-state-desc">Thử xóa từ khóa tìm kiếm hoặc đặt lại bộ lọc chuyên đề / trạng thái hạn định.</div>
+    </div>`;
+    if (tbody) tbody.innerHTML = `<tr><td colspan="10">${noMatchBlock}</td></tr>`;
+    if (cardsGrid) cardsGrid.innerHTML = noMatchBlock;
     return;
   }
 
@@ -1114,7 +1127,7 @@ function renderMainTable() {
           </span>
           <span class="row center" style="gap:6px">
             ${statPills}
-            <button type="button" class="btn-grp-del" data-gkey="${esc(gKey)}" title="Xóa toàn bộ nhân sự trong tầng này" onclick="event.stopPropagation();deleteHrGroup(this.dataset.gkey)">🗑️ Xóa tầng</button>
+            <button type="button" class="btn-grp-del" data-gkey="${esc(gKey)}" title="Xóa toàn bộ nhân sự trong tầng này" onclick="event.stopPropagation();deleteHrGroup(this.dataset.gkey)"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-trash"/></svg> Xóa tầng</button>
           </span>
         </div>
       </td>

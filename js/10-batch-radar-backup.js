@@ -153,7 +153,12 @@ function renderRadar(filterMode = 'all') {
       <td class="mono"><strong>${item.retrain}</strong></td>
       <td style="font-size:0.78rem;">${item.canCu}</td>
     </tr>`;
-  }).join('') : '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:20px;">Không có mục nào thuộc nhóm lọc này.</td></tr>';
+  }).join('') : `<tr><td colspan="8"><div class="empty-state" style="border:0;background:transparent;padding:24px 12px">
+    <div class="empty-state-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-check"/></svg></div>
+    <div class="empty-state-title">${records.length ? 'Không có mục cảnh báo nào trong nhóm lọc này' : 'Chưa có dữ liệu hồ sơ đào tạo'}</div>
+    <div class="empty-state-desc">${records.length ? 'Tất cả chuyên đề và giấy phép thuộc bộ lọc đang chọn đều đạt chuẩn hạn định.' : 'Hãy nạp hồ sơ nhân sự ở Tab Hồ sơ & ĐT trước để hệ thống quét tự động hạn định 12 chuyên đề.'}</div>
+    ${records.length ? '' : '<div class="empty-state-act"><button type="button" class="btn teal sm" onclick="switchTab(\'search\')">Mở Hồ sơ &amp; Đào tạo</button></div>'}
+  </div></td></tr>`;
 }
 
 function quickCmd(text) {

@@ -161,8 +161,15 @@ function applyTheme(mode){
   if (mode === 'dark' || mode === 'light') root.setAttribute('data-theme', mode);
   else root.removeAttribute('data-theme');
   const isDark = mode === 'dark' || (!mode && typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.setAttribute('content', isDark ? '#0b1117' : '#ffffff');
   const btn = $('#btnThemeToggle');
-  if (btn) btn.textContent = isDark ? '☀️ Sáng' : '🌙 Tối';
+  if (btn) {
+    btn.innerHTML = `<svg class="ico" aria-hidden="true"><use href="#${isDark ? 'i-sun' : 'i-moon'}"/></svg>`;
+    const lbl = isDark ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối';
+    btn.title = lbl;
+    btn.setAttribute('aria-label', lbl);
+  }
 }
 
 function uid(){ return state.nextUid++; }

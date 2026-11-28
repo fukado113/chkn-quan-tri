@@ -753,7 +753,15 @@ function renderTeamBoard(shown, leaveDaysOf){
 
   if (!state.staff.length) {
     board.classList.add('single-team');
-    board.innerHTML = `<div class="team-card"><div class="team-empty" style="padding:32px 16px">Chưa có nhân sự nào. Hãy bấm <b>"+ Thêm nhân sự"</b>, <b>"📂 Nạp từ Excel"</b>, <b>"🔄 Lấy từ Hồ sơ ĐT"</b> hoặc <b>"Nạp đội mẫu (37 người)"</b> ở góc trên.</div></div>`;
+    board.innerHTML = `<div class="empty-state">
+      <div class="empty-state-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-users"/></svg></div>
+      <div class="empty-state-title">Chưa có danh sách nhân sự phân tổ</div>
+      <div class="empty-state-desc">Bắt đầu bằng cách thêm nhân sự mới, nạp bảng Excel đơn vị hoặc khởi tạo nhanh Đội mẫu 37 người để chia lịch 4 Tổ.</div>
+      <div class="empty-state-act">
+        <button type="button" class="btn primary" onclick="openStaffEditModal(null, 1)">+ Thêm nhân sự</button>
+        <button type="button" class="btn" onclick="document.getElementById('btnLoadSample').click()">Nạp đội mẫu (37 người)</button>
+      </div>
+    </div>`;
     return;
   }
 
@@ -812,8 +820,8 @@ function renderTeamBoard(shown, leaveDaysOf){
                 <option value="5"${p.team === 5 ? ' selected' : ''}>Hành chính</option>
                 <option value="0"${!p.team ? ' selected' : ''}>Chưa xếp</option>
               </select>
-              <button type="button" class="btn sm ghost tm-icon-btn" data-editstaff="${p.id}" title="Chỉnh sửa thông tin nhân sự">✏️</button>
-              <button type="button" class="btn sm ghost tm-icon-btn" data-delstaff="${p.id}" title="Xóa nhân sự khỏi danh sách" style="color:var(--bad)">🗑️</button>
+              <button type="button" class="btn sm ghost tm-icon-btn" data-editstaff="${p.id}" title="Chỉnh sửa thông tin nhân sự" aria-label="Chỉnh sửa ${esc(p.name)}"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-edit"/></svg></button>
+              <button type="button" class="btn sm ghost tm-icon-btn" data-delstaff="${p.id}" title="Xóa nhân sự khỏi danh sách" aria-label="Xóa ${esc(p.name)}" style="color:var(--bad)"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-trash"/></svg></button>
             </div>
           </div>`;
         }).join('')
@@ -1021,7 +1029,7 @@ function renderScheduleTab(){
       return `<div class="shift-box">
         <div class="shift-top no-print">
           <span class="shift-head"><span class="pill ${low ? 'bad' : 'ok'}">${eff.presentCount}/${sh.minH} người</span></span>
-          <button type="button" class="btn sm no-print" data-editshift="${d.iso}:${sIdx}">✏️ Tùy biến</button>
+          <button type="button" class="btn sm no-print" data-editshift="${d.iso}:${sIdx}"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-edit"/></svg>Tùy biến</button>
         </div>
         ${subNotes}
         <ul class="mem-list">${listItems}</ul>
@@ -1034,7 +1042,7 @@ function renderScheduleTab(){
           <summary style="font-size:13px">Quân số <span class="pill ${low ? 'bad' : 'ok'}">${eff.presentCount}/${sh.minH}</span></summary>
           <ul class="mem-list">${listItems}</ul>
         </details>
-        <button type="button" class="btn sm no-print" data-editshift="${d.iso}:${sIdx}">✏️ Tùy biến</button>
+        <button type="button" class="btn sm no-print" data-editshift="${d.iso}:${sIdx}"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-edit"/></svg>Tùy biến</button>
       </div>
       ${subNotes}
     </div>`;
@@ -1082,7 +1090,15 @@ function renderScheduleTab(){
   };
 
   if (!daysList.length){
-    $('#tblSched').innerHTML = `<tr><td class="muted" style="padding:28px;text-align:center">Chưa có lịch trực cho kỳ này. Hãy bấm nút <b>"⚡ Tạo / Cập nhật lịch trực"</b> phía trên.</td></tr>`;
+    $('#tblSched').innerHTML = `<tr><td style="padding:18px;border:0"><div class="empty-state">
+      <div class="empty-state-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-calendar"/></svg></div>
+      <div class="empty-state-title">Chưa khởi tạo lịch trực cho kỳ này</div>
+      <div class="empty-state-desc">Hệ thống sẽ tự chia 4 Tổ quay vòng Ngày → Đêm → Ra ca → Nghỉ và điều động tăng cường công bằng khi có người vắng.</div>
+      <div class="empty-state-act">
+        <button type="button" class="btn primary" onclick="document.getElementById('btnGenerateSched').click()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-bolt"/></svg>Tạo lịch trực ngay</button>
+        <button type="button" class="btn" onclick="document.getElementById('btnOpenImportDocx').click()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>Nhập từ Word / Excel</button>
+      </div>
+    </div></td></tr>`;
   } else {
     let h = `<thead><tr>
       <th style="width:112px">Ngày</th>
@@ -1109,7 +1125,7 @@ function renderScheduleTab(){
             <span>${fmtDM(d.iso)}<span class="muted" style="font-weight:500">/${String(o.y).slice(2)}</span></span>
           </div>
           <div style="margin-top:6px">
-            <button type="button" class="btn sm ghost no-print" data-togglelock="${d.iso}" title="Khóa / Mở khóa ngày này">${d.locked ? '🔒 Đã khóa' : '🔓 Mở'}</button>
+            <button type="button" class="btn sm ghost no-print" data-togglelock="${d.iso}" title="Khóa / Mở khóa ngày này"><svg class="ico ico-sm" aria-hidden="true"><use href="#${d.locked ? 'i-lock' : 'i-unlock'}"/></svg>${d.locked ? 'Đã khóa' : 'Mở'}</button>
           </div>
         </td>
         <td>${renderShiftCell(d, 0)}</td>
@@ -1139,7 +1155,7 @@ function renderScheduleTab(){
     .sort((a, b) => (evByPid.get(b.id).length - evByPid.get(a.id).length) || a.team - b.team);
   let stHtml = `<thead><tr><th>Họ và tên</th><th>Tổ</th><th>Nhóm</th><th>Số ca TC</th><th>Chi tiết các ngày đi tăng cường</th></tr></thead><tbody>`;
   if (!subRows.length){
-    stHtml += `<tr><td colspan="5" class="muted" style="text-align:center;padding:18px">Chưa phát sinh lượt tăng cường nào.</td></tr>`;
+    stHtml += `<tr><td colspan="5" class="muted" style="text-align:center;padding:18px">Chưa phát sinh lượt tăng cường nào trong kỳ này.</td></tr>`;
   } else {
     for (const p of subRows){
       const evs = evByPid.get(p.id).slice().sort((a, b) => a.d.localeCompare(b.d));
@@ -1172,7 +1188,14 @@ function renderScheduleCalendarView(daysList) {
   const wrap = document.getElementById('schedCalendarWrap');
   if (!wrap) return;
   if (!daysList || !daysList.length) {
-    wrap.innerHTML = '<div class="muted small" style="padding:24px;text-align:center;border:1px dashed var(--ln);border-radius:10px">Chưa có lịch trực. Hãy bấm <b>"⚡ Tạo / Cập nhật lịch trực"</b> để xem dạng Lịch tháng.</div>';
+    wrap.innerHTML = `<div class="empty-state">
+      <div class="empty-state-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-calendar"/></svg></div>
+      <div class="empty-state-title">Chưa có lịch trực để hiển thị Lịch tháng</div>
+      <div class="empty-state-desc">Hãy khởi tạo lịch trực 4 Tổ để theo dõi trực quan theo từng tuần và từng tháng.</div>
+      <div class="empty-state-act">
+        <button type="button" class="btn primary" onclick="document.getElementById('btnGenerateSched').click()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-bolt"/></svg>Tạo lịch trực ngay</button>
+      </div>
+    </div>`;
     return;
   }
 
@@ -1539,7 +1562,7 @@ function openStaffEditModal(pid = null, defaultTeam = null){
   const p = pid != null ? state.staff.find(x => x.id === Number(pid)) : null;
   esGroupManual = !!p;
   if (p) {
-    $('#seModalTitle').textContent = `✏️ Chỉnh sửa nhân sự — ${teamLabelText(p.team, true)}`;
+    $('#seModalTitle').textContent = `Chỉnh sửa nhân sự — ${teamLabelText(p.team, true)}`;
     $('#esStaffId').value = String(p.id);
     $('#esName').value = p.name || '';
     $('#esCode').value = p.code || '';
@@ -1556,7 +1579,7 @@ function openStaffEditModal(pid = null, defaultTeam = null){
       const f = uiState.hrTeamFilter;
       t = (f === '1' || f === '2' || f === '3' || f === '4' || f === '5' || f === '0') ? Number(f) : 1;
     }
-    $('#seModalTitle').textContent = `➕ Thêm nhân sự vào ${teamLabelText(t)}`;
+    $('#seModalTitle').textContent = `Thêm nhân sự vào ${teamLabelText(t)}`;
     $('#esStaffId').value = '';
     $('#esName').value = '';
     $('#esCode').value = '';
