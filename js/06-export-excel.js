@@ -947,7 +947,7 @@ async function exportIntoUnitTemplateXlsx(){
   await setEntryText(z.get('xl/workbook.xml'), serXml(wb));
 
   const outName = tpl.name.replace(/\.xlsx$/i, '') + `_T${pad2(att.m)}_${att.y}.xlsx`;
-  downloadBlob(writeZip(z), outName);
+  downloadBlob(writeZip(z), outName, 'schedExport', { fromUnitTemplate: true });
   if (unmatchedNames.length){
     alert(`Đã tải file "${outName}" (${matchedCount} nhân sự được điền).\nLưu ý: Có ${unmatchedNames.length} nhân sự trên app chưa có dòng tương ứng trong File Mẫu: ${unmatchedNames.join(', ')}.`);
   }

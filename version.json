@@ -1,5 +1,5 @@
 {
-  "version": "2.1.2",
-  "build": "2026-11-29.4",
-  "notes": "Giữ nguyên tô màu đại diện theo Tổ khi xuất Excel (cả Mẫu độc lập & File Mẫu đơn vị bị đảo thứ tự tên)"
+  "version": "2.1.3",
+  "build": "2026-11-29.5",
+  "notes": "Thêm nút Cập nhật biểu mẫu đơn vị mới ngay tại Tab 3, Tab 4 và hộp thoại Xuất & Chia sẻ"
 }

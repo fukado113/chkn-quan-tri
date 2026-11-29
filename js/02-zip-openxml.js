@@ -95,11 +95,11 @@ function downloadBlobRaw(blob, filename){
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 
-function downloadBlob(blob, filename, driveFolderKey = 'schedExport'){
+function downloadBlob(blob, filename, driveFolderKey = 'schedExport', exportOpts = null){
   const isMobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '') || (typeof window !== 'undefined' && window.innerWidth <= 768);
   const driveReady = typeof isDriveBridgeConfigured === 'function' && isDriveBridgeConfigured();
   if (typeof openSmartExportModal === 'function' && (isMobile || driveReady)) {
-    openSmartExportModal(blob, filename, driveFolderKey);
+    openSmartExportModal(blob, filename, driveFolderKey, exportOpts);
     return;
   }
   downloadBlobRaw(blob, filename);

@@ -13,14 +13,16 @@ function blobToBase64(blob) {
   });
 }
 
-function openSmartExportModal(blob, filename, driveFolderKey = 'schedExport') {
-  pendingSmartExport = { blob, filename, driveFolderKey };
+function openSmartExportModal(blob, filename, driveFolderKey = 'schedExport', exportOpts = null) {
+  pendingSmartExport = { blob, filename, driveFolderKey, exportOpts: exportOpts || null };
   const fnEl = document.getElementById('seFileName');
   const szEl = document.getElementById('seFileSize');
   const drvBtn = document.getElementById('btnSeDrive');
   const drvDesc = document.getElementById('seDriveTargetDesc');
   const shareBtn = document.getElementById('btnSeShare');
   const resBox = document.getElementById('seResultBox');
+  const updTplBtn = document.getElementById('btnSeUpdateTemplate');
+  const updTplSub = document.getElementById('seUpdateTemplateSub');
 
   if (fnEl) fnEl.textContent = filename;
   if (szEl) szEl.textContent = fmtBytesKB(blob.size || 0);
@@ -34,6 +36,15 @@ function openSmartExportModal(blob, filename, driveFolderKey = 'schedExport') {
   if (drvBtn) drvBtn.style.opacity = isDriveBridgeConfigured() ? '1' : '0.72';
   const canShareFiles = !!(navigator.share && typeof File !== 'undefined' && (!navigator.canShare || navigator.canShare({ files: [new File([blob], filename, { type: blob.type || 'application/octet-stream' })] })));
   if (shareBtn) shareBtn.hidden = !canShareFiles;
+
+  const isUnitTpl = !!(exportOpts && exportOpts.fromUnitTemplate);
+  if (updTplBtn) updTplBtn.hidden = !isUnitTpl;
+  if (updTplSub && isUnitTpl) {
+    const curTplName = (typeof state !== 'undefined' && state.template && state.template.name) ? state.template.name : '';
+    updTplSub.textContent = curTplName
+      ? `Đang dùng mẫu: ${curTplName} — bấm để chọn file mẫu mới & xuất lại ngay`
+      : 'Chọn file .xlsx mẫu mới của đơn vị & tự xuất lại ngay';
+  }
 
   document.getElementById('smartExportModal')?.classList.add('open');
 }
@@ -568,8 +579,8 @@ async function triggerPwaInstall() {
   const btn = document.getElementById('btnInstallPwa');
   if (btn) btn.hidden = true;
 }
-const APP_VERSION = '2.1.2';
-const APP_BUILD = '2026-11-29.4';
+const APP_VERSION = '2.1.3';
+const APP_BUILD = '2026-11-29.5';
 const PWA_INDEX_SIG_KEY = 'chkn_pwa_index_sig_v1';
 const isHttpHosted = typeof location !== 'undefined' && /^https?:/i.test(location.protocol || '');
 let swRegistration = null;

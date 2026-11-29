@@ -1542,13 +1542,21 @@ function renderTemplateStatus(){
   const box = $('#tplStatusBox');
   const btnExp = $('#btnExportFromTemplate');
   const btnForget = $('#btnForgetTemplate');
+  const btnPick = $('#btnPickTemplate');
+  const btnUpdAtt = $('#btnUpdateUnitTemplateAtt');
   if (tpl.error){
     box.innerHTML = `<div class="msg bad small">${esc(tpl.error)}</div>`;
-    btnExp.disabled = true; btnForget.hidden = true; return;
+    btnExp.disabled = true; btnForget.hidden = true;
+    if (btnPick) btnPick.innerHTML = `<svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>Chọn file .xlsx Mẫu gốc`;
+    if (btnUpdAtt) btnUpdAtt.hidden = true;
+    return;
   }
   if (!tpl.buf){
     box.innerHTML = `<div class="msg info small">Chưa lưu File Mẫu gốc nào. Hãy chọn file <code>.xlsx</code> có sẵn sheet <b>Mau 1</b> &amp; <b>Mau 3</b> của đơn vị (hoặc dùng ngay <b>Chế độ A</b> bên trái để xuất bảng chấm công mới mà không cần file mẫu).</div>`;
-    btnExp.disabled = true; btnForget.hidden = true; return;
+    btnExp.disabled = true; btnForget.hidden = true;
+    if (btnPick) btnPick.innerHTML = `<svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>Chọn file .xlsx Mẫu gốc`;
+    if (btnUpdAtt) btnUpdAtt.hidden = true;
+    return;
   }
   const matched = state.staff.filter(p => p.active && (matchPersonToTemplateRoster(p, tpl.roster1) || matchPersonToTemplateRoster(p, tpl.roster3))).length;
   box.innerHTML = `<div class="row center">
@@ -1559,6 +1567,11 @@ function renderTemplateStatus(){
   </div>`;
   btnExp.disabled = matched === 0;
   btnForget.hidden = false;
+  if (btnPick) btnPick.innerHTML = `<svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>Cập nhật biểu mẫu đơn vị mới`;
+  if (btnUpdAtt){
+    btnUpdAtt.hidden = false;
+    btnUpdAtt.title = `Đang dùng mẫu: ${tpl.name} — bấm để chọn file .xlsx biểu mẫu đơn vị mới thay thế`;
+  }
 }
 
 function renderAll(){
@@ -2041,16 +2054,33 @@ $('#txtAttNote').oninput = e => { state.noteText = e.target.value; state.noteEdi
 $('#btnResetNote').onclick = () => { state.noteEdited = false; saveState(); renderAttendanceTab(); showToast('Đã tạo lại nội dung Ghi chú tự động'); };
 $('#btnQuickExportStandalone').onclick = exportStandaloneAttendanceXlsx;
 $('#btnQuickExportTemplate').onclick = exportIntoUnitTemplateXlsx;
+let reexportTemplateAfterPick = false;
+function triggerUpdateUnitTemplate(reexportAfter = false){
+  reexportTemplateAfterPick = !!reexportAfter;
+  if (typeof closeSmartExportModal === 'function') closeSmartExportModal();
+  const inp = $('#inpTemplateFile');
+  if (inp) inp.click();
+}
+if ($('#btnUpdateUnitTemplateAtt')) $('#btnUpdateUnitTemplateAtt').onclick = () => triggerUpdateUnitTemplate(false);
 
 // Tab 4: Xuất file & Sao lưu
 $('#inpUnitName').oninput = e => { state.config.unitName = e.target.value; saveState(); };
 $('#btnExportStandaloneFull').onclick = exportStandaloneAttendanceXlsx;
-$('#btnPickTemplate').onclick = () => $('#inpTemplateFile').click();
+$('#btnPickTemplate').onclick = () => triggerUpdateUnitTemplate(false);
 $('#inpTemplateFile').onchange = async e => {
   const f = e.target.files[0]; e.target.value = '';
+  const shouldReexport = reexportTemplateAfterPick;
+  reexportTemplateAfterPick = false;
   if (!f) return;
-  try { await tryRegisterTemplateBuffer(f.name, await f.arrayBuffer(), false); showToast('Đã lưu File Mẫu đơn vị thành công'); }
-  catch (err) { state.template.error = err.message || String(err); renderTemplateStatus(); }
+  try {
+    await tryRegisterTemplateBuffer(f.name, await f.arrayBuffer(), false);
+    showToast(`Đã cập nhật biểu mẫu đơn vị: ${f.name}`);
+    if (shouldReexport) await exportIntoUnitTemplateXlsx();
+  } catch (err) {
+    state.template.error = err.message || String(err);
+    renderTemplateStatus();
+    alert('Không thể nạp biểu mẫu đơn vị: ' + (err.message || String(err)));
+  }
 };
 $('#btnForgetTemplate').onclick = async () => {
   state.template = { name: '', buf: null, sheets: null, layout1: null, layout3: null, roster1: [], roster3: [], hiddenCount: 0, titleMonth: null, noteCell: null, oldNote: '', error: '' };

@@ -115,7 +115,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.1.2</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.1.3</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -558,6 +558,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
           <button class="btn primary" type="button" id="btnUploadManualSchedAtt" title="Tải lên file lịch trực thủ công (Word/Excel/CSV) để App tự chấm công ngay không cần tạo lịch ở Bước 2"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>Up lịch trực thủ công</button>
           <button class="btn teal" type="button" id="btnQuickExportStandalone"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-download"/></svg>Xuất Excel Đủ Mẫu 1·2·3</button>
           <button class="btn" type="button" id="btnQuickExportTemplate"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>Điền vào File Mẫu Đơn vị</button>
+          <button class="btn ghost sm" type="button" id="btnUpdateUnitTemplateAtt" hidden title="Chọn file .xlsx biểu mẫu đơn vị mới để thay thế mẫu đang lưu"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>Cập nhật biểu mẫu</button>
         </div>
       </div>
 
@@ -1478,6 +1479,10 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
           <span class="ec-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-download"/></svg></span>
           <span><b>Tải về bộ nhớ máy</b><br><span class="small muted">Lưu file trực tiếp vào thư mục Downloads của thiết bị</span></span>
         </button>
+        <button type="button" class="export-choice-btn" id="btnSeUpdateTemplate" onclick="triggerUpdateUnitTemplate(true)" hidden>
+          <span class="ec-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span>
+          <span><b>Cập nhật biểu mẫu đơn vị mới &amp; xuất lại</b><br><span class="small muted" id="seUpdateTemplateSub">Chọn file .xlsx mẫu mới của đơn vị khi biểu mẫu có thay đổi</span></span>
+        </button>
       </div>
       <div id="seResultBox" class="drive-status-banner" style="display:none"></div>
     </div>
@@ -1611,7 +1616,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();openTrainingHistoryModal()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-clock"/></svg></span><span><span class="qa-t">Lịch sử cập nhật ĐT (<span class="tr-hist-count-badge">0</span>)</span><span class="qa-s">Xem ai vừa cập nhật &amp; xóa nhanh</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('radar')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-alert"/></svg></span><span><span class="qa-t">8. Radar hết hạn</span><span class="qa-s">Theo dõi quá hạn/sắp hạn</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('sync')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-cloud"/></svg></span><span><span class="qa-t">9. Drive &amp; Sao lưu</span><span class="qa-s">Đồng bộ &amp; cấu hình PIN</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.1.2</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.1.3</span></span></button>
       </div>
     </div>
   </div>
