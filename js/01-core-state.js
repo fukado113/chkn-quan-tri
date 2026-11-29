@@ -137,7 +137,7 @@ const state = {
 };
 
 const uiState = {
-  hrTeamFilter: 'all',
+  hrTeamFilter: '1',
   hrViewMode: 'teams',
   schedFind: '',
   attTeamFilter: 'all',

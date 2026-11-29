@@ -1051,10 +1051,14 @@ tr.hr-row-selected td{background:rgba(220,38,38,.06) !important}
   align-items:center;
   justify-content:space-between;
   gap:8px;
-  padding:8px 10px;
+  padding:9px 12px;
   border-bottom:1px solid var(--ln-soft);
   transition:background 100ms linear, opacity 120ms ease;
+  flex-wrap:wrap;
 }
+.team-st-zone .tm-main{min-width:190px}
+.team-st-zone .tm-actions{margin-left:auto;flex-wrap:nowrap}
+.team-st-zone .tm-move-sel{max-width:96px}
 .tm-row[draggable="true"]{cursor:grab}
 .tm-row[draggable="true"]:active{cursor:grabbing}
 .tm-row.dragging{opacity:.42;background:var(--brand-bg)}

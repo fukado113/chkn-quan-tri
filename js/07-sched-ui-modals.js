@@ -834,8 +834,8 @@ function renderTeamBoard(shown, leaveDaysOf){
             <button type="button" class="st-qbtn q2${st === 'Trạm 2' ? ' active' : ''}" data-quickstation="${p.id}:Trạm 2" title="Gán vào Trạm 2">T2</button>
           </span>` : ''}
           <select class="tm-move-sel" data-quickteam="${p.id}" title="Chuyển nhanh sang tổ khác" aria-label="Chuyển tổ cho ${esc(p.name)}">
-            ${[1, 2, 3, 4].map(n => `<option value="${n}"${p.team === n ? ' selected' : ''}>${esc(teamLabelText(n, true))}</option>`).join('')}
-            <option value="5"${p.team === 5 ? ' selected' : ''}>Hành chính</option>
+            ${[1, 2, 3, 4].map(n => `<option value="${n}"${p.team === n ? ' selected' : ''} title="${esc(teamLabelText(n))}">Tổ ${n}</option>`).join('')}
+            <option value="5"${p.team === 5 ? ' selected' : ''}>HC</option>
             <option value="0"${!p.team ? ' selected' : ''}>Chưa xếp</option>
           </select>
           <button type="button" class="btn sm ghost tm-icon-btn" data-editstaff="${p.id}" title="Chỉnh sửa thông tin nhân sự" aria-label="Chỉnh sửa ${esc(p.name)}"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-edit"/></svg></button>
@@ -907,16 +907,17 @@ function renderHrTab(){
     ? `<div class="msg warn small">Phát hiện <b>${dups.length} cặp nhân sự trùng khít họ tên</b>: ${dups.map(g => `<b>${esc(g[0].name)}</b> (${g.map(x => esc(x.code || 'Tổ ' + x.team)).join(', ')})`).join('; ')}. Hệ thống quản lý bằng ID riêng và tự gắn [Mã NV / Tổ] cạnh tên để không bao giờ nhầm lẫn!</div>`
     : '';
 
-  // Thống kê nhanh 4 Tổ (click để lọc nhanh — bám theo tên Tổ trưởng)
+  // Thống kê nhanh 4 Tổ (click để chọn nhanh từng Tổ — bám theo tên Tổ trưởng)
+  if (!uiState.hrTeamFilter || uiState.hrTeamFilter === 'all') uiState.hrTeamFilter = '1';
   const curTf = uiState.hrTeamFilter;
   const boxes = [1, 2, 3, 4].map(t => {
     const m = activeList.filter(p => p.team === t);
     const brk = ['CB', 'TT', 'LX', 'NV'].map(k => `${k}:${m.filter(x => x.group === k).length}`).join(' · ');
-    return `<div class="stat-box clickable ${curTf === String(t) ? 'active' : ''}" data-hrteam="${t}" title="Click để lọc riêng ${esc(teamLabelText(t))}"><div class="k">${esc(teamLabelText(t, true))}</div><div class="v">${m.length} người</div><div class="s">${brk} · ATVSV: ${m.filter(x => x.atv).length}</div></div>`;
+    return `<div class="stat-box clickable ${curTf === String(t) ? 'active' : ''}" data-hrteam="${t}" title="Click để mở ${esc(teamLabelText(t))}"><div class="k">${esc(teamLabelText(t, true))}</div><div class="v">${m.length} người</div><div class="s">${brk} · ATVSV: ${m.filter(x => x.atv).length}</div></div>`;
   });
   const hcCount = activeList.filter(p => p.team === 5).length;
   const unCount = activeList.filter(p => !p.team || p.team === 0).length;
-  boxes.push(`<div class="stat-box clickable ${curTf === 'all' ? 'active' : ''}" data-hrteam="all" title="Click để xem tất cả nhân sự"><div class="k">Tổng toàn Đội</div><div class="v">${activeList.length} người</div><div class="s">ATVSV: ${activeList.filter(x => x.atv).length}${hcCount ? ` · HC: ${hcCount}` : ''}${unCount ? ` · Chưa xếp: ${unCount}` : ''}</div></div>`);
+  boxes.push(`<div class="stat-box" title="Tổng quân số toàn Đội đang hoạt động"><div class="k">Tổng toàn Đội</div><div class="v">${activeList.length} người</div><div class="s">ATVSV: ${activeList.filter(x => x.atv).length}${hcCount ? ` · HC: ${hcCount}` : ''}${unCount ? ` · Chưa xếp: ${unCount}` : ''}</div></div>`);
   $('#hrStats').innerHTML = boxes.join('');
 
   $$('#hrTeamPills [data-hrteam]').forEach(btn => {
@@ -2376,7 +2377,7 @@ $('#hrViewToggle')?.addEventListener('click', e => {
 $('#hrStats').addEventListener('click', e => {
   const box = e.target.closest('[data-hrteam]');
   if (!box) return;
-  uiState.hrTeamFilter = uiState.hrTeamFilter === box.dataset.hrteam ? 'all' : box.dataset.hrteam;
+  uiState.hrTeamFilter = box.dataset.hrteam;
   renderHrTab();
 });
 $('#hrTeamBoard')?.addEventListener('click', e => {

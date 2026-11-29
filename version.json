@@ -1,5 +1,5 @@
 {
-  "version": "2.2.5",
-  "build": "2026-11-29.11",
-  "notes": "Sửa lỗi chia tăng cường Tổ trưởng kiêm ATVSV (TT+ATVSV) và sửa lỗi nhảy pha quay vòng 4 Tổ sau ngày khóa lịch"
+  "version": "2.2.6",
+  "build": "2026-11-29.12",
+  "notes": "Bỏ chế độ xem 'Tất cả' ở Tab 1, hiển thị rộng rãi từng Tổ 1–4 với 2 cột Trạm 1 / Trạm 2 kéo thả mượt"
 }
