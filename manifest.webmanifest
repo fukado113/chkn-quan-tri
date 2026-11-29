@@ -1,14 +1,17 @@
 {
+  "id": "./index.html",
   "name": "Quản trị Đội Cứu Hỏa Khẩn Nguy (CHKN)",
   "short_name": "Quản trị CHKN",
-  "description": "Lịch trực 4 tổ, Chấm công Mẫu 1·2·3, Hồ sơ Đào tạo, Hộp thư Quyết định tự động & Đồng bộ Google Drive.",
+  "description": "Lịch trực 4 tổ, Chấm công Mẫu 1·2·3, Hồ sơ Đào tạo, Bảo mật AES-256, Hộp thư Quyết định tự động & Đồng bộ Google Drive 2 chiều.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
   "orientation": "any",
   "background_color": "#f3f5f8",
   "theme_color": "#0f766e",
   "lang": "vi",
+  "categories": ["productivity", "business", "utilities"],
   "icons": [
     {
       "src": "./icons/icon-192.png",
@@ -21,6 +24,32 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Lịch trực 4 Tổ",
+      "short_name": "Lịch trực",
+      "url": "./index.html#sched",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Bảng Chấm Công",
+      "short_name": "Chấm công",
+      "url": "./index.html#att",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Hồ sơ Nhân sự & Đào tạo",
+      "short_name": "Hồ sơ ĐT",
+      "url": "./index.html#search",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Đồng bộ Drive & Bảo mật",
+      "short_name": "Drive & Bảo mật",
+      "url": "./index.html#sync",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
     }
   ]
 }

@@ -2105,6 +2105,6 @@ $('#inpRestoreJson').onchange = async e => {
   renderAll();
   try {
     const savedTpl = await loadTemplateFromIdb();
-    if (savedTpl && savedTpl.buf) await tryRegisterTemplateBuffer(savedTpl.name, savedTpl.buf, true);
+    if (savedTpl && savedTpl.buf) await tryRegisterTemplateBuffer(savedTpl.name, savedTpl.buf, true, { silentSync: true });
   } catch (e) {}
 })();

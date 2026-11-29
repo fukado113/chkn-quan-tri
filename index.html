@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' https: data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.sheetjs.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://cdn.sheetjs.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self';">
 <meta name="theme-color" content="#ffffff">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -98,6 +99,9 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="btn sm teal" id="btnTopDriveSync" onclick="quickDriveSyncAction()" title="Đồng bộ dữ liệu 2 chiều với Google Drive (hoặc mở cấu hình Drive)">
           <svg class="ico ico-sm" aria-hidden="true"><use href="#i-cloud"/></svg><span id="topDriveLabel">Drive</span>
         </button>
+        <button type="button" class="btn sm ghost" id="btnQuickLock" onclick="lockAppNow('manual')" hidden title="Khóa nhanh màn hình ứng dụng ngay lập tức">
+          🔒 <span class="qs-txt">Khóa</span>
+        </button>
         <button type="button" class="btn sm top-update-btn" id="btnTopUpdate" onclick="applyAppUpdate()" hidden title="Đã có phiên bản mới — bấm để cập nhật ngay">
           <span class="upd-dot" aria-hidden="true"></span><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg><span class="qs-txt">Cập nhật</span>
         </button>
@@ -115,7 +119,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.1.3</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.2.0</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -1255,6 +1259,111 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
       <div id="driveBackupsList" class="small muted">Kết nối Google Drive để xem và khôi phục các bản sao lưu theo ngày trong <code>02_SaoLuu_DinhKy/</code>.</div>
     </div>
 
+    <!-- TRUNG TÂM BẢO MẬT 4 LỚP · MÃ HÓA AES-256 · QUẢN LÝ THIẾT BỊ · KHÔI PHỤC TOÀN PHẦN -->
+    <div class="card" id="securityCenterCard">
+      <div class="card-h">
+        <div class="card-title-group">
+          <h2>🔐 Trung tâm Bảo mật 4 lớp, Mã hóa AES-256 &amp; Khôi phục Đa Thiết Bị</h2>
+          <p class="muted small">Bảo vệ dữ liệu CCCD, hồ sơ &amp; chấm công bằng <b>Khóa ứng dụng</b>, <b>Mã hóa đầu-cuối AES-256-GCM</b> trên Google Drive, <b>Thu hồi thiết bị từ xa</b> khi mất điện thoại và <b>Gói Khôi phục Toàn phần (.chknbackup)</b> đủ 4 tầng (Core + Ảnh 3×4 + Biểu mẫu đơn vị).</p>
+        </div>
+        <div class="row center">
+          <span class="badge" id="secVaultBadge">Bảo mật: Chưa bật</span>
+        </div>
+      </div>
+
+      <!-- Khung thiết lập lần đầu -->
+      <div id="secSetupBox" class="panel-band">
+        <b>Bật Khóa Ứng dụng &amp; Mã hóa AES-256-GCM cho Google Drive</b>
+        <div class="grid-2" style="gap:10px;margin-top:8px">
+          <div class="field">
+            <label for="inpSecNewPass1">Mật khẩu bảo mật (tối thiểu 6 ký tự)</label>
+            <input type="password" id="inpSecNewPass1" placeholder="Nhập mật khẩu quản trị riêng của bạn..." autocomplete="new-password" />
+          </div>
+          <div class="field">
+            <label for="inpSecNewPass2">Nhập lại mật khẩu bảo mật</label>
+            <input type="password" id="inpSecNewPass2" placeholder="Nhập lại để xác nhận..." autocomplete="new-password" />
+          </div>
+        </div>
+        <div class="row center between" style="margin-top:10px;gap:10px;flex-wrap:wrap">
+          <label class="chk small"><input type="checkbox" id="chkSecEncryptDrive" checked onchange="saveSecurityPreferencesUi()" /> Mã hóa đầu-cuối AES-256 trước khi đẩy lên Google Drive</label>
+          <label class="fld" style="min-width:170px">Tự khóa khi nhàn rỗi
+            <select id="selSecIdleMinutes" onchange="saveSecurityPreferencesUi()">
+              <option value="5">Sau 5 phút</option>
+              <option value="10" selected>Sau 10 phút (Khuyên dùng)</option>
+              <option value="15">Sau 15 phút</option>
+              <option value="30">Sau 30 phút</option>
+              <option value="0">Không tự khóa</option>
+            </select>
+          </label>
+          <button type="button" class="btn teal" onclick="handleEnableSecurityVaultUi()">🔐 Kích hoạt Bảo mật &amp; Sinh Mã Khôi Phục</button>
+        </div>
+      </div>
+
+      <!-- Khung khi đã bật bảo mật -->
+      <div id="secActiveBox" class="panel-band" hidden>
+        <div class="row center between" style="gap:8px;flex-wrap:wrap">
+          <div>
+            <b>✅ Két bảo mật AES-256-GCM đang hoạt động</b>
+            <div class="small muted">Dữ liệu trên Google Drive được mã hóa đầu-cuối. Máy mới đăng nhập chỉ cần nhập Mật khẩu hoặc Mã Khôi Phục 24 ký tự là giải mã &amp; khôi phục đủ 100%.</div>
+          </div>
+          <div class="row center" style="gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn sm teal" onclick="lockAppNow('manual')">🔒 Khóa ngay</button>
+            <button type="button" class="btn sm" onclick="handleChangeSecurityPassUi()">🔑 Đổi mật khẩu</button>
+            <button type="button" class="btn sm ghost" onclick="handleDisableSecurityVaultUi()">Tắt bảo mật</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Hiển thị Mã Khôi Phục Khẩn Cấp 24 ký tự -->
+      <div id="secRecoveryKeyDisplay" class="sec-recovery-box" hidden>
+        <div><b>⚠️ QUAN TRỌNG — HÃY LƯU NGAY MÃ KHÔI PHỤC KHẨN CẤP 24 KÝ TỰ:</b></div>
+        <div class="small">Dùng mã này để mở khóa và đặt lại mật khẩu nếu bạn quên mật khẩu bảo mật (không bao giờ mất dữ liệu đã mã hóa trên Drive):</div>
+        <div class="row center" style="gap:8px;margin-top:6px;flex-wrap:wrap">
+          <code id="secRecoveryKeyCode" class="sec-rk-code">—</code>
+          <button type="button" class="btn sm teal" onclick="copyRecoveryKeyCode()">📋 Copy Mã Khôi Phục</button>
+        </div>
+      </div>
+
+      <!-- Ghép nối thiết bị mới & Quản lý thiết bị đang đăng nhập -->
+      <div class="panel-band" style="margin-top:12px">
+        <div class="row center between" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
+          <div>
+            <b>📱 Quản lý Thiết bị đăng nhập &amp; Ghép nối nhanh (1 chạm)</b>
+            <div class="small muted">Mỗi PC/điện thoại dùng mã định danh riêng — mất máy có thể <b>Thu hồi quyền từ xa</b> ngay lập tức mà không ảnh hưởng các máy khác.</div>
+          </div>
+          <div class="row center" style="gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn sm teal" onclick="generateDevicePairingCodeUi()">➕ Tạo mã ghép nối máy mới (5 phút)</button>
+            <button type="button" class="btn sm" onclick="refreshPairedDevicesUi()">↻ Tải danh sách máy</button>
+          </div>
+        </div>
+        <div id="secPairingCodeBox" class="drive-status-banner ok" hidden style="margin-bottom:8px"></div>
+        <div class="row center" style="gap:6px;margin-bottom:10px;flex-wrap:wrap">
+          <input type="text" id="inpRedeemPairBundle" placeholder="Trên máy mới: dán chuỗi CHKN-PAIR:... để đăng nhập nhanh &amp; tự khôi phục 100%..." style="flex:1;min-width:240px" />
+          <button type="button" class="btn sm primary" onclick="redeemDevicePairingUi()">🔗 Ghép nối máy này ngay</button>
+        </div>
+        <div id="secDevicesList" class="small muted">Kết nối Google Drive Bridge v2.0 để xem danh sách thiết bị đang đăng nhập.</div>
+      </div>
+
+      <!-- Gói Khôi Phục Toàn Phần & Xóa sạch máy công cộng -->
+      <div class="panel-band" style="margin-top:12px">
+        <div class="row center between" style="gap:10px;flex-wrap:wrap">
+          <div>
+            <b>📦 Gói Khôi phục Khẩn cấp Toàn phần (<code>.chknbackup</code>) &amp; An toàn Máy dùng chung</b>
+            <div class="small muted">Gồm trọn bộ 4 tầng: Hồ sơ + Lịch trực/Chấm công + Ảnh thẻ 3×4 + Biểu mẫu đơn vị <code>.xlsx</code> (tự mã hóa AES-256 nếu đã bật bảo mật).</div>
+          </div>
+          <div class="row center" style="gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn sm teal" onclick="exportFullRecoveryKit()">📦 Xuất Gói Khôi phục (.chknbackup)</button>
+            <label class="btn sm" style="cursor:pointer">📥 Khôi phục từ .chknbackup<input type="file" id="inpFullRecoveryKit" accept=".chknbackup,.json" hidden onchange="if(this.files[0]){importFullRecoveryKitFile(this.files[0]);this.value='';}" /></label>
+            <button type="button" class="btn sm danger" onclick="wipeLocalDeviceSafely()">🧹 Đăng xuất &amp; Xóa sạch máy này</button>
+          </div>
+        </div>
+        <details style="margin-top:10px">
+          <summary class="small muted" style="cursor:pointer;font-weight:600">📜 Nhật ký bảo mật &amp; truy cập thiết bị (Audit Log)</summary>
+          <div id="secAuditLogList" class="small muted" style="margin-top:6px">Chưa tải nhật ký (cần Bridge v2.0).</div>
+        </details>
+      </div>
+    </div>
+
     <div class="card">
       <div class="card-h">
         <div class="card-title-group">
@@ -1616,7 +1725,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();openTrainingHistoryModal()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-clock"/></svg></span><span><span class="qa-t">Lịch sử cập nhật ĐT (<span class="tr-hist-count-badge">0</span>)</span><span class="qa-s">Xem ai vừa cập nhật &amp; xóa nhanh</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('radar')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-alert"/></svg></span><span><span class="qa-t">8. Radar hết hạn</span><span class="qa-s">Theo dõi quá hạn/sắp hạn</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('sync')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-cloud"/></svg></span><span><span class="qa-t">9. Drive &amp; Sao lưu</span><span class="qa-s">Đồng bộ &amp; cấu hình PIN</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.1.3</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.2.0</span></span></button>
       </div>
     </div>
   </div>
@@ -1643,6 +1752,35 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
   </div>
 </div>
 
+<!-- MÀN HÌNH KHÓA BẢO MẬT ỨNG DỤNG (AES-256-GCM + MÃ KHÔI PHỤC 24 KÝ TỰ) -->
+<div class="sec-lock-overlay no-print" id="securityLockOverlay" hidden role="dialog" aria-modal="true" aria-label="Mở khóa ứng dụng CHKN">
+  <div class="sec-lock-card">
+    <div class="sec-lock-ico" aria-hidden="true">🔐</div>
+    <h2 style="margin:0;font-size:18px">Quản trị Đội CHKN — Đã khóa bảo mật</h2>
+    <p class="small muted" id="secLockSubtitle" style="margin:4px 0 0;line-height:1.45">Nhập Mật khẩu bảo mật để mở khóa dữ liệu quản trị.</p>
+    <form onsubmit="handleUnlockSubmit(event)" style="display:flex;flex-direction:column;gap:10px;width:100%;margin-top:12px">
+      <input type="password" id="inpSecUnlockPass" placeholder="Nhập Mật khẩu bảo mật..." autocomplete="current-password" required />
+      <div id="secLockError" class="small" style="color:var(--err);font-weight:600" hidden></div>
+      <button type="submit" class="btn teal" style="justify-content:center;min-height:42px">🔓 Mở khóa &amp; Tiếp tục làm việc</button>
+    </form>
+    <div class="row center between" style="width:100%;margin-top:10px;gap:8px;flex-wrap:wrap">
+      <button type="button" class="btn sm ghost" onclick="toggleLockRecoveryPanel()">🔑 Quên mật khẩu? Dùng Mã Khôi Phục 24 ký tự</button>
+      <button type="button" class="btn sm danger" id="btnSecLockWipe" onclick="wipeLocalDeviceSafely()" hidden>🧹 Xóa dữ liệu máy này</button>
+    </div>
+    <div id="secLockRecoveryWrap" class="panel-band" hidden style="width:100%;margin-top:10px;text-align:left">
+      <div class="field">
+        <label for="inpSecRecoveryKey">Mã Khôi Phục 24 ký tự (XXXX-XXXX-...)</label>
+        <input type="text" id="inpSecRecoveryKey" placeholder="Dán Mã Khôi Phục 24 ký tự..." style="font-family:monospace;text-transform:uppercase" />
+      </div>
+      <div class="field" style="margin-top:8px">
+        <label for="inpSecRecoveryNewPass">Đặt Mật khẩu bảo mật mới (tối thiểu 6 ký tự)</label>
+        <input type="password" id="inpSecRecoveryNewPass" placeholder="Nhập mật khẩu mới..." autocomplete="new-password" />
+      </div>
+      <button type="button" class="btn sm teal" style="margin-top:8px;width:100%;justify-content:center" onclick="handleRecoveryUnlockSubmit()">✅ Khôi phục &amp; Đặt lại mật khẩu</button>
+    </div>
+  </div>
+</div>
+
 <!-- Toast notifications -->
 <div class="toast-wrap" id="toastWrap" aria-live="polite"></div>
 <script src="./js/01-core-state.js"></script>
@@ -1656,6 +1794,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
 <script src="./js/09-ocr-import-export.js"></script>
 <script src="./js/10-batch-radar-backup.js"></script>
 <script src="./js/11-drive-sync-inbox.js"></script>
+<script src="./js/13-security-crypto.js"></script>
 <script src="./js/12-dashboard-pwa.js"></script>
 </body>
 </html>

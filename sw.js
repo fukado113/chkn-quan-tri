@@ -1,6 +1,6 @@
-/* Service Worker — CHKN Offline-Ready PWA (v2.1.3) */
-const SW_VERSION = '2.1.3';
-const CACHE_NAME = 'chkn-pwa-v2.1.3';
+/* Service Worker — CHKN Offline-Ready PWA (v2.2.0) */
+const SW_VERSION = '2.2.0';
+const CACHE_NAME = 'chkn-pwa-v2.2.0';
 const APP_SHELL = [
   './',
   './index.html',
@@ -21,7 +21,8 @@ const APP_SHELL = [
   './js/09-ocr-import-export.js',
   './js/10-batch-radar-backup.js',
   './js/11-drive-sync-inbox.js',
-  './js/12-dashboard-pwa.js'
+  './js/12-dashboard-pwa.js',
+  './js/13-security-crypto.js'
 ];
 
 self.addEventListener('install', event => {

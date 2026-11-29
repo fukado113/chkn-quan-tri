@@ -579,8 +579,8 @@ async function triggerPwaInstall() {
   const btn = document.getElementById('btnInstallPwa');
   if (btn) btn.hidden = true;
 }
-const APP_VERSION = '2.1.3';
-const APP_BUILD = '2026-11-29.5';
+const APP_VERSION = '2.2.0';
+const APP_BUILD = '2026-11-29.6';
 const PWA_INDEX_SIG_KEY = 'chkn_pwa_index_sig_v1';
 const isHttpHosted = typeof location !== 'undefined' && /^https?:/i.test(location.protocol || '');
 let swRegistration = null;
@@ -857,6 +857,7 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && isHttpHo
 }
 
 initDesktopSidebar();
+if (typeof initSecurityBootGuard === 'function') initSecurityBootGuard();
 loadDriveConfig();
 if (typeof startDriveAutoScanScheduler === 'function') startDriveAutoScanScheduler();
 loadFromDB().then(() => {
@@ -869,5 +870,13 @@ loadFromDB().then(() => {
   }
   if (isDriveBridgeConfigured() && driveCfg.autoCheckInbox) {
     setTimeout(() => checkDriveInbox(false), 1400);
+  }
+  if (isDriveBridgeConfigured() && typeof refreshPairedDevicesUi === 'function') {
+    setTimeout(() => {
+      if (typeof isAppSecurityLocked !== 'function' || !isAppSecurityLocked()) {
+        refreshPairedDevicesUi();
+        if (typeof refreshSecurityAuditLogUi === 'function') refreshSecurityAuditLogUi();
+      }
+    }, 1800);
   }
 });

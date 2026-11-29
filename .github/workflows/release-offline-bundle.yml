@@ -1,0 +1,62 @@
+name: Verify & Package Offline Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  verify-and-package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Integrity & version consistency check
+        run: node scripts/bump-version.mjs --check
+
+      - name: Run 2-way Drive Auto-Sync test suite
+        run: node scripts/test-drive-auto-sync.mjs
+
+      - name: Run 4-layer Security & Disaster Recovery test suite
+        run: node scripts/test-security-recovery.mjs
+
+      - name: Build self-contained Offline HTML bundle
+        run: node scripts/build-offline-bundle.mjs
+
+      - name: Read version metadata
+        id: meta
+        run: |
+          VERSION=$(node -p "require('./version.json').version")
+          NOTES=$(node -p "require('./version.json').notes")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "file=dist/CHKN_QuanTri_v${VERSION}_Offline.html" >> "$GITHUB_OUTPUT"
+          echo "notes=$NOTES" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release with Offline Bundle
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          FILE="${{ steps.meta.outputs.file }}"
+          NOTES="${{ steps.meta.outputs.notes }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$FILE" --clobber
+          else
+            gh release create "$TAG" "$FILE" \
+              --title "Quản trị Đội CHKN $TAG" \
+              --notes "$NOTES
+
+          ### Gói cài đặt đính kèm
+          - **PWA Trực tuyến (Tự cập nhật PC & Điện thoại):** https://fukado113.github.io/chkn-quan-tri/
+          - **Bản Offline 1 tệp (.html):** Tải file \`$(basename "$FILE")\` bên dưới để chạy trực tiếp không cần mạng."
+          fi

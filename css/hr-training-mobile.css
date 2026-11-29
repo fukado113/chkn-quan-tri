@@ -1635,6 +1635,66 @@ html[data-theme="dark"] .grp-badge.g-NV{background:#334155;color:#cbd5e1}
   min-height:42px;
 }
 
+/* Màn hình Khóa Bảo mật AES-256 & Hộp Mã Khôi Phục 24 ký tự */
+.sec-lock-overlay{
+  position:fixed;
+  inset:0;
+  z-index:9999;
+  background:rgba(15,23,42,.82);
+  backdrop-filter:blur(10px);
+  -webkit-backdrop-filter:blur(10px);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:16px;
+}
+.sec-lock-overlay[hidden]{display:none!important}
+.sec-lock-card{
+  width:100%;
+  max-width:440px;
+  background:var(--sf);
+  color:var(--tx);
+  border:1px solid var(--ln);
+  border-radius:var(--radius-lg);
+  padding:22px 20px;
+  box-shadow:0 24px 60px rgba(0,0,0,.35);
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  text-align:center;
+}
+.sec-lock-ico{
+  width:52px;
+  height:52px;
+  border-radius:14px;
+  background:var(--teal-soft);
+  display:grid;
+  place-items:center;
+  font-size:26px;
+  margin-bottom:10px;
+}
+.sec-recovery-box{
+  margin-top:12px;
+  padding:12px 14px;
+  border-radius:var(--radius-md);
+  border:1.5px solid var(--warn);
+  background:var(--warn-soft);
+  color:var(--tx);
+}
+.sec-rk-code{
+  display:inline-block;
+  padding:7px 12px;
+  border-radius:8px;
+  background:var(--sf);
+  border:1px dashed var(--warn);
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  font-size:14px;
+  font-weight:800;
+  letter-spacing:1.2px;
+  color:var(--tx);
+  user-select:all;
+}
+
 @media (max-width:960px){
   .dash-analytics-grid{grid-template-columns:1fr}
 }

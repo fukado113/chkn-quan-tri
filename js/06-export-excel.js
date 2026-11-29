@@ -678,7 +678,8 @@ function findNoteCellInSheet(sh){
   return best;
 }
 
-async function tryRegisterTemplateBuffer(name, buf, silentIfMissing){
+async function tryRegisterTemplateBuffer(name, buf, silentIfMissing, opts = {}){
+  const fromRemote = !!(opts && opts.silentSync) || (typeof isApplyingRemoteDriveSync === 'function' && isApplyingRemoteDriveSync());
   const z = await readZip(buf);
   if (!z.has('xl/workbook.xml')){
     if (!silentIfMissing) throw new Error('File không phải bảng tính .xlsx hợp lệ.');
@@ -718,6 +719,9 @@ async function tryRegisterTemplateBuffer(name, buf, silentIfMissing){
   };
   await saveTemplateToIdb(name, buf);
   renderTemplateStatus();
+  if (!fromRemote && typeof notifyLocalDataChanged === 'function') {
+    notifyLocalDataChanged('template');
+  }
   return true;
 }
 
