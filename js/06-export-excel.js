@@ -45,7 +45,7 @@ const STANDALONE_STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="
     <font><i/><sz val="9.5"/><color rgb="FF475569"/><name val="Times New Roman"/></font>
     <font><sz val="9.5"/><color rgb="FF64748B"/><name val="Times New Roman"/></font>
   </fonts>
-  <fills count="10">
+  <fills count="15">
     <fill><patternFill patternType="none"/></fill>
     <fill><patternFill patternType="gray125"/></fill>
     <fill><patternFill patternType="solid"><fgColor rgb="FFD9E2EC"/></patternFill></fill>
@@ -56,6 +56,11 @@ const STANDALONE_STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="
     <fill><patternFill patternType="solid"><fgColor rgb="FFFEF7E0"/></patternFill></fill>
     <fill><patternFill patternType="solid"><fgColor rgb="FFF8FAFC"/></patternFill></fill>
     <fill><patternFill patternType="solid"><fgColor rgb="FFE0F2FE"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFFEDD5"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFDBEAFE"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFD1FAE5"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF3E8FF"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF1F5F9"/></patternFill></fill>
   </fills>
   <borders count="2">
     <border><left/><right/><top/><bottom/><diagonal/></border>
@@ -68,7 +73,7 @@ const STANDALONE_STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="
     </border>
   </borders>
   <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-  <cellXfs count="20">
+  <cellXfs count="45">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyFont="1"/>
     <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
     <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
@@ -89,8 +94,57 @@ const STANDALONE_STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="
     <xf numFmtId="0" fontId="3" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
     <xf numFmtId="0" fontId="3" fillId="8" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
     <xf numFmtId="0" fontId="9" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="10" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="10" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="10" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="10" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="164" fontId="3" fillId="10" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="11" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="11" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="11" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="11" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="164" fontId="3" fillId="11" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="12" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="12" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="12" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="12" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="164" fontId="3" fillId="12" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="13" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="13" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="13" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="13" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="164" fontId="3" fillId="13" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="14" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="14" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="14" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="14" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="164" fontId="3" fillId="14" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
   </cellXfs>
 </styleSheet>`;
+
+/* Bảng màu đại diện từng Tổ khi xuất Excel (Tổ 1 Cam · Tổ 2 Xanh dương · Tổ 3 Xanh lá · Tổ 4 Tím · HC Xám) */
+const EXCEL_TEAM_FILL_RGB = {
+  1: 'FFFFEDD5',
+  2: 'FFDBEAFE',
+  3: 'FFD1FAE5',
+  4: 'FFF3E8FF',
+  5: 'FFF1F5F9'
+};
+
+function getStandaloneTeamRowStyles(teamNum, idx, useColor){
+  const t = Number(teamNum);
+  if (useColor && t >= 1 && t <= 5){
+    const base = 20 + (t - 1) * 5;
+    return { zC: base, zL: base + 1, zB: base + 2, zTot: base + 3, zDec: base + 4 };
+  }
+  return {
+    zC: idx % 2 === 1 ? 16 : 5,
+    zL: idx % 2 === 1 ? 15 : 6,
+    zB: idx % 2 === 1 ? 18 : 17,
+    zTot: 7,
+    zDec: 8
+  };
+}
 
 function buildWorksheetXml({ cols, rows, merges, landscape = true, freezeRow = 0, freezeCol = 0, fitToHeight = 0 }){
   const normCols = Array.isArray(cols) && cols.length
@@ -379,13 +433,12 @@ async function exportStandaloneAttendanceXlsx(){
     ...sumTitles.map((_, idx) => `${colName(colTotH + idx)}4:${colName(colTotH + idx)}5`)
   ];
 
+  const useTeamColor = uiState.attTeamColor !== false;
   const firstDataRow = 6;
   rows.forEach((rObj, idx) => {
     const rn = firstDataRow + idx;
     const rng = `${colName(d1Col)}${rn}:${colName(dEndCol)}${rn}`;
-    const zC = idx % 2 === 1 ? 16 : 5;
-    const zL = idx % 2 === 1 ? 15 : 6;
-    const zB = idx % 2 === 1 ? 18 : 17;
+    const { zC, zL, zB, zTot, zDec } = getStandaloneTeamRowStyles(rObj.person.team, idx, useTeamColor);
     const cells = [
       { c: 1, s: zC, v: idx + 1 },
       { c: 2, s: zC, v: rObj.person.code || '' },
@@ -397,12 +450,12 @@ async function exportStandaloneAttendanceXlsx(){
       cells.push({ c: d1Col + d - 1, s: zC, v: v == null ? '' : v });
     }
     cells.push(
-      { c: colTotH, s: 7, f: `SUM(${rng})`, v: rObj.stats.totalHours },
-      { c: colWorkD, s: 8, f: `${colName(colTotH)}${rn}/8`, v: rObj.stats.workDaysEq },
-      { c: colF, s: 7, f: `COUNTIF(${rng},"F")`, v: rObj.stats.cntF },
-      { c: colCT, s: 7, f: `COUNTIF(${rng},"CT")`, v: rObj.stats.cntCT },
-      { c: colOM, s: 7, f: `COUNTIF(${rng},"OM")+COUNTIF(${rng},"TS")+COUNTIF(${rng},"DS")`, v: rObj.stats.cntOM },
-      { c: colNB, s: 7, f: `COUNTIF(${rng},"NB")`, v: rObj.stats.cntNB }
+      { c: colTotH, s: zTot, f: `SUM(${rng})`, v: rObj.stats.totalHours },
+      { c: colWorkD, s: zDec, f: `${colName(colTotH)}${rn}/8`, v: rObj.stats.workDaysEq },
+      { c: colF, s: zTot, f: `COUNTIF(${rng},"F")`, v: rObj.stats.cntF },
+      { c: colCT, s: zTot, f: `COUNTIF(${rng},"CT")`, v: rObj.stats.cntCT },
+      { c: colOM, s: zTot, f: `COUNTIF(${rng},"OM")+COUNTIF(${rng},"TS")+COUNTIF(${rng},"DS")`, v: rObj.stats.cntOM },
+      { c: colNB, s: zTot, f: `COUNTIF(${rng},"NB")`, v: rObj.stats.cntNB }
     );
     m1Rows.push({ r: rn, ht: 20, cells });
   });
@@ -444,9 +497,7 @@ async function exportStandaloneAttendanceXlsx(){
   rows.forEach((rObj, idx) => {
     const rn = firstDataRow + idx;
     const rng = `${colName(d1Col)}${rn}:${colName(dEndCol)}${rn}`;
-    const zC = idx % 2 === 1 ? 16 : 5;
-    const zL = idx % 2 === 1 ? 15 : 6;
-    const zB = idx % 2 === 1 ? 18 : 17;
+    const { zC, zL, zB, zTot } = getStandaloneTeamRowStyles(rObj.person.team, idx, useTeamColor);
     const cells = [
       { c: 1, s: zC, v: idx + 1 },
       { c: 2, s: zC, v: rObj.person.code || '' },
@@ -457,7 +508,7 @@ async function exportStandaloneAttendanceXlsx(){
       const v = rObj.m3[d];
       cells.push({ c: d1Col + d - 1, s: zC, v: v == null ? '' : v });
     }
-    cells.push({ c: colM3Tot, s: 7, f: `SUM(${rng})`, v: rObj.stats.nightHours });
+    cells.push({ c: colM3Tot, s: zTot, f: `SUM(${rng})`, v: rObj.stats.nightHours });
     m3Rows.push({ r: rn, ht: 20, cells });
   });
 
@@ -484,9 +535,7 @@ async function exportStandaloneAttendanceXlsx(){
     const m1CTRef = `'Mau 1'!${colName(colCT)}${m1Rn}`;
     const m1OMRef = `'Mau 1'!${colName(colOM)}${m1Rn}`;
     const m3TotRef = `'Mau 3'!${colName(colM3Tot)}${m1Rn}`;
-    const zC = idx % 2 === 1 ? 16 : 5;
-    const zL = idx % 2 === 1 ? 15 : 6;
-    const zB = idx % 2 === 1 ? 18 : 17;
+    const { zC, zL, zB, zTot, zDec } = getStandaloneTeamRowStyles(rObj.person.team, idx, useTeamColor);
     m2Rows.push({
       r: rn, ht: 20,
       cells: [
@@ -495,13 +544,13 @@ async function exportStandaloneAttendanceXlsx(){
         { c: 3, s: zB, v: rObj.person.name },
         { c: 4, s: zL, v: rObj.person.title || '' },
         { c: 5, s: zC, v: rObj.person.team === 5 ? 'HC' : `Tổ ${rObj.person.team}` },
-        { c: 6, s: 7, f: m1TotRef, v: rObj.stats.totalHours },
-        { c: 7, s: 8, f: `F${rn}/8`, v: rObj.stats.workDaysEq },
+        { c: 6, s: zTot, f: m1TotRef, v: rObj.stats.totalHours },
+        { c: 7, s: zDec, f: `F${rn}/8`, v: rObj.stats.workDaysEq },
         { c: 8, s: zC, f: `MAX(0,${stdHours}-(M${rn}+N${rn})*8)`, v: rObj.stats.personalNormHours },
-        { c: 9, s: 7, f: `MAX(0,F${rn}-H${rn})`, v: rObj.stats.overtimeHours },
+        { c: 9, s: zTot, f: `MAX(0,F${rn}-H${rn})`, v: rObj.stats.overtimeHours },
         { c: 10, s: zC, v: rObj.stats.subTotal },
         { c: 11, s: zC, v: rObj.stats.holidayHours },
-        { c: 12, s: 7, f: m3TotRef, v: rObj.stats.nightHours },
+        { c: 12, s: zTot, f: m3TotRef, v: rObj.stats.nightHours },
         { c: 13, s: zC, f: m1FRef, v: rObj.stats.cntF },
         { c: 14, s: zC, f: m1CTRef, v: rObj.stats.cntCT },
         { c: 15, s: zC, f: m1OMRef, v: rObj.stats.cntOM }
@@ -682,6 +731,114 @@ function matchPersonToTemplateRoster(person, tplRoster){
   return null;
 }
 
+function createTemplateTeamStyler(stylesDoc){
+  if (!stylesDoc || !stylesDoc.documentElement) return null;
+  const fillsEl = stylesDoc.getElementsByTagNameNS(NS, 'fills')[0];
+  const cellXfsEl = stylesDoc.getElementsByTagNameNS(NS, 'cellXfs')[0];
+  if (!fillsEl || !cellXfsEl) return null;
+
+  const existingFills = kids(fillsEl, 'fill');
+  const existingXfs = kids(cellXfsEl, 'xf');
+  if (!existingXfs.length) return null;
+
+  const teamFillIds = {};
+  let fillCount = existingFills.length;
+  for (const teamKey of [1, 2, 3, 4, 5]){
+    const rgb = EXCEL_TEAM_FILL_RGB[teamKey];
+    const fillEl = stylesDoc.createElementNS(NS, 'fill');
+    const patEl = stylesDoc.createElementNS(NS, 'patternFill');
+    patEl.setAttribute('patternType', 'solid');
+    const fgEl = stylesDoc.createElementNS(NS, 'fgColor');
+    fgEl.setAttribute('rgb', rgb);
+    patEl.appendChild(fgEl);
+    fillEl.appendChild(patEl);
+    fillsEl.appendChild(fillEl);
+    teamFillIds[teamKey] = fillCount++;
+  }
+  fillsEl.setAttribute('count', String(fillCount));
+
+  let xfCount = existingXfs.length;
+  const xfCache = new Map();
+  let modified = false;
+
+  const getTeamStyleIdx = (origIdx, teamNum) => {
+    const t = Number(teamNum);
+    const fillId = teamFillIds[t];
+    if (fillId == null) return origIdx;
+    const baseIdx = (Number.isInteger(origIdx) && origIdx >= 0 && origIdx < existingXfs.length) ? origIdx : 0;
+    const cacheKey = `${baseIdx}:${t}`;
+    if (xfCache.has(cacheKey)) return xfCache.get(cacheKey);
+
+    const cloned = existingXfs[baseIdx].cloneNode(true);
+    cloned.setAttribute('fillId', String(fillId));
+    cloned.setAttribute('applyFill', '1');
+    cellXfsEl.appendChild(cloned);
+    const newIdx = xfCount++;
+    cellXfsEl.setAttribute('count', String(xfCount));
+    xfCache.set(cacheKey, newIdx);
+    modified = true;
+    return newIdx;
+  };
+
+  const colorRow = (sh, rowNum, teamNum, dayStartCol, dayEndCol, fallbackStyle) => {
+    const t = Number(teamNum);
+    if (!sh || !teamFillIds[t]) return;
+    const rowEl = sh.rows.get(rowNum);
+    if (!rowEl) return;
+
+    // Bảo đảm toàn bộ ô ngày trong tháng trên dòng đều có cell để dải màu liền mạch không bị thủng ô trắng
+    if (dayStartCol && dayEndCol && dayEndCol >= dayStartCol){
+      for (let c = dayStartCol; c <= dayEndCol; c++){
+        const ref = colName(c) + rowNum;
+        if (!sh.cells.has(ref)) sh.cell(ref, fallbackStyle);
+      }
+    }
+
+    for (const cellEl of kids(rowEl, 'c')){
+      const curS = cellEl.getAttribute('s');
+      const origIdx = curS != null && curS !== '' ? parseInt(curS, 10) : 0;
+      const nextIdx = getTeamStyleIdx(origIdx, t);
+      cellEl.setAttribute('s', String(nextIdx));
+    }
+  };
+
+  return {
+    colorRow,
+    isModified: () => modified
+  };
+}
+
+function findTemplateSheetRosterGeneric(sh){
+  if (!sh) return [];
+  let nameCol = 0, codeCol = 0, headerRow = 0;
+  for (let r = 1; r <= 14; r++){
+    const rowEl = sh.rows.get(r);
+    if (!rowEl) continue;
+    for (const cEl of kids(rowEl, 'c')){
+      const ref = cEl.getAttribute('r');
+      const { c } = splitRef(ref);
+      const t = strip(sh.text(ref));
+      if (!t) continue;
+      if (!nameCol && (t.includes('ho va ten') || t === 'ho ten')) { nameCol = c; headerRow = r; }
+      if (!codeCol && (t.includes('ma nv') || t === 'mnv' || t.includes('ma nhan vien') || t.includes('so the'))) codeCol = c;
+    }
+    if (nameCol) break;
+  }
+  if (!nameCol) return [];
+  const visible = [];
+  for (const [r, rowEl] of sh.rows){
+    if (r <= headerRow) continue;
+    if (rowEl.getAttribute('hidden') === '1') continue;
+    const nm = sh.text(colName(nameCol) + r).trim();
+    if (!nm || nm.length < 3) continue;
+    const st = strip(nm);
+    if (st.startsWith('tong') || st.startsWith('ghi chu') || st.startsWith('nguoi lap') || st.startsWith('doi truong')) continue;
+    const code = codeCol ? sh.text(colName(codeCol) + r).trim() : '';
+    visible.push({ row: r, name: nm, code });
+  }
+  return visible;
+}
+
 async function exportIntoUnitTemplateXlsx(){
   const tpl = state.template;
   if (!tpl.buf){
@@ -697,6 +854,18 @@ async function exportIntoUnitTemplateXlsx(){
   };
   const m1 = await openSh('mau1'), m3 = await openSh('mau3'), m2 = tpl.sheets.mau2 ? await openSh('mau2') : null;
   const lay1 = tpl.layout1, lay3 = tpl.layout3;
+
+  // Chuẩn bị bộ tô màu theo Tổ trực tiếp trên xl/styles.xml của file mẫu (giữ nguyên 100% font, viền, căn lề, công thức)
+  const wantTeamColor = !$('#chkTplTeamColor') || $('#chkTplTeamColor').checked;
+  let stylesDoc = null;
+  let teamStyler = null;
+  if (wantTeamColor && z.has('xl/styles.xml')){
+    try {
+      stylesDoc = parseXml(await entryText(z.get('xl/styles.xml')));
+      teamStyler = createTemplateTeamStyler(stylesDoc);
+    } catch (_) {}
+  }
+  const roster2 = (m2 && teamStyler) ? findTemplateSheetRosterGeneric(m2.sh) : [];
 
   if ($('#chkTplClear').checked){
     const clearSh = (sh, roster, lay) => {
@@ -715,6 +884,7 @@ async function exportIntoUnitTemplateXlsx(){
   for (const rObj of att.rows){
     const hit1 = matchPersonToTemplateRoster(rObj.person, tpl.roster1);
     const hit3 = matchPersonToTemplateRoster(rObj.person, tpl.roster3);
+    const hit2 = roster2.length ? matchPersonToTemplateRoster(rObj.person, roster2) : null;
     if (!hit1 && !hit3){ unmatchedNames.push(rObj.displayName); continue; }
     matchedCount++;
     const st1 = hit1 ? m1.sh.findDayStyle(hit1.row, lay1.day1Col, lay1.day1Col + Math.min(lay1.maxDays, att.dim) - 1) : null;
@@ -726,6 +896,11 @@ async function exportIntoUnitTemplateXlsx(){
       if (hit3 && dom <= lay3.maxDays && rObj.m3[dom] !== undefined){
         m3.sh.set(colName(lay3.day1Col + dom - 1) + hit3.row, rObj.m3[dom], st3);
       }
+    }
+    if (teamStyler){
+      if (hit1) teamStyler.colorRow(m1.sh, hit1.row, rObj.person.team, lay1.day1Col, lay1.day1Col + Math.min(lay1.maxDays, att.dim) - 1, st1);
+      if (hit3) teamStyler.colorRow(m3.sh, hit3.row, rObj.person.team, lay3.day1Col, lay3.day1Col + Math.min(lay3.maxDays, att.dim) - 1, st3);
+      if (hit2 && m2) teamStyler.colorRow(m2.sh, hit2.row, rObj.person.team);
     }
   }
 
@@ -756,6 +931,9 @@ async function exportIntoUnitTemplateXlsx(){
   }
 
   for (const x of [m1, m2, m3]) if (x) await setEntryText(z.get(x.p), serXml(x.sh.doc));
+  if (stylesDoc && teamStyler && teamStyler.isModified()){
+    await setEntryText(z.get('xl/styles.xml'), serXml(stylesDoc));
+  }
 
   const wb = parseXml(await entryText(z.get('xl/workbook.xml')));
   let cp = wb.getElementsByTagNameNS(NS, 'calcPr')[0];

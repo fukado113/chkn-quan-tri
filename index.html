@@ -115,7 +115,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.1.1</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.1.2</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -676,6 +676,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
           <label class="chk small"><input type="checkbox" id="chkTplTitle" checked> Tự đổi tiêu đề tháng/năm trên Mau 1, Mau 2, Mau 3</label>
           <label class="chk small"><input type="checkbox" id="chkTplClear" checked> Xóa sạch số liệu tháng cũ của đội trước khi điền</label>
           <label class="chk small"><input type="checkbox" id="chkTplNote" checked> Ghi nội dung tổng hợp Phép/Ốm/Công tác vào ô Ghi chú Mau 1</label>
+          <label class="chk small"><input type="checkbox" id="chkTplTeamColor" checked> Tô màu đại diện từng Tổ (Tổ 1 Cam · Tổ 2 Xanh dương · Tổ 3 Xanh lá · Tổ 4 Tím · HC Xám) theo đúng từng nhân sự kể cả khi thứ tự bị đảo</label>
         </div>
         <div class="row" style="margin-top:auto;padding-top:6px">
           <button class="btn primary" type="button" id="btnExportFromTemplate" disabled><svg class="ico ico-sm" aria-hidden="true"><use href="#i-download"/></svg>Điền vào File Mẫu &amp; Tải về (.xlsx)</button>
@@ -1610,7 +1611,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();openTrainingHistoryModal()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-clock"/></svg></span><span><span class="qa-t">Lịch sử cập nhật ĐT (<span class="tr-hist-count-badge">0</span>)</span><span class="qa-s">Xem ai vừa cập nhật &amp; xóa nhanh</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('radar')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-alert"/></svg></span><span><span class="qa-t">8. Radar hết hạn</span><span class="qa-s">Theo dõi quá hạn/sắp hạn</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('sync')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-cloud"/></svg></span><span><span class="qa-t">9. Drive &amp; Sao lưu</span><span class="qa-s">Đồng bộ &amp; cấu hình PIN</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.1.1</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.1.2</span></span></button>
       </div>
     </div>
   </div>

@@ -1,5 +1,5 @@
 {
-  "version": "2.1.1",
-  "build": "2026-11-29.3",
-  "notes": "Tô màu đại diện từng Tổ & gom cùng Tổ trong bảng Chấm công (Mẫu 1·2·3) để đối khớp nhanh"
+  "version": "2.1.2",
+  "build": "2026-11-29.4",
+  "notes": "Giữ nguyên tô màu đại diện theo Tổ khi xuất Excel (cả Mẫu độc lập & File Mẫu đơn vị bị đảo thứ tự tên)"
 }
