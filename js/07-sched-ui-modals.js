@@ -805,53 +805,92 @@ function renderTeamBoard(shown, leaveDaysOf){
     }
 
     const cardCls = t === 5 ? 't-hc' : (t === 0 ? 't-unassigned' : '');
-    const rowsHtml = ordered.length
-      ? ordered.map((p, idx) => {
-          const lvD = leaveDaysOf(p.id);
-          const grp = GROUP_SHORT[p.group] || 'NV';
-          return `<div class="tm-row ${p.active ? '' : 'inactive'}" data-pid="${p.id}">
-            <div class="tm-main">
-              <span class="tm-idx">${idx + 1}.</span>
-              <div class="tm-info">
-                <div class="tm-name-line">
-                  <span class="tm-name" data-editstaff="${p.id}" title="Bấm để chỉnh sửa thông tin">${esc(p.name)}</span>
-                  <span class="grp-badge g-${esc(grp)}">${esc(grp)}</span>
-                  ${p.atv ? '<span class="tm-atv">ATVSV</span>' : ''}
-                  ${p.station ? `<span class="pill">${esc(p.station)}</span>` : ''}
-                  ${lvD ? `<span class="pill warn">Vắng ${lvD} ngày</span>` : ''}
-                  ${!p.active ? '<span class="pill">Tạm ngưng trực</span>' : ''}
-                </div>
-                <div class="tm-sub">
-                  ${p.code ? `<span>MNV: <b>${esc(p.code)}</b></span>` : ''}
-                  <span>${esc(p.title || 'Chưa nhập chức danh')}</span>
-                </div>
-              </div>
+    const renderMemberRow = (p, idx, showStationPill = false) => {
+      const lvD = leaveDaysOf(p.id);
+      const grp = GROUP_SHORT[p.group] || 'NV';
+      const st = p.station || '';
+      return `<div class="tm-row ${p.active ? '' : 'inactive'}" data-pid="${p.id}" draggable="true">
+        <div class="tm-main">
+          <span class="tm-drag-grip" title="Kéo thả để chuyển Trạm 1 / Trạm 2 hoặc sang Tổ khác" aria-hidden="true">⋮⋮</span>
+          <span class="tm-idx">${idx + 1}.</span>
+          <div class="tm-info">
+            <div class="tm-name-line">
+              <span class="tm-name" data-editstaff="${p.id}" title="Bấm để chỉnh sửa thông tin">${esc(p.name)}</span>
+              <span class="grp-badge g-${esc(grp)}">${esc(grp)}</span>
+              ${p.atv ? '<span class="tm-atv">ATVSV</span>' : ''}
+              ${showStationPill && st ? `<span class="pill">${esc(st)}</span>` : ''}
+              ${lvD ? `<span class="pill warn">Vắng ${lvD} ngày</span>` : ''}
+              ${!p.active ? '<span class="pill">Tạm ngưng</span>' : ''}
             </div>
-            <div class="tm-actions">
-              <select class="tm-move-sel" data-quickteam="${p.id}" title="Chuyển nhanh sang tổ khác" aria-label="Chuyển tổ cho ${esc(p.name)}">
-                ${[1, 2, 3, 4].map(n => `<option value="${n}"${p.team === n ? ' selected' : ''}>${esc(teamLabelText(n, true))}</option>`).join('')}
-                <option value="5"${p.team === 5 ? ' selected' : ''}>Hành chính</option>
-                <option value="0"${!p.team ? ' selected' : ''}>Chưa xếp</option>
-              </select>
-              <button type="button" class="btn sm ghost tm-icon-btn" data-editstaff="${p.id}" title="Chỉnh sửa thông tin nhân sự" aria-label="Chỉnh sửa ${esc(p.name)}"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-edit"/></svg></button>
-              <button type="button" class="btn sm ghost tm-icon-btn" data-delstaff="${p.id}" title="Xóa nhân sự khỏi danh sách" aria-label="Xóa ${esc(p.name)}" style="color:var(--bad)"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-trash"/></svg></button>
+            <div class="tm-sub">
+              ${p.code ? `<span>MNV: <b>${esc(p.code)}</b></span>` : ''}
+              <span>${esc(p.title || 'Chưa nhập chức danh')}</span>
             </div>
-          </div>`;
-        }).join('')
-      : `<div class="team-empty">${q || curTf === 'atv' ? 'Không có nhân sự khớp bộ lọc trong tổ này.' : 'Chưa có nhân sự nào trong tổ này. Bấm <b>"+ Thêm"</b> ở góc phải.'}</div>`;
+          </div>
+        </div>
+        <div class="tm-actions">
+          ${t >= 1 && t <= 4 ? `<span class="st-quick-btns" role="group" aria-label="Chọn nhanh trạm">
+            <button type="button" class="st-qbtn q1${st === 'Trạm 1' ? ' active' : ''}" data-quickstation="${p.id}:Trạm 1" title="Gán vào Trạm 1">T1</button>
+            <button type="button" class="st-qbtn q2${st === 'Trạm 2' ? ' active' : ''}" data-quickstation="${p.id}:Trạm 2" title="Gán vào Trạm 2">T2</button>
+          </span>` : ''}
+          <select class="tm-move-sel" data-quickteam="${p.id}" title="Chuyển nhanh sang tổ khác" aria-label="Chuyển tổ cho ${esc(p.name)}">
+            ${[1, 2, 3, 4].map(n => `<option value="${n}"${p.team === n ? ' selected' : ''}>${esc(teamLabelText(n, true))}</option>`).join('')}
+            <option value="5"${p.team === 5 ? ' selected' : ''}>Hành chính</option>
+            <option value="0"${!p.team ? ' selected' : ''}>Chưa xếp</option>
+          </select>
+          <button type="button" class="btn sm ghost tm-icon-btn" data-editstaff="${p.id}" title="Chỉnh sửa thông tin nhân sự" aria-label="Chỉnh sửa ${esc(p.name)}"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-edit"/></svg></button>
+          <button type="button" class="btn sm ghost tm-icon-btn" data-delstaff="${p.id}" title="Xóa nhân sự khỏi danh sách" aria-label="Xóa ${esc(p.name)}" style="color:var(--bad)"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-trash"/></svg></button>
+        </div>
+      </div>`;
+    };
+
+    let bodyHtml = '';
+    let stMeta = '';
+    if (t >= 1 && t <= 4) {
+      const st1 = ordered.filter(p => p.station === 'Trạm 1');
+      const st2 = ordered.filter(p => p.station === 'Trạm 2');
+      const stOther = ordered.filter(p => p.station !== 'Trạm 1' && p.station !== 'Trạm 2');
+      const allSt1 = allTeamActive.filter(p => p.station === 'Trạm 1').length;
+      const allSt2 = allTeamActive.filter(p => p.station === 'Trạm 2').length;
+      stMeta = ` · Trạm 1:${allSt1} · Trạm 2:${allSt2}`;
+
+      const renderZone = (stVal, title, cls, list, full = false) => `
+        <div class="team-st-zone ${cls}${full ? ' st-full' : ''}" data-dropteam="${t}" data-dropstation="${esc(stVal)}">
+          <div class="team-st-zone-hd">
+            <span>${esc(title)}</span>
+            <span class="pill" style="font-size:10.5px;padding:1px 6px">${list.length} người</span>
+          </div>
+          <div class="team-card-list">
+            ${list.length
+              ? list.map((p, i) => renderMemberRow(p, i, false)).join('')
+              : `<div class="team-st-empty">Kéo thả nhân sự vào ${esc(title)}</div>`}
+          </div>
+        </div>`;
+
+      bodyHtml = `<div class="team-st-grid">
+        ${renderZone('Trạm 1', 'Trạm 1', 'st-1', st1, false)}
+        ${renderZone('Trạm 2', 'Trạm 2', 'st-2', st2, false)}
+        ${stOther.length ? renderZone('', 'Chưa gán trạm / Chung (kéo lên Trạm 1 hoặc Trạm 2)', 'st-0', stOther, true) : ''}
+      </div>`;
+    } else {
+      const rowsHtml = ordered.length
+        ? ordered.map((p, idx) => renderMemberRow(p, idx, true)).join('')
+        : `<div class="team-empty">${q || curTf === 'atv' ? 'Không có nhân sự khớp bộ lọc trong tổ này.' : 'Chưa có nhân sự nào trong tổ này. Bấm <b>"+ Thêm"</b> ở góc phải.'}</div>`;
+      bodyHtml = `<div class="team-card-list">${rowsHtml}</div>`;
+    }
 
     return `<div class="team-card ${cardCls}" data-teamcard="${t}">
       <div class="team-card-hd">
         <div class="team-card-title">
           <div class="tc-name">${esc(teamLabelText(t))} ${statusPill}</div>
-          <div class="tc-meta">CB:${cbCnt} · TT:${ttCnt} · LX:${lxCnt} · NV:${nvCnt} · ATVSV:${atvCnt}${inactiveMembers.length ? ` · Ngưng trực:${inactiveMembers.length}` : ''}</div>
+          <div class="tc-meta">CB:${cbCnt} · TT:${ttCnt} · LX:${lxCnt} · NV:${nvCnt} · ATVSV:${atvCnt}${stMeta}${inactiveMembers.length ? ` · Ngưng trực:${inactiveMembers.length}` : ''}</div>
         </div>
         <div class="row center" style="gap:6px;margin:0;flex-shrink:0">
           ${t >= 1 && t <= 5 ? `<button type="button" class="btn sm" onclick="openTeamAdminModal('transfer', ${t})" title="Điều chuyển lâu dài nhân sự vào / ra ${esc(teamLabelText(t))}">⚙ Điều chuyển</button>` : ''}
           <button type="button" class="btn sm teal" data-addtoteam="${t}" title="Thêm nhân sự trực tiếp vào ${esc(teamLabelText(t))}">+ Thêm</button>
         </div>
       </div>
-      <div class="team-card-list">${rowsHtml}</div>
+      ${bodyHtml}
     </div>`;
   }).join('');
 
@@ -1173,8 +1212,23 @@ function renderScheduleTab(){
 
   const fmtBadges = p => {
     const atvTag = p.atv ? `<span class="m-atv">ATVSV</span>` : '';
-    const stTag = showSt && p.station ? ` <span class="m-st">[${esc(p.station)}]</span>` : '';
-    return `${atvTag}${stTag}`;
+    return atvTag;
+  };
+
+  const renderStationGroupedRoster = (items, getSt, renderLine) => {
+    if (!showSt){
+      return `<ul class="mem-list">${items.map(renderLine).join('')}</ul>`;
+    }
+    const buckets = [
+      { cls: 'st-1', label: 'Trạm 1', list: items.filter(it => getSt(it) === 'Trạm 1') },
+      { cls: 'st-2', label: 'Trạm 2', list: items.filter(it => getSt(it) === 'Trạm 2') },
+      { cls: 'st-0', label: 'Chung', list: items.filter(it => getSt(it) !== 'Trạm 1' && getSt(it) !== 'Trạm 2') }
+    ].filter(b => b.list.length > 0);
+    if (!buckets.length) return `<ul class="mem-list"></ul>`;
+    return buckets.map(b => `<div class="sched-st-group ${b.cls}">
+      <div class="sched-st-hd"><span>${b.label}</span><span class="sched-st-cnt">${b.list.length}</span></div>
+      <ul class="mem-list">${b.list.map(renderLine).join('')}</ul>
+    </div>`).join('');
   };
 
   const renderShiftCell = (d, sIdx) => {
@@ -1192,10 +1246,13 @@ function renderScheduleTab(){
     // Gộp người chính + người tăng cường, sắp chuẩn CB → TT → LX → NV
     const subIdSet = new Set(eff.subPersons.map(p => p.id));
     const merged = sortStaffByRank([...eff.mainMembers, ...eff.subPersons.filter(p => !eff.mainMembers.some(m => m.id === p.id))]);
-    const listItems = merged.map(p => subIdSet.has(p.id) && !eff.mainMembers.some(m => m.id === p.id)
-      ? formatMemberLine(p, false, '', true)
-      : formatMemberLine(p, eff.absentMap.has(p.id), eff.absentMap.get(p.id), false)
-    ).join('');
+    const rosterHtml = renderStationGroupedRoster(
+      merged,
+      p => p.station || '',
+      p => subIdSet.has(p.id) && !eff.mainMembers.some(m => m.id === p.id)
+        ? formatMemberLine(p, false, '', true)
+        : formatMemberLine(p, eff.absentMap.has(p.id), eff.absentMap.get(p.id), false)
+    );
 
     if (showRoster){
       return `<div class="shift-box">
@@ -1203,7 +1260,7 @@ function renderScheduleTab(){
           <span class="shift-head">${teamTag} <span class="pill ${low ? 'bad' : 'ok'}">${eff.presentCount}/${sh.minH}</span></span>
           <button type="button" class="btn sm no-print" data-editshift="${d.iso}:${sIdx}"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-edit"/></svg>Tùy biến</button>
         </div>
-        <ul class="mem-list">${listItems}</ul>
+        ${rosterHtml}
       </div>`;
     }
 
@@ -1211,7 +1268,7 @@ function renderScheduleTab(){
       <div class="shift-top">
         <details>
           <summary style="font-size:13px">${teamTag} <span class="pill ${low ? 'bad' : 'ok'}">${eff.presentCount}/${sh.minH}</span></summary>
-          <ul class="mem-list">${listItems}</ul>
+          ${rosterHtml}
         </details>
         <button type="button" class="btn sm no-print" data-editshift="${d.iso}:${sIdx}"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-edit"/></svg>Tùy biến</button>
       </div>
@@ -1226,16 +1283,20 @@ function renderScheduleTab(){
     if (info.tcOutCount) metaParts.push(`TC: ${info.tcOutCount}`);
     if (info.leaveCount) metaParts.push(`Vắng: ${info.leaveCount}`);
 
-    const listItems = info.items.map(({ person: p, leaveCode, tcShifts }) => {
-      const hCls = hlCls(p);
-      if (tcShifts.length){
-        return `<li class="${('tc-out' + hCls).trim()}">${esc(staffDisplayName(p))} <span class="m-role">– ${GROUP_SHORT[p.group]}</span>${fmtBadges(p)}<span class="m-tc">→ TC Ca ${esc(tcShifts.join('+'))}</span></li>`;
+    const rosterHtml = renderStationGroupedRoster(
+      info.items,
+      it => it.person.station || '',
+      ({ person: p, leaveCode, tcShifts }) => {
+        const hCls = hlCls(p);
+        if (tcShifts.length){
+          return `<li class="${('tc-out' + hCls).trim()}">${esc(staffDisplayName(p))} <span class="m-role">– ${GROUP_SHORT[p.group]}</span>${fmtBadges(p)}<span class="m-tc">→ TC Ca ${esc(tcShifts.join('+'))}</span></li>`;
+        }
+        if (leaveCode){
+          return `<li class="${('abs' + hCls).trim()}">${esc(staffDisplayName(p))} <span class="m-role">– ${GROUP_SHORT[p.group]}</span>${fmtBadges(p)}<span class="m-code">${esc(leaveCode)}</span></li>`;
+        }
+        return `<li class="${hCls.trim()}">${esc(staffDisplayName(p))} <span class="m-role">– ${GROUP_SHORT[p.group]}</span>${fmtBadges(p)}</li>`;
       }
-      if (leaveCode){
-        return `<li class="${('abs' + hCls).trim()}">${esc(staffDisplayName(p))} <span class="m-role">– ${GROUP_SHORT[p.group]}</span>${fmtBadges(p)}<span class="m-code">${esc(leaveCode)}</span></li>`;
-      }
-      return `<li class="${hCls.trim()}">${esc(staffDisplayName(p))} <span class="m-role">– ${GROUP_SHORT[p.group]}</span>${fmtBadges(p)}</li>`;
-    }).join('');
+    );
 
     const countPill = `<span class="pill ${info.tcOutCount ? 'warn' : ''}">${info.restingCount}/${info.totalCount}</span>`;
     const metaHtml = metaParts.length ? `<span class="small muted">${esc(metaParts.join(' · '))}</span>` : '';
@@ -1246,7 +1307,7 @@ function renderScheduleTab(){
           <span class="shift-head">${teamTag} ${countPill}</span>
           ${metaHtml}
         </div>
-        <ul class="mem-list">${listItems}</ul>
+        ${rosterHtml}
       </div>`;
     }
 
@@ -1254,7 +1315,7 @@ function renderScheduleTab(){
       <div class="shift-top">
         <details>
           <summary style="font-size:13px">${teamTag} ${countPill}</summary>
-          <ul class="mem-list">${listItems}</ul>
+          ${rosterHtml}
         </details>
         ${metaHtml}
       </div>
@@ -2309,6 +2370,19 @@ $('#hrStats').addEventListener('click', e => {
   renderHrTab();
 });
 $('#hrTeamBoard')?.addEventListener('click', e => {
+  const qsBtn = e.target.closest('[data-quickstation]');
+  if (qsBtn) {
+    const [pidStr, stVal] = String(qsBtn.dataset.quickstation || '').split(':');
+    const p = state.staff.find(x => x.id === Number(pidStr));
+    if (!p) return;
+    const nextSt = (p.station === stVal) ? '' : stVal;
+    p.station = nextSt;
+    saveState();
+    syncStaffListToHrRecords([p]);
+    renderAll();
+    showToast(`Đã chuyển ${p.name} → ${nextSt || 'Chung (chưa gán trạm)'}`);
+    return;
+  }
   const addBtn = e.target.closest('[data-addtoteam]');
   if (addBtn) { openStaffEditModal(null, Number(addBtn.dataset.addtoteam)); return; }
   const editEl = e.target.closest('[data-editstaff]');
@@ -2329,6 +2403,62 @@ $('#hrTeamBoard')?.addEventListener('change', e => {
   syncStaffListToHrRecords([p]);
   renderAll();
   showToast(`Đã chuyển ${p.name}: ${oldLbl} → ${teamLabelText(newTeam, true)}`);
+});
+/* Kéo thả nhân sự vào Trạm 1 / Trạm 2 / Chung (hỗ trợ kéo trong cùng Tổ hoặc sang Tổ khác) */
+let draggedStaffPid = null;
+$('#hrTeamBoard')?.addEventListener('dragstart', e => {
+  const row = e.target.closest('.tm-row[data-pid]');
+  if (!row) return;
+  // Không kích hoạt kéo nếu đang bấm vào select/button
+  if (e.target.closest('select,button,input')) { e.preventDefault(); return; }
+  draggedStaffPid = Number(row.dataset.pid);
+  row.classList.add('dragging');
+  if (e.dataTransfer){
+    e.dataTransfer.effectAllowed = 'move';
+    try { e.dataTransfer.setData('text/plain', String(draggedStaffPid)); } catch {}
+  }
+});
+$('#hrTeamBoard')?.addEventListener('dragend', () => {
+  draggedStaffPid = null;
+  $$('#hrTeamBoard .tm-row.dragging').forEach(el => el.classList.remove('dragging'));
+  $$('#hrTeamBoard .team-st-zone.drop-over').forEach(el => el.classList.remove('drop-over'));
+});
+$('#hrTeamBoard')?.addEventListener('dragover', e => {
+  const zone = e.target.closest('.team-st-zone');
+  if (!zone) return;
+  e.preventDefault();
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+  if (!zone.classList.contains('drop-over')){
+    $$('#hrTeamBoard .team-st-zone.drop-over').forEach(el => el.classList.remove('drop-over'));
+    zone.classList.add('drop-over');
+  }
+});
+$('#hrTeamBoard')?.addEventListener('dragleave', e => {
+  const zone = e.target.closest('.team-st-zone');
+  if (!zone) return;
+  if (!zone.contains(e.relatedTarget)) zone.classList.remove('drop-over');
+});
+$('#hrTeamBoard')?.addEventListener('drop', e => {
+  const zone = e.target.closest('.team-st-zone');
+  if (!zone) return;
+  e.preventDefault();
+  zone.classList.remove('drop-over');
+  const rawPid = draggedStaffPid || Number(e.dataTransfer?.getData('text/plain') || 0);
+  draggedStaffPid = null;
+  if (!rawPid) return;
+  const p = state.staff.find(x => x.id === rawPid);
+  if (!p) return;
+  const destTeam = Number(zone.dataset.dropteam);
+  const destStation = zone.dataset.dropstation || '';
+  const teamChanged = destTeam >= 1 && destTeam <= 4 && p.team !== destTeam;
+  const stationChanged = (p.station || '') !== destStation;
+  if (!teamChanged && !stationChanged) return;
+  if (teamChanged) p.team = destTeam;
+  p.station = destStation;
+  saveState();
+  syncStaffListToHrRecords([p]);
+  renderAll();
+  showToast(`✅ Đã kéo ${p.name} → ${teamLabelText(p.team, true)} · ${destStation || 'Chung'}`);
 });
 $('#inpLeaveCodes').onchange = e => { state.config.leaveCodes = e.target.value; saveState(); };
 $('#boxRoleRules').addEventListener('input', e => {

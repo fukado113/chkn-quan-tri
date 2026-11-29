@@ -245,32 +245,40 @@ function buildScheduleSheetsForExport(){
   const staffMap = new Map(state.staff.map(p => [p.id, p]));
   const showSt = state.config.showStation;
 
+  const groupByStationLines = (items, getSt, toLine) => {
+    if (!showSt) return items.map(toLine);
+    const buckets = [
+      { label: '▸ TRẠM 1:', list: items.filter(it => getSt(it) === 'Trạm 1') },
+      { label: '▸ TRẠM 2:', list: items.filter(it => getSt(it) === 'Trạm 2') },
+      { label: '▸ CHUNG:', list: items.filter(it => getSt(it) !== 'Trạm 1' && getSt(it) !== 'Trạm 2') }
+    ].filter(b => b.list.length > 0);
+    const out = [];
+    buckets.forEach(b => {
+      out.push({ t: `${b.label} (${b.list.length})` });
+      b.list.forEach(it => out.push(toLine(it)));
+    });
+    return out;
+  };
+
   const fmtShiftLines = (d, sIdx) => {
     const eff = getEffectiveShiftRoster(d, sIdx);
-    const lines = [];
     const mainIds = new Set(eff.mainMembers.map(p => p.id));
     const merged = sortStaffByRank([...eff.mainMembers, ...eff.subPersons.filter(p => !mainIds.has(p.id))]);
-    merged.forEach(p => {
-      const st = showSt && p.station ? ` [${p.station}]` : '';
+    return groupByStationLines(merged, p => p.station || '', p => {
       if (!mainIds.has(p.id)){
-        lines.push({ t: `+ ${staffDisplayName(p)} (${GROUP_SHORT[p.group]}${p.atv ? '·ATV' : ''}, TC)${st}`, red: true });
-        return;
+        return { t: `+ ${staffDisplayName(p)} (${GROUP_SHORT[p.group]}${p.atv ? '·ATV' : ''}, TC)`, red: true };
       }
       const absCode = eff.absentMap.get(p.id);
-      lines.push({ t: `- ${staffDisplayName(p)} (${GROUP_SHORT[p.group]}${p.atv ? '·ATV' : ''})${st}${absCode ? ` [Vắng: ${absCode}]` : ''}` });
+      return { t: `- ${staffDisplayName(p)} (${GROUP_SHORT[p.group]}${p.atv ? '·ATV' : ''})${absCode ? ` [Vắng: ${absCode}]` : ''}` };
     });
-    return lines;
   };
 
   const fmtRestLines = (d, teamIdx) => {
     const info = getRestTeamRoster(d, (d.teams?.[teamIdx] ?? teamIdx) + 1);
-    const lines = [];
-    info.items.forEach(({ person: p, leaveCode, tcShifts }) => {
-      const st = showSt && p.station ? ` [${p.station}]` : '';
+    return groupByStationLines(info.items, it => it.person.station || '', ({ person: p, leaveCode, tcShifts }) => {
       const status = tcShifts.length ? ` [→ TC Ca ${tcShifts.join('+')}]` : (leaveCode ? ` [${leaveCode}]` : '');
-      lines.push({ t: `- ${staffDisplayName(p)} (${GROUP_SHORT[p.group]}${p.atv ? '·ATV' : ''})${st}${status}` });
+      return { t: `- ${staffDisplayName(p)} (${GROUP_SHORT[p.group]}${p.atv ? '·ATV' : ''})${status}` };
     });
-    return lines;
   };
   const toRich = lines => lines.map((ln, i) => ({ t: ln.t + (i < lines.length - 1 ? '\n' : ''), red: !!ln.red }));
   const toText = lines => lines.map(ln => ln.t).join('\n');

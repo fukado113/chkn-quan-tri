@@ -1,5 +1,5 @@
 {
-  "version": "2.2.3",
-  "build": "2026-11-29.9",
-  "notes": "Quản trị & sắp thứ tự Tổ bám theo tên Tổ trưởng, điều chuyển lâu dài, ẩn chip ngoài kỳ & gom Nghỉ+Tăng cường vào Ghi chú lịch trực"
+  "version": "2.2.4",
+  "build": "2026-11-29.10",
+  "notes": "Tách nhóm Trạm 1 - Trạm 2 ngay trong từng ca Lịch trực (Web + Excel) và kéo thả từng nhân sự vào Trạm 1 / Trạm 2 tại Tab 1"
 }

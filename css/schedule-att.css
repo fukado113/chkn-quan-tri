@@ -129,6 +129,15 @@ table.sched-tbl td.note-cell{min-width:170px}
 .note-list li.note-TC-warn{color:var(--bad);font-weight:600}
 .sched-team-tag{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;color:var(--brand);background:var(--brand-bg);padding:2px 7px;border-radius:99px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sched-note-sep{margin:4px 0 3px;padding-top:4px;border-top:1px dashed var(--ln);font-size:11px;font-weight:700;color:#b91c1c;list-style:none;margin-left:-14px}
+.sched-st-group{margin-top:6px;padding-top:4px;border-top:1px dashed var(--ln-soft)}
+.sched-st-group:first-of-type{margin-top:2px;border-top:0;padding-top:0}
+.sched-st-hd{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;font-weight:800;letter-spacing:.2px;padding:2px 7px;border-radius:6px;margin-bottom:3px;text-transform:uppercase}
+.sched-st-group.st-1 .sched-st-hd{background:#e0f2fe;color:#0369a1}
+.sched-st-group.st-2 .sched-st-hd{background:#fef3c7;color:#b45309}
+.sched-st-group.st-0 .sched-st-hd{background:var(--sf-2);color:var(--mu)}
+.sched-st-cnt{font-size:10.5px;font-weight:700;opacity:.85}
+body.sched-print-mode .sched-st-group{margin-top:3px;padding-top:2px}
+body.sched-print-mode .sched-st-hd{font-size:8.5px;padding:1px 4px;margin-bottom:1px}
 
 /* ===== Chế độ in Lịch trực A4 ngang: vừa trang, KHÔNG xuống dòng giữa tên nhân sự ===== */
 body.sched-print-mode table.sched-tbl{width:100%;border-collapse:collapse;table-layout:auto;font-size:9px}
