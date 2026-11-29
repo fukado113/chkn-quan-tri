@@ -175,26 +175,57 @@ function applyTheme(mode){
 function uid(){ return state.nextUid++; }
 
 let saveTimer = null;
-function saveState(){
+let saveTimerSilent = false;
+function writeStateToLocalStorage(silentSync = false){
   const pill = $('#savePill'), lbl = $('#saveLabel');
+  try {
+    const payload = {
+      nextUid: state.nextUid,
+      staff: state.staff,
+      leaves: state.leaves,
+      config: state.config,
+      schedDays: state.schedDays,
+      cellOverrides: state.cellOverrides,
+      noteEdited: state.noteEdited,
+      noteText: state.noteText,
+      noteMonthKey: state.noteMonthKey
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    if (pill){ pill.classList.remove('saving'); if (lbl) lbl.textContent = 'Đã lưu tự động'; }
+    if (!silentSync && typeof notifyLocalDataChanged === 'function') {
+      notifyLocalDataChanged('state');
+    }
+  } catch (e) {}
+}
+
+function flushSaveStateNow(){
+  if (!saveTimer) return;
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  const silent = saveTimerSilent;
+  saveTimerSilent = false;
+  writeStateToLocalStorage(silent);
+}
+
+function saveState(opts = {}){
+  const silentSync = !!(opts && opts.silentSync) || (typeof isApplyingRemoteDriveSync === 'function' && isApplyingRemoteDriveSync());
+  const immediate = !!(opts && opts.immediate);
+  const pill = $('#savePill'), lbl = $('#saveLabel');
+  if (immediate){
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    saveTimerSilent = false;
+    writeStateToLocalStorage(silentSync);
+    return;
+  }
   if (pill){ pill.classList.add('saving'); if (lbl) lbl.textContent = 'Đang lưu...'; }
+  // Nếu có ít nhất 1 lần gọi cục bộ chưa lưu thì không được xóa cờ đồng bộ bởi lần gọi silent
+  saveTimerSilent = saveTimer ? (saveTimerSilent && silentSync) : silentSync;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    try {
-      const payload = {
-        nextUid: state.nextUid,
-        staff: state.staff,
-        leaves: state.leaves,
-        config: state.config,
-        schedDays: state.schedDays,
-        cellOverrides: state.cellOverrides,
-        noteEdited: state.noteEdited,
-        noteText: state.noteText,
-        noteMonthKey: state.noteMonthKey
-      };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-      if (pill){ pill.classList.remove('saving'); if (lbl) lbl.textContent = 'Đã lưu tự động'; }
-    } catch (e) {}
+    saveTimer = null;
+    const isSilent = saveTimerSilent;
+    saveTimerSilent = false;
+    writeStateToLocalStorage(isSilent);
   }, 150);
 }
 

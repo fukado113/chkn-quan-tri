@@ -283,7 +283,7 @@ async function loadFromDB() {
         const { list, hadDuplicates } = deduplicateRecords(staffReq.result || []);
         records = list;
         if (hadDuplicates) {
-          await saveAllToDB(records);
+          await saveAllToDB(records, { silentSync: true });
           markSynced(`Đã tự gộp hồ sơ trùng còn ${records.length} CBCNV chuẩn`);
         } else {
           refreshAllViews();
@@ -301,7 +301,8 @@ async function loadFromDB() {
   }
 }
 
-async function saveAllToDB(list) {
+async function saveAllToDB(list, opts = {}) {
+  const fromRemote = !!(opts && opts.silentSync) || (typeof isApplyingRemoteDriveSync === 'function' && isApplyingRemoteDriveSync());
   const { list: cleanList } = deduplicateRecords(list);
   const db = await openDB();
   return new Promise((resolve, reject) => {
@@ -315,6 +316,9 @@ async function saveAllToDB(list) {
     tx.oncomplete = () => {
       records = cleanList;
       refreshAllViews();
+      if (!fromRemote && typeof notifyLocalDataChanged === 'function') {
+        notifyLocalDataChanged('records');
+      }
       resolve();
     };
     tx.onerror = () => reject(tx.error);

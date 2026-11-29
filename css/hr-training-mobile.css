@@ -1563,6 +1563,78 @@ html[data-theme="dark"] .grp-badge.g-NV{background:#334155;color:#cbd5e1}
   border-top:1.5px dashed var(--ln);
 }
 
+/* Trạng thái Tự đồng bộ 2 chiều Google Drive & Hộp thoại xử lý xung đột */
+#btnTopDriveSync.sync-busy{
+  background:var(--accent)!important;
+  border-color:var(--accent)!important;
+  color:#fff!important;
+  animation:driveSyncPulse 1.3s ease-in-out infinite;
+}
+#btnTopDriveSync.sync-pending{
+  background:var(--warn)!important;
+  border-color:var(--warn)!important;
+  color:#fff!important;
+}
+#btnTopDriveSync.sync-offline{
+  background:var(--sf-3)!important;
+  border-color:var(--ln-strong)!important;
+  color:var(--tx-2)!important;
+}
+#btnTopDriveSync.sync-conflict{
+  background:var(--err)!important;
+  border-color:var(--err)!important;
+  color:#fff!important;
+  animation:driveSyncPulse 1.1s ease-in-out infinite;
+}
+@keyframes driveSyncPulse{
+  0%,100%{opacity:1}
+  50%{opacity:.72}
+}
+.drive-autosync-bar{
+  margin-top:10px;
+  padding:10px 12px;
+  border-radius:var(--radius-md);
+  border:1px solid var(--ln);
+  background:var(--sf-2);
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+}
+.drive-conflict-grid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:10px;
+  margin-top:4px;
+}
+.drive-conflict-card{
+  border:1px solid var(--ln);
+  border-radius:var(--radius-md);
+  background:var(--sf-2);
+  padding:11px 12px;
+  font-size:13px;
+  line-height:1.45;
+}
+.drive-conflict-card.remote{
+  border-color:var(--teal);
+  background:var(--teal-soft);
+}
+.drive-conflict-card h4{
+  margin:0 0 6px;
+  font-size:13px;
+  font-weight:800;
+  color:var(--tx);
+}
+.drive-conflict-actions{
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  margin-top:6px;
+}
+.drive-conflict-actions .btn{
+  justify-content:center;
+  min-height:42px;
+}
+
 @media (max-width:960px){
   .dash-analytics-grid{grid-template-columns:1fr}
 }
@@ -1573,6 +1645,7 @@ html[data-theme="dark"] .grp-badge.g-NV{background:#334155;color:#cbd5e1}
   .ocr-confirm-btn,.inbox-confirm-row .btn{width:100%;justify-content:center}
   .tr-hist-people{grid-template-columns:1fr}
   .tr-hist-open-btn{width:100%;justify-content:center}
+  .drive-conflict-grid{grid-template-columns:1fr}
 }
 
 @page{size:A4 landscape;margin:6mm}

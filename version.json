@@ -1,5 +1,5 @@
 {
-  "version": "2.0.1",
-  "build": "2026-11-29.1",
-  "notes": "Khắc phục lỗi tràn bảng đè nút Xác nhận & Lịch sử trong Hộp thư Quyết định trên PC"
+  "version": "2.1.0",
+  "build": "2026-11-29.2",
+  "notes": "Tự động đồng bộ 2 chiều liên tục Google Drive PC & điện thoại + hộp thoại bảo vệ xung đột"
 }

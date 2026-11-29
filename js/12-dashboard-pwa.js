@@ -568,8 +568,8 @@ async function triggerPwaInstall() {
   const btn = document.getElementById('btnInstallPwa');
   if (btn) btn.hidden = true;
 }
-const APP_VERSION = '2.0.1';
-const APP_BUILD = '2026-11-29.1';
+const APP_VERSION = '2.1.0';
+const APP_BUILD = '2026-11-29.2';
 const PWA_INDEX_SIG_KEY = 'chkn_pwa_index_sig_v1';
 const isHttpHosted = typeof location !== 'undefined' && /^https?:/i.test(location.protocol || '');
 let swRegistration = null;
@@ -849,12 +849,14 @@ initDesktopSidebar();
 loadDriveConfig();
 if (typeof startDriveAutoScanScheduler === 'function') startDriveAutoScanScheduler();
 loadFromDB().then(() => {
+  if (typeof setDriveAppDataReady === 'function') setDriveAppDataReady(true);
   renderDashboardTab();
   renderStorageTierStats();
-  if (isDriveBridgeConfigured() && driveCfg.autoCheckInbox) {
-    setTimeout(() => checkDriveInbox(false), 1200);
+  if (typeof startDriveContinuousSync === 'function') startDriveContinuousSync();
+  if (isDriveBridgeConfigured() && driveCfg.autoSync !== false && typeof syncWithDriveAuto === 'function') {
+    setTimeout(() => syncWithDriveAuto('startup'), 300);
   }
-  if (isDriveBridgeConfigured() && isLocalDataEmpty()) {
-    setTimeout(() => pullAllFromDrive(), 600);
+  if (isDriveBridgeConfigured() && driveCfg.autoCheckInbox) {
+    setTimeout(() => checkDriveInbox(false), 1400);
   }
 });

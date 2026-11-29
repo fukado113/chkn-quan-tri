@@ -243,7 +243,7 @@ function doGet(e) {
     return jsonOut({
       ok: true,
       service: 'CHKN_Drive_Bridge',
-      version: '1.1',
+      version: '1.3',
       message: 'Cầu nối Google Drive Đội CHKN đang hoạt động. Vui lòng kết nối từ ứng dụng CHKN bằng Mã PIN.'
     });
   } catch (err) {
@@ -291,7 +291,10 @@ function doPost(e) {
       const inboxQueue = readJsonFile(dirs.sync, INBOX_QUEUE_FILENAME, { items: {} });
       return jsonOut({
         ok: true,
+        bridgeVersion: '1.3',
         coreUpdatedAt: coreObj ? (coreObj.updatedAt || null) : null,
+        coreHash: coreObj ? (coreObj.coreHash || null) : null,
+        deviceLabel: coreObj ? (coreObj.deviceLabel || '') : '',
         mediaHash: mediaObj ? (mediaObj.mediaHash || null) : null,
         pendingInboxCount: Object.keys(inboxQueue.items || {}).length
       });
@@ -299,26 +302,52 @@ function doPost(e) {
 
     if (action === 'pullCore') {
       const coreObj = readJsonFile(dirs.sync, CORE_FILENAME, null);
-      return jsonOut({ ok: true, data: coreObj });
+      return jsonOut({ ok: true, bridgeVersion: '1.3', data: coreObj });
     }
 
     if (action === 'pushCore') {
-      const payload = req.payload || {};
-      payload.updatedAt = payload.updatedAt || new Date().toISOString();
-      const file = writeTextFileInPlace(dirs.sync, CORE_FILENAME, JSON.stringify(payload, null, 2));
-
-      let backupName = '';
-      if (req.alsoBackup) {
-        const dayStamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Ho_Chi_Minh', 'yyyy-MM-dd');
-        backupName = 'Backup_CHKN_' + dayStamp + '.json';
-        writeTextFileInPlace(dirs.backup, backupName, JSON.stringify(payload, null, 2));
+      const lock = LockService.getScriptLock();
+      const gotLock = lock.tryLock(10000);
+      if (!gotLock) {
+        return jsonOut({ ok: false, code: 'LOCK_BUSY', error: 'Drive đang xử lý đồng bộ từ thiết bị khác, vui lòng thử lại sau vài giây.' });
       }
-      return jsonOut({
-        ok: true,
-        updatedAt: payload.updatedAt,
-        fileUrl: file.getUrl(),
-        backupName: backupName
-      });
+      try {
+        const expectedUpdatedAt = String(req.expectedUpdatedAt || '');
+        const forcePush = req.force === true;
+        if (expectedUpdatedAt && !forcePush) {
+          const curCore = readJsonFile(dirs.sync, CORE_FILENAME, null);
+          const curUpdatedAt = curCore ? String(curCore.updatedAt || '') : '';
+          if (curUpdatedAt && curUpdatedAt !== expectedUpdatedAt) {
+            return jsonOut({
+              ok: false,
+              code: 'CONFLICT',
+              error: 'Google Drive đã có bản cập nhật mới hơn từ thiết bị khác.',
+              remoteUpdatedAt: curUpdatedAt,
+              remoteDeviceLabel: (curCore && curCore.deviceLabel) || ''
+            });
+          }
+        }
+
+        const payload = req.payload || {};
+        payload.updatedAt = new Date().toISOString();
+        const file = writeTextFileInPlace(dirs.sync, CORE_FILENAME, JSON.stringify(payload, null, 2));
+
+        let backupName = '';
+        if (req.alsoBackup) {
+          const dayStamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Ho_Chi_Minh', 'yyyy-MM-dd');
+          backupName = 'Backup_CHKN_' + dayStamp + '.json';
+          writeTextFileInPlace(dirs.backup, backupName, JSON.stringify(payload, null, 2));
+        }
+        return jsonOut({
+          ok: true,
+          bridgeVersion: '1.3',
+          updatedAt: payload.updatedAt,
+          fileUrl: file.getUrl(),
+          backupName: backupName
+        });
+      } finally {
+        try { lock.releaseLock(); } catch (_) {}
+      }
     }
 
     if (action === 'pullMedia') {
@@ -327,10 +356,19 @@ function doPost(e) {
     }
 
     if (action === 'pushMedia') {
-      const payload = req.payload || {};
-      payload.updatedAt = new Date().toISOString();
-      const file = writeTextFileInPlace(dirs.sync, MEDIA_FILENAME, JSON.stringify(payload));
-      return jsonOut({ ok: true, updatedAt: payload.updatedAt, mediaHash: payload.mediaHash || '', fileUrl: file.getUrl() });
+      const lock = LockService.getScriptLock();
+      const gotLock = lock.tryLock(10000);
+      if (!gotLock) {
+        return jsonOut({ ok: false, code: 'LOCK_BUSY', error: 'Drive đang xử lý đồng bộ ảnh thẻ từ thiết bị khác.' });
+      }
+      try {
+        const payload = req.payload || {};
+        payload.updatedAt = new Date().toISOString();
+        const file = writeTextFileInPlace(dirs.sync, MEDIA_FILENAME, JSON.stringify(payload));
+        return jsonOut({ ok: true, updatedAt: payload.updatedAt, mediaHash: payload.mediaHash || '', fileUrl: file.getUrl() });
+      } finally {
+        try { lock.releaseLock(); } catch (_) {}
+      }
     }
 
     if (action === 'listBackups') {

@@ -1208,9 +1208,13 @@ function loadTrainingUpdateHistory() {
   }
 }
 
-function saveTrainingUpdateHistory(list) {
+function saveTrainingUpdateHistory(list, opts = {}) {
+  const fromRemote = !!(opts && opts.silentSync) || (typeof isApplyingRemoteDriveSync === 'function' && isApplyingRemoteDriveSync());
   try {
     localStorage.setItem(TRAINING_HISTORY_KEY, JSON.stringify((list || []).slice(0, 60)));
+    if (!fromRemote && typeof notifyLocalDataChanged === 'function') {
+      notifyLocalDataChanged('training-history');
+    }
   } catch (_) {}
 }
 
@@ -1343,7 +1347,7 @@ function closeTrainingHistoryModal() {
   if (bd) bd.classList.remove('open');
 }
 
-function mergeTrainingUpdateHistory(incoming) {
+function mergeTrainingUpdateHistory(incoming, opts = {}) {
   if (!Array.isArray(incoming) || !incoming.length) return;
   const local = loadTrainingUpdateHistory();
   const byId = new Map();
@@ -1364,7 +1368,7 @@ function mergeTrainingUpdateHistory(incoming) {
   const merged = Array.from(byId.values())
     .sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')))
     .slice(0, 60);
-  saveTrainingUpdateHistory(merged);
+  saveTrainingUpdateHistory(merged, opts);
   renderTrainingUpdateHistory();
 }
 

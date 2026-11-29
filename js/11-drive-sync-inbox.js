@@ -3,12 +3,24 @@
    HỘP THƯ QUYẾT ĐỊNH TỰ ĐỘNG · XUẤT FILE ANDROID · PWA OFFLINE
    ========================================================================== */
 const DRIVE_CFG_KEY = 'chkn_drive_bridge_cfg_v1';
+const DRIVE_AUTO_PUSH_DEBOUNCE_MS = 3500;
+const DRIVE_AUTO_PULL_INTERVAL_MS = 45 * 1000;
+const DRIVE_FOCUS_SYNC_MIN_GAP_MS = 10 * 1000;
+
 let driveCfg = {
   url: '',
   pin: '',
+  autoSync: true,
   autoCheckInbox: true,
   autoApplyInbox: false,
+  deviceId: '',
+  deviceLabel: '',
   lastSyncAt: '',
+  lastRemoteCoreUpdatedAt: '',
+  lastSyncedCoreHash: '',
+  lastAutoBackupDate: '',
+  pendingLocalSync: false,
+  pendingLocalEditedAt: '',
   lastMediaHash: '',
   folders: {},
   scanMode: 'interval',
@@ -27,17 +39,99 @@ let driveScanInFlight = false;
 let driveAutoScanTimer = null;
 let driveAutoScanListenersWired = false;
 
+// Trạng thái máy đồng bộ 2 chiều liên tục (PC <-> Điện thoại)
+let driveAppDataReady = false;
+let driveApplyingRemoteDepth = 0;
+let driveSyncInFlight = false;
+let driveResyncRequested = false;
+let driveAutoPushTimer = null;
+let driveContinuousPollTimer = null;
+let driveModalWatchTimer = null;
+let driveContinuousListenersWired = false;
+let driveLastMetaCheckTs = 0;
+let driveLocalEditSeq = 0;
+let driveSyncVisualState = 'idle'; // unconfigured | idle | syncing | pending | offline | conflict | error
+let driveSyncStatusDetail = '';
+let drivePendingConflict = null;
+let driveDeferredRemoteCore = null;
+
+function isApplyingRemoteDriveSync() {
+  return driveApplyingRemoteDepth > 0;
+}
+
+function setDriveAppDataReady(ready) {
+  driveAppDataReady = !!ready;
+}
+
+function persistDriveCfg() {
+  try { localStorage.setItem(DRIVE_CFG_KEY, JSON.stringify(driveCfg)); } catch (_) {}
+}
+
+function detectDriveDeviceLabel() {
+  const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
+  const isAndroid = /Android/i.test(ua);
+  const isIOS = /iPhone|iPad|iPod/i.test(ua);
+  const isMobile = isAndroid || isIOS || /Mobile/i.test(ua);
+  let browser = '';
+  if (/Edg\//i.test(ua)) browser = 'Edge';
+  else if (/Chrome\//i.test(ua)) browser = 'Chrome';
+  else if (/Safari\//i.test(ua)) browser = 'Safari';
+  else if (/Firefox\//i.test(ua)) browser = 'Firefox';
+  if (isAndroid) return browser ? `Điện thoại Android (${browser})` : 'Điện thoại Android';
+  if (isIOS) return 'iPhone / iPad';
+  if (isMobile) return 'Điện thoại';
+  return browser ? `Máy tính PC (${browser})` : 'Máy tính PC';
+}
+
+function ensureDriveDeviceIdentity() {
+  let changed = false;
+  if (!driveCfg.deviceId) {
+    driveCfg.deviceId = 'dev_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+    changed = true;
+  }
+  if (!driveCfg.deviceLabel) {
+    driveCfg.deviceLabel = detectDriveDeviceLabel();
+    changed = true;
+  }
+  if (changed) persistDriveCfg();
+}
+
+function fmtSyncClockNow() {
+  try {
+    return new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+  } catch (_) {
+    const d = new Date();
+    return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  }
+}
+
+function fmtSyncDateTime(iso) {
+  if (!iso) return 'Chưa rõ';
+  try {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso);
+    return d.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
+  } catch (_) {
+    return String(iso);
+  }
+}
+
 function loadDriveConfig() {
   try {
     const raw = JSON.parse(localStorage.getItem(DRIVE_CFG_KEY) || 'null');
     if (raw && typeof raw === 'object') driveCfg = { ...driveCfg, ...raw };
   } catch (_) {}
+  if (driveCfg.autoSync === undefined) driveCfg.autoSync = true;
+  ensureDriveDeviceIdentity();
+
   const u = document.getElementById('inpDriveBridgeUrl');
   const p = document.getElementById('inpDriveBridgePin');
+  const c0 = document.getElementById('chkDriveAutoSync');
   const c1 = document.getElementById('chkDriveAutoCheckInbox');
   const c2 = document.getElementById('chkDriveAutoApplyInbox');
   if (u) u.value = driveCfg.url || '';
   if (p) p.value = driveCfg.pin || '';
+  if (c0) c0.checked = driveCfg.autoSync !== false;
   if (c1) c1.checked = driveCfg.autoCheckInbox !== false;
   if (c2) c2.checked = !!driveCfg.autoApplyInbox;
 
@@ -55,6 +149,14 @@ function loadDriveConfig() {
   if (t3) t3.value = times[2] || '';
   if (cof) cof.checked = driveCfg.scanOnFocus !== false;
 
+  if (!isDriveBridgeConfigured()) {
+    driveSyncVisualState = 'unconfigured';
+  } else if (driveCfg.pendingLocalSync) {
+    driveSyncVisualState = (typeof navigator !== 'undefined' && navigator.onLine === false) ? 'offline' : 'pending';
+  } else {
+    driveSyncVisualState = 'idle';
+  }
+
   updateDriveBadgesUi();
   if (typeof updateDriveScanScheduleUi === 'function') updateDriveScanScheduleUi();
 }
@@ -62,10 +164,12 @@ function loadDriveConfig() {
 function saveDriveConfigLocal() {
   const u = document.getElementById('inpDriveBridgeUrl');
   const p = document.getElementById('inpDriveBridgePin');
+  const c0 = document.getElementById('chkDriveAutoSync');
   const c1 = document.getElementById('chkDriveAutoCheckInbox');
   const c2 = document.getElementById('chkDriveAutoApplyInbox');
   if (u) driveCfg.url = u.value.trim();
   if (p) driveCfg.pin = p.value.trim();
+  if (c0) driveCfg.autoSync = c0.checked;
   if (c1) driveCfg.autoCheckInbox = c1.checked;
   if (c2) driveCfg.autoApplyInbox = c2.checked;
 
@@ -82,28 +186,140 @@ function saveDriveConfigLocal() {
   }
   if (cof) driveCfg.scanOnFocus = cof.checked;
 
-  try { localStorage.setItem(DRIVE_CFG_KEY, JSON.stringify(driveCfg)); } catch (_) {}
+  persistDriveCfg();
   updateDriveBadgesUi();
   if (typeof updateDriveScanScheduleUi === 'function') updateDriveScanScheduleUi();
+}
+
+function toggleDriveAutoSyncSetting() {
+  saveDriveConfigLocal();
+  if (!isDriveBridgeConfigured()) return;
+  if (driveCfg.autoSync !== false) {
+    startDriveContinuousSync();
+    if (typeof showToast === 'function') showToast('✅ Đã BẬT tự động đồng bộ 2 chiều liên tục với Google Drive.');
+    syncWithDriveAuto('toggle-on');
+  } else {
+    if (driveAutoPushTimer) { clearTimeout(driveAutoPushTimer); driveAutoPushTimer = null; }
+    setDriveSyncVisualState(driveCfg.pendingLocalSync ? 'pending' : 'idle', 'Tự đồng bộ đang tắt (chỉ đồng bộ khi bấm nút)');
+    if (typeof showToast === 'function') showToast('Đã tắt tự đồng bộ liên tục (vẫn có thể bấm nút Đồng bộ thủ công).', 'warn');
+  }
 }
 
 function isDriveBridgeConfigured() {
   return !!(driveCfg.url && /^https?:\/\//i.test(driveCfg.url) && driveCfg.pin);
 }
 
+function setDriveSyncVisualState(nextState, detail = '') {
+  driveSyncVisualState = nextState;
+  driveSyncStatusDetail = detail || '';
+  updateDriveBadgesUi();
+}
+
 function updateDriveBadgesUi() {
   const ready = isDriveBridgeConfigured();
+  const autoOn = driveCfg.autoSync !== false;
+  const topBtn = document.getElementById('btnTopDriveSync');
   const topLbl = document.getElementById('topDriveLabel');
   const connBdg = document.getElementById('driveConnBadge');
   const dkpi = document.getElementById('dkpiDrive');
   const dkpiSub = document.getElementById('dkpiDriveSub');
-  if (topLbl) topLbl.textContent = ready ? 'Đồng bộ' : 'Drive';
-  if (connBdg) {
-    connBdg.textContent = ready ? (driveCfg.lastSyncAt ? `Drive: Đã nối (${driveCfg.lastSyncAt})` : 'Drive: Sẵn sàng') : 'Drive: Chưa cấu hình';
-    connBdg.className = ready ? 'badge ok' : 'badge';
+  const autoStatusEl = document.getElementById('driveAutoSyncStatusText');
+  const conflictBanner = document.getElementById('driveConflictBanner');
+
+  let stateKey = ready ? driveSyncVisualState : 'unconfigured';
+  if (ready && drivePendingConflict) stateKey = 'conflict';
+  if (ready && stateKey === 'unconfigured') stateKey = driveCfg.pendingLocalSync ? 'pending' : 'idle';
+
+  if (topBtn) {
+    topBtn.classList.remove('sync-busy', 'sync-pending', 'sync-conflict', 'sync-offline');
+    if (stateKey === 'syncing') topBtn.classList.add('sync-busy');
+    else if (stateKey === 'pending') topBtn.classList.add('sync-pending');
+    else if (stateKey === 'offline' || stateKey === 'error') topBtn.classList.add('sync-offline');
+    else if (stateKey === 'conflict') topBtn.classList.add('sync-conflict');
   }
-  if (dkpi) dkpi.textContent = ready ? 'Đã kết nối' : 'Chưa nối';
-  if (dkpiSub) dkpiSub.textContent = ready ? (driveCfg.lastSyncAt ? `Đồng bộ lúc ${driveCfg.lastSyncAt}` : 'Bấm để đẩy/kéo dữ liệu Drive') : 'Bấm để cấu hình cầu nối Drive';
+
+  let topText = 'Drive';
+  let topTitle = 'Cấu hình đồng bộ Google Drive ở Tab 9';
+  let connText = 'Drive: Chưa cấu hình';
+  let connCls = 'badge';
+  let kpiText = 'Chưa nối';
+  let kpiSubText = 'Bấm để cấu hình cầu nối Drive';
+
+  if (ready) {
+    const syncTime = driveCfg.lastSyncAt ? ` (${driveCfg.lastSyncAt})` : '';
+    if (stateKey === 'syncing') {
+      topText = 'Đang đồng bộ…';
+      topTitle = driveSyncStatusDetail || 'Đang đồng bộ dữ liệu 2 chiều với Google Drive...';
+      connText = 'Drive: Đang đồng bộ…';
+      connCls = 'badge warn';
+      kpiText = 'Đang đồng bộ…';
+      kpiSubText = driveSyncStatusDetail || 'Đang trao đổi dữ liệu với Google Drive';
+    } else if (stateKey === 'conflict') {
+      topText = 'Xung đột!';
+      topTitle = 'Cả 2 thiết bị cùng có thay đổi — bấm để chọn bản dữ liệu chuẩn';
+      connText = 'Drive: Cần xử lý xung đột';
+      connCls = 'badge err';
+      kpiText = 'Cần xử lý';
+      kpiSubText = 'PC & điện thoại cùng có thay đổi — bấm để chọn bản chuẩn';
+    } else if (stateKey === 'offline') {
+      topText = driveCfg.pendingLocalSync ? 'Chờ mạng' : 'Ngoại tuyến';
+      topTitle = 'Đang mất mạng — thay đổi đã được lưu trên máy và sẽ tự đẩy khi có mạng lại';
+      connText = driveCfg.pendingLocalSync ? 'Drive: Chờ mạng để đẩy' : 'Drive: Ngoại tuyến';
+      connCls = 'badge warn';
+      kpiText = 'Chờ có mạng';
+      kpiSubText = 'Có thay đổi trên máy — tự đẩy ngay khi có mạng';
+    } else if (stateKey === 'pending') {
+      topText = autoOn ? 'Chờ đồng bộ…' : 'Chưa đẩy';
+      topTitle = autoOn
+        ? 'Vừa có thay đổi cục bộ — sẽ tự đẩy lên Drive sau vài giây (bấm để đồng bộ ngay)'
+        : 'Có thay đổi chưa đẩy lên Drive — bấm để đồng bộ ngay';
+      connText = autoOn ? 'Drive: Sắp tự đẩy…' : 'Drive: Có thay đổi chưa đẩy';
+      connCls = 'badge warn';
+      kpiText = 'Sắp tự đẩy';
+      kpiSubText = driveSyncStatusDetail || 'Đang gom thay đổi để đẩy lên Google Drive';
+    } else if (stateKey === 'error') {
+      topText = 'Thử lại Drive';
+      topTitle = driveSyncStatusDetail || 'Chưa kết nối được Google Drive — bấm để thử lại';
+      connText = 'Drive: Lỗi tạm thời';
+      connCls = 'badge warn';
+      kpiText = 'Chờ thử lại';
+      kpiSubText = driveSyncStatusDetail || 'Sẽ tự thử lại khi có mạng ổn định';
+    } else {
+      topText = autoOn ? (driveCfg.lastSyncAt ? `Đồng bộ ${driveCfg.lastSyncAt}` : 'Tự đồng bộ') : 'Đồng bộ';
+      topTitle = autoOn
+        ? `Tự đồng bộ 2 chiều đang BẬT${syncTime} — bấm để kiểm tra & đồng bộ ngay`
+        : `Đồng bộ Google Drive${syncTime} — bấm để đồng bộ ngay`;
+      connText = autoOn
+        ? (driveCfg.lastSyncAt ? `Drive: Tự đồng bộ (${driveCfg.lastSyncAt})` : 'Drive: Tự đồng bộ BẬT')
+        : (driveCfg.lastSyncAt ? `Drive: Đã nối (${driveCfg.lastSyncAt})` : 'Drive: Sẵn sàng');
+      connCls = 'badge ok';
+      kpiText = autoOn ? 'Tự đồng bộ BẬT' : 'Đã kết nối';
+      kpiSubText = driveCfg.lastSyncAt
+        ? `Cập nhật lúc ${driveCfg.lastSyncAt} · ${driveCfg.deviceLabel || 'Thiết bị này'}`
+        : 'Tự đẩy khi sửa & tự tải khi mở App';
+    }
+  }
+
+  if (topLbl) topLbl.textContent = topText;
+  if (topBtn) topBtn.title = topTitle;
+  if (connBdg) { connBdg.textContent = connText; connBdg.className = connCls; }
+  if (dkpi) dkpi.textContent = kpiText;
+  if (dkpiSub) dkpiSub.textContent = kpiSubText;
+
+  if (autoStatusEl) {
+    if (!ready) {
+      autoStatusEl.textContent = 'Chưa kết nối Drive — sau khi Lưu & Kiểm tra kết nối, chế độ tự đồng bộ 2 chiều sẽ hoạt động ngay.';
+    } else {
+      const modeDesc = autoOn ? 'Đang BẬT (tự đẩy sau 3.5 giây · tự kiểm tra khi mở App / chuyển tab / mỗi 45 giây)' : 'Đang TẮT (chỉ đồng bộ thủ công)';
+      const devDesc = driveCfg.deviceLabel ? ` · Thiết bị: ${driveCfg.deviceLabel}` : '';
+      const detailDesc = driveSyncStatusDetail ? ` · ${driveSyncStatusDetail}` : (driveCfg.lastSyncAt ? ` · Đồng bộ gần nhất: ${driveCfg.lastSyncAt}` : '');
+      autoStatusEl.textContent = `${modeDesc}${devDesc}${detailDesc}`;
+    }
+  }
+
+  if (conflictBanner) {
+    conflictBanner.hidden = !drivePendingConflict;
+  }
 }
 
 function quickHashStr(str) {
@@ -155,7 +371,7 @@ function validateDriveBridgeUrl(raw) {
   return { ok: true, url: u };
 }
 
-async function callDriveBridge(action, body = {}) {
+async function callDriveBridge(action, body = {}, fetchOpts = {}) {
   if (!isDriveBridgeConfigured()) {
     throw new Error('Chưa cấu hình Google Apps Script URL & Mã PIN ở Tab 9.');
   }
@@ -164,18 +380,22 @@ async function callDriveBridge(action, body = {}) {
 
   const targetUrl = chk.url;
   const payloadStr = JSON.stringify({ action, pin: driveCfg.pin, ...body });
+  const reqOpts = {
+    method: 'POST',
+    mode: 'cors',
+    credentials: 'omit',
+    redirect: 'follow',
+    body: payloadStr
+  };
+  if (fetchOpts && fetchOpts.keepalive && payloadStr.length < 58000) {
+    reqOpts.keepalive = true;
+  }
 
   let resp;
   try {
     // Dùng credentials:'omit' để tránh xung đột đa tài khoản Google trên Chrome,
     // và không gửi header tùy biến để không phát sinh CORS preflight OPTIONS!
-    resp = await fetch(targetUrl, {
-      method: 'POST',
-      mode: 'cors',
-      credentials: 'omit',
-      redirect: 'follow',
-      body: payloadStr
-    });
+    resp = await fetch(targetUrl, reqOpts);
   } catch (netErr) {
     // Nếu là lỗi mạng/CORS với lệnh ping, thử fallback GET đơn giản để chẩn đoán chính xác
     if (action === 'ping') {
@@ -199,12 +419,47 @@ async function callDriveBridge(action, body = {}) {
   try { data = JSON.parse(text); } catch (_) {
     throw new Error('Apps Script trả về trang HTML thay vì JSON — hãy kiểm tra mục "Người có quyền truy cập" (Who has access) khi Deploy đã chọn "Bất kỳ ai" (Anyone) chưa.');
   }
-  if (!data || !data.ok) throw new Error((data && data.error) || 'Lỗi không xác định từ Google Drive Bridge.');
+  if (!data || !data.ok) {
+    const err = new Error((data && data.error) || 'Lỗi không xác định từ Google Drive Bridge.');
+    if (data && data.code) err.code = data.code;
+    err.data = data || null;
+    throw err;
+  }
   return data;
 }
 
 /* --- PHÂN LOẠI LƯU TRỮ 3 TẦNG (CORE NHẸ vs MEDIA PACK vs SAO LƯU) --- */
+function computeCanonicalCoreHash(data) {
+  if (!data || typeof data !== 'object') return '';
+  const lightRecords = Array.isArray(data.records)
+    ? data.records.map(r => {
+        const copy = { ...r };
+        delete copy.avatar;
+        return copy;
+      })
+    : [];
+  const s = (data.schedSuite && typeof data.schedSuite === 'object') ? data.schedSuite : {};
+  const canonical = {
+    lastSheetTitle: data.lastSheetTitle || '',
+    subjectCatalog: Array.isArray(data.subjectCatalog) ? data.subjectCatalog : [],
+    records: lightRecords,
+    trainingUpdateHistory: Array.isArray(data.trainingUpdateHistory) ? data.trainingUpdateHistory : [],
+    schedSuite: {
+      nextUid: s.nextUid || 1,
+      staff: Array.isArray(s.staff) ? s.staff : [],
+      leaves: Array.isArray(s.leaves) ? s.leaves : [],
+      config: s.config || {},
+      schedDays: s.schedDays || {},
+      cellOverrides: s.cellOverrides || {},
+      noteText: s.noteText || '',
+      noteEdited: !!s.noteEdited
+    }
+  };
+  return quickHashStr(JSON.stringify(canonical));
+}
+
 function buildCoreSyncPayload() {
+  ensureDriveDeviceIdentity();
   const lightRecords = records.map(r => {
     const copy = { ...r };
     delete copy.avatar;
@@ -220,16 +475,20 @@ function buildCoreSyncPayload() {
     noteText: state.noteText,
     noteEdited: state.noteEdited
   };
-  return {
+  const payload = {
     type: 'chkn_core_sync_v1',
     version: 4,
     updatedAt: new Date().toISOString(),
+    deviceId: driveCfg.deviceId || '',
+    deviceLabel: driveCfg.deviceLabel || '',
     lastSheetTitle,
     subjectCatalog,
     records: lightRecords,
     trainingUpdateHistory: typeof loadTrainingUpdateHistory === 'function' ? loadTrainingUpdateHistory() : [],
     schedSuite
   };
+  payload.coreHash = computeCanonicalCoreHash(payload);
+  return payload;
 }
 
 function buildMediaSyncPayload() {
@@ -251,51 +510,63 @@ function buildMediaSyncPayload() {
 
 async function applyCoreSyncPayload(data) {
   if (!data || typeof data !== 'object') return;
-  if (Array.isArray(data.subjectCatalog) && data.subjectCatalog.length) {
-    subjectCatalog = data.subjectCatalog;
-  }
-  if (data.lastSheetTitle) lastSheetTitle = data.lastSheetTitle;
+  driveApplyingRemoteDepth++;
+  try {
+    if (Array.isArray(data.subjectCatalog) && data.subjectCatalog.length) {
+      subjectCatalog = data.subjectCatalog;
+    }
+    if (data.lastSheetTitle) lastSheetTitle = data.lastSheetTitle;
 
-  // Giữ lại ảnh thẻ 3x4 cục bộ đang có khi kéo Core nhẹ từ Drive
-  const localAvatars = new Map(records.filter(r => r.avatar).map(r => [r.mnv, r.avatar]));
-  if (Array.isArray(data.records)) {
-    const mergedList = data.records.map(r => ({
-      ...r,
-      avatar: r.avatar || localAvatars.get(extractCleanMnv(r.mnv)) || ''
-    }));
-    await saveAllToDB(mergedList);
-  }
-  if (data.schedSuite && typeof data.schedSuite === 'object') {
-    const s = data.schedSuite;
-    state.nextUid = s.nextUid || state.nextUid;
-    state.staff = Array.isArray(s.staff) ? s.staff : [];
-    state.leaves = Array.isArray(s.leaves) ? s.leaves : [];
-    if (s.config) state.config = Object.assign(state.config, s.config);
-    state.schedDays = s.schedDays || {};
-    state.cellOverrides = s.cellOverrides || {};
-    state.noteText = s.noteText || '';
-    state.noteEdited = !!s.noteEdited;
-    saveState();
-    syncControlsFromState();
-    renderAll();
-  }
-  if (Array.isArray(data.trainingUpdateHistory) && typeof mergeTrainingUpdateHistory === 'function') {
-    mergeTrainingUpdateHistory(data.trainingUpdateHistory);
+    // Giữ lại ảnh thẻ 3x4 cục bộ đang có khi kéo Core nhẹ từ Drive
+    const localAvatars = new Map(records.filter(r => r.avatar).map(r => [r.mnv, r.avatar]));
+    if (Array.isArray(data.records)) {
+      const mergedList = data.records.map(r => ({
+        ...r,
+        avatar: r.avatar || localAvatars.get(extractCleanMnv(r.mnv)) || ''
+      }));
+      await saveAllToDB(mergedList, { silentSync: true });
+    }
+    if (data.schedSuite && typeof data.schedSuite === 'object') {
+      const s = data.schedSuite;
+      state.nextUid = s.nextUid || state.nextUid;
+      state.staff = Array.isArray(s.staff) ? s.staff : [];
+      state.leaves = Array.isArray(s.leaves) ? s.leaves : [];
+      if (s.config) state.config = Object.assign(state.config, s.config);
+      state.schedDays = s.schedDays || {};
+      state.cellOverrides = s.cellOverrides || {};
+      state.noteText = s.noteText || '';
+      state.noteEdited = !!s.noteEdited;
+      saveState({ silentSync: true, immediate: true });
+      if (typeof syncControlsFromState === 'function') syncControlsFromState();
+      if (typeof renderAll === 'function') renderAll();
+    }
+    if (Array.isArray(data.trainingUpdateHistory) && typeof mergeTrainingUpdateHistory === 'function') {
+      mergeTrainingUpdateHistory(data.trainingUpdateHistory, { silentSync: true });
+    }
+    if (typeof renderStorageTierStats === 'function') renderStorageTierStats();
+    if (typeof renderDashboardTab === 'function') renderDashboardTab();
+  } finally {
+    driveApplyingRemoteDepth = Math.max(0, driveApplyingRemoteDepth - 1);
   }
 }
 
 async function applyMediaSyncPayload(mediaData) {
   if (!mediaData || !mediaData.avatars) return 0;
   let applied = 0;
-  const updatedList = records.map(r => {
-    const av = mediaData.avatars[r.mnv];
-    if (av && av !== r.avatar) { applied++; return { ...r, avatar: av }; }
-    return r;
-  });
-  if (applied > 0) await saveAllToDB(updatedList);
-  if (mediaData.mediaHash) {
-    driveCfg.lastMediaHash = mediaData.mediaHash;
-    try { localStorage.setItem(DRIVE_CFG_KEY, JSON.stringify(driveCfg)); } catch (_) {}
+  driveApplyingRemoteDepth++;
+  try {
+    const updatedList = records.map(r => {
+      const av = mediaData.avatars[r.mnv];
+      if (av && av !== r.avatar) { applied++; return { ...r, avatar: av }; }
+      return r;
+    });
+    if (applied > 0) await saveAllToDB(updatedList, { silentSync: true });
+    if (mediaData.mediaHash) {
+      driveCfg.lastMediaHash = mediaData.mediaHash;
+      persistDriveCfg();
+    }
+  } finally {
+    driveApplyingRemoteDepth = Math.max(0, driveApplyingRemoteDepth - 1);
   }
   return applied;
 }
@@ -340,8 +611,8 @@ async function saveAndTestDriveConfig() {
   try {
     const res = await callDriveBridge('ping');
     driveCfg.folders = res.folders || {};
-    driveCfg.lastSyncAt = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-    try { localStorage.setItem(DRIVE_CFG_KEY, JSON.stringify(driveCfg)); } catch (_) {}
+    driveCfg.lastSyncAt = fmtSyncClockNow();
+    persistDriveCfg();
     updateDriveBadgesUi();
     const ocrNote = res.driveOcrEnabled
       ? '<span class="pill valid">Google Drive OCR tiếng Việt: ĐÃ BẬT</span>'
@@ -354,14 +625,8 @@ async function saveAndTestDriveConfig() {
     );
     showToast('Đã kết nối thành công với Google Drive!');
     refreshDriveBackupList();
-    // Máy mới / điện thoại chưa có dữ liệu → TỰ ĐỘNG kéo dữ liệu từ Drive về ngay
-    if (isLocalDataEmpty() && res.coreUpdatedAt) {
-      await pullAllFromDrive();
-    } else if (res.coreUpdatedAt) {
-      setDriveBanner(document.getElementById('driveStatusBanner').innerHTML +
-        `<div style="margin-top:6px">☁️ Drive đang có dữ liệu (cập nhật ${esc(new Date(res.coreUpdatedAt).toLocaleString('vi-VN'))}). ` +
-        `<button class="btn sm teal" onclick="pullAllFromDrive()">⬇️ Tải dữ liệu từ Drive về máy này</button></div>`, 'ok');
-    }
+    startDriveContinuousSync();
+    await syncWithDriveAuto('startup', { showFeedback: true });
     if (res.pendingInboxCount > 0) checkDriveInbox(false);
   } catch (err) {
     const rawMsg = String(err && err.message ? err.message : err);
@@ -381,23 +646,30 @@ async function saveAndTestDriveConfig() {
   }
 }
 
-async function pushAllToDrive(alsoBackup = true) {
-  if (!isDriveBridgeConfigured()) { switchTab('sync'); return alert('Hãy cấu hình Web App URL & Mã PIN Google Drive ở Tab 9 trước.'); }
+async function pushAllToDrive(alsoBackup = true, opts = {}) {
+  const silent = !!(opts && opts.silent);
+  if (!isDriveBridgeConfigured()) {
+    if (!silent) { switchTab('sync'); alert('Hãy cấu hình Web App URL & Mã PIN Google Drive ở Tab 9 trước.'); }
+    return false;
+  }
+  if (typeof flushSaveStateNow === 'function') flushSaveStateNow();
   try {
     // Chống ghi đè: máy đang TRỐNG mà Drive đã có dữ liệu → không cho đẩy dữ liệu rỗng lên
     if (isLocalDataEmpty()) {
       const meta = await callDriveBridge('getMeta');
       if (meta.coreUpdatedAt) {
-        if (confirm('⚠️ Máy này CHƯA có dữ liệu nhân sự, trong khi Google Drive đã có dữ liệu.\n\nBấm OK để TẢI dữ liệu từ Drive về máy này (khuyến nghị).\nBấm Hủy để dừng (không ghi đè Drive).')) {
+        if (!silent && confirm('⚠️ Máy này CHƯA có dữ liệu nhân sự, trong khi Google Drive đã có dữ liệu.\n\nBấm OK để TẢI dữ liệu từ Drive về máy này (khuyến nghị).\nBấm Hủy để dừng (không ghi đè Drive).')) {
           return pullAllFromDrive();
         }
         setDriveBanner('⛔ Đã dừng: không đẩy dữ liệu rỗng lên Drive để tránh mất dữ liệu.', 'warn');
-        return;
+        return false;
       }
     }
+    const pushSeq = driveLocalEditSeq;
+    setDriveSyncVisualState('syncing', 'Đang đẩy dữ liệu lên Google Drive...');
     setDriveBanner('⏳ Đang kiểm tra phiên bản & đồng bộ Tầng 1 (Core) lên Google Drive...', '');
     const core = buildCoreSyncPayload();
-    const res = await callDriveBridge('pushCore', { payload: core, alsoBackup: !!alsoBackup });
+    const res = await callDriveBridge('pushCore', { payload: core, alsoBackup: !!alsoBackup, force: true });
 
     let mediaMsg = '';
     const media = buildMediaSyncPayload();
@@ -406,27 +678,45 @@ async function pushAllToDrive(alsoBackup = true) {
       driveCfg.lastMediaHash = media.mediaHash;
       mediaMsg = ` + cập nhật ${media.avatarCount} ảnh thẻ 3×4`;
     }
-    driveCfg.lastSyncAt = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-    try { localStorage.setItem(DRIVE_CFG_KEY, JSON.stringify(driveCfg)); } catch (_) {}
-    updateDriveBadgesUi();
-    markSynced(`Đã đồng bộ Drive (${driveCfg.lastSyncAt})`);
+    driveCfg.lastSyncAt = fmtSyncClockNow();
+    driveCfg.lastRemoteCoreUpdatedAt = res.updatedAt || core.updatedAt;
+    driveCfg.lastSyncedCoreHash = core.coreHash;
+    if (alsoBackup) driveCfg.lastAutoBackupDate = new Date().toISOString().slice(0, 10);
+    if (driveLocalEditSeq === pushSeq) {
+      driveCfg.pendingLocalSync = false;
+      driveCfg.pendingLocalEditedAt = '';
+    }
+    drivePendingConflict = null;
+    driveDeferredRemoteCore = null;
+    persistDriveCfg();
+    setDriveSyncVisualState(driveCfg.pendingLocalSync ? 'pending' : 'idle', `Đã đồng bộ lúc ${driveCfg.lastSyncAt}`);
+    if (typeof markSynced === 'function') markSynced(`Đã đồng bộ Drive (${driveCfg.lastSyncAt})`);
     setDriveBanner(`✅ <b>Đẩy dữ liệu lên Drive thành công</b> lúc ${driveCfg.lastSyncAt}${mediaMsg}${res.backupName ? ` · Đã lưu thêm bản dự phòng <code>${esc(res.backupName)}</code>` : ''}.`, 'ok');
-    showToast(`Đã đồng bộ lên Google Drive${mediaMsg}!`);
-    renderDashboardTab();
+    if (!silent && typeof showToast === 'function') showToast(`Đã đồng bộ lên Google Drive${mediaMsg}!`);
+    if (typeof renderDashboardTab === 'function') renderDashboardTab();
+    return true;
   } catch (err) {
+    setDriveSyncVisualState('error', err.message || String(err));
     setDriveBanner(`❌ Lỗi đẩy dữ liệu lên Drive: ${esc(err.message || err)}`, 'err');
-    alert('Lỗi đồng bộ lên Drive: ' + (err.message || err));
+    if (!silent) alert('Lỗi đồng bộ lên Drive: ' + (err.message || err));
+    return false;
   }
 }
 
-async function pullAllFromDrive() {
-  if (!isDriveBridgeConfigured()) { switchTab('sync'); return alert('Hãy cấu hình Web App URL & Mã PIN Google Drive ở Tab 9 trước.'); }
+async function pullAllFromDrive(opts = {}) {
+  const silent = !!(opts && opts.silent);
+  if (!isDriveBridgeConfigured()) {
+    if (!silent) { switchTab('sync'); alert('Hãy cấu hình Web App URL & Mã PIN Google Drive ở Tab 9 trước.'); }
+    return false;
+  }
   try {
+    setDriveSyncVisualState('syncing', 'Đang tải dữ liệu mới nhất từ Google Drive...');
     setDriveBanner('⏳ Đang tải dữ liệu mới nhất từ Google Drive...', '');
     const coreRes = await callDriveBridge('pullCore');
     if (!coreRes.data) {
+      setDriveSyncVisualState('idle', 'Chưa có dữ liệu trên Drive');
       setDriveBanner('⚠️ Chưa có file <code>CHKN_Core_Latest.json</code> trên Drive. Hãy bấm <b>Đẩy dữ liệu lên Drive</b> từ máy chính trước.', 'warn');
-      return;
+      return false;
     }
     await applyCoreSyncPayload(coreRes.data);
 
@@ -439,16 +729,25 @@ async function pullAllFromDrive() {
         if (cnt) mediaNote = ` + ${cnt} ảnh thẻ 3×4`;
       }
     }
-    driveCfg.lastSyncAt = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-    try { localStorage.setItem(DRIVE_CFG_KEY, JSON.stringify(driveCfg)); } catch (_) {}
-    updateDriveBadgesUi();
-    markSynced(`Đã kéo từ Drive (${driveCfg.lastSyncAt})`);
+    driveCfg.lastSyncAt = fmtSyncClockNow();
+    driveCfg.lastRemoteCoreUpdatedAt = coreRes.data.updatedAt || meta.coreUpdatedAt || driveCfg.lastRemoteCoreUpdatedAt;
+    driveCfg.lastSyncedCoreHash = computeCanonicalCoreHash(coreRes.data);
+    driveCfg.pendingLocalSync = false;
+    driveCfg.pendingLocalEditedAt = '';
+    drivePendingConflict = null;
+    driveDeferredRemoteCore = null;
+    persistDriveCfg();
+    setDriveSyncVisualState('idle', `Đã cập nhật từ Drive lúc ${driveCfg.lastSyncAt}`);
+    if (typeof markSynced === 'function') markSynced(`Đã kéo từ Drive (${driveCfg.lastSyncAt})`);
     setDriveBanner(`✅ <b>Đã tải dữ liệu mới nhất từ Drive</b> (${records.length} hồ sơ, ${state.staff.length} nhân sự trực${mediaNote}).`, 'ok');
-    showToast(`Đã đồng bộ về máy (${records.length} hồ sơ${mediaNote})!`);
-    renderDashboardTab();
+    if (!silent && typeof showToast === 'function') showToast(`Đã đồng bộ về máy (${records.length} hồ sơ${mediaNote})!`);
+    if (typeof renderDashboardTab === 'function') renderDashboardTab();
+    return true;
   } catch (err) {
+    setDriveSyncVisualState('error', err.message || String(err));
     setDriveBanner(`❌ Lỗi tải dữ liệu từ Drive: ${esc(err.message || err)}`, 'err');
-    alert('Lỗi tải từ Drive: ' + (err.message || err));
+    if (!silent) alert('Lỗi tải từ Drive: ' + (err.message || err));
+    return false;
   }
 }
 
@@ -458,8 +757,11 @@ function quickDriveSyncAction() {
     showToast('Hãy dán Web App URL & Mã PIN để kích hoạt đồng bộ Google Drive', 'warn');
     return;
   }
-  if (isLocalDataEmpty()) return pullAllFromDrive();
-  pushAllToDrive(true);
+  if (drivePendingConflict) {
+    openDriveConflictModal();
+    return;
+  }
+  syncWithDriveAuto('manual', { showFeedback: true });
 }
 
 function isLocalDataEmpty() {
@@ -972,7 +1274,20 @@ async function commitInboxDecisionObject(item, opts = {}) {
   // Đánh dấu xong trên Drive (chuyển file sang Da_Xu_Ly) + tự đồng bộ Core lên Drive
   if (isDriveBridgeConfigured() && item.id) {
     try { await callDriveBridge('markInboxDone', { fileId: item.id }); } catch (_) {}
-    try { await callDriveBridge('pushCore', { payload: buildCoreSyncPayload(), alsoBackup: false }); } catch (_) {}
+    try {
+      const pushSeq = driveLocalEditSeq;
+      const core = buildCoreSyncPayload();
+      const pushRes = await callDriveBridge('pushCore', { payload: core, alsoBackup: false, force: true });
+      driveCfg.lastSyncAt = fmtSyncClockNow();
+      driveCfg.lastRemoteCoreUpdatedAt = (pushRes && pushRes.updatedAt) || core.updatedAt;
+      driveCfg.lastSyncedCoreHash = core.coreHash;
+      if (driveLocalEditSeq === pushSeq) {
+        driveCfg.pendingLocalSync = false;
+        driveCfg.pendingLocalEditedAt = '';
+      }
+      persistDriveCfg();
+      setDriveSyncVisualState('idle', `Đã đồng bộ lúc ${driveCfg.lastSyncAt}`);
+    } catch (_) {}
   }
 
   const msg = createdNew
@@ -1228,4 +1543,632 @@ function startDriveAutoScanScheduler() {
     window.addEventListener('online', () => runAutoScanTick(true));
   }
 }
+
+/* ==========================================================================
+   TỰ ĐỘNG ĐỒNG BỘ 2 CHIỀU LIÊN TỤC GOOGLE DRIVE (PC ↔ ĐIỆN THOẠI)
+   - Tự đẩy ngầm sau 3.5 giây khi có thay đổi cục bộ (lịch, công, hồ sơ, ảnh)
+   - Tự kéo dữ liệu mới nhất khi mở App, chuyển tab/quay lại App, có mạng lại
+   - Bảo vệ xung đột 2 chiều: không ghi đè âm thầm khi cả 2 máy cùng sửa
+   ========================================================================== */
+function hasOpenEditModal() {
+  if (typeof document === 'undefined') return false;
+  const editModal = document.getElementById('editModal');
+  if (editModal && (editModal.classList.contains('open') || (editModal.style && editModal.style.display === 'flex'))) {
+    return true;
+  }
+  const modalWrap = document.getElementById('modalWrap');
+  if (modalWrap && !modalWrap.hidden) return true;
+  const staffEdit = document.getElementById('staffEditModal');
+  if (staffEdit && staffEdit.classList.contains('open')) return true;
+  const staffSwap = document.getElementById('staffSwapModal');
+  if (staffSwap && staffSwap.classList.contains('open')) return true;
+  return false;
+}
+
+async function flushDeferredRemoteCoreIfReady() {
+  if (!driveDeferredRemoteCore) return false;
+  if (hasOpenEditModal()) return false;
+  if (driveCfg.pendingLocalSync) {
+    // Người dùng vừa lưu thay đổi trong modal -> chuyển sang đồng bộ chuẩn để kiểm tra xung đột
+    driveDeferredRemoteCore = null;
+    if (driveModalWatchTimer) { clearInterval(driveModalWatchTimer); driveModalWatchTimer = null; }
+    return false;
+  }
+  const pending = driveDeferredRemoteCore;
+  driveDeferredRemoteCore = null;
+  if (driveModalWatchTimer) { clearInterval(driveModalWatchTimer); driveModalWatchTimer = null; }
+
+  await applyCoreSyncPayload(pending.data);
+  let mediaNote = '';
+  if (pending.remoteMediaHash && pending.remoteMediaHash !== driveCfg.lastMediaHash) {
+    try {
+      const mRes = await callDriveBridge('pullMedia');
+      if (mRes && mRes.data) {
+        const cnt = await applyMediaSyncPayload(mRes.data);
+        if (cnt) mediaNote = ` + ${cnt} ảnh thẻ 3×4`;
+      }
+    } catch (_) {}
+  }
+  driveCfg.lastSyncAt = fmtSyncClockNow();
+  driveCfg.lastRemoteCoreUpdatedAt = pending.remoteUpdatedAt || driveCfg.lastRemoteCoreUpdatedAt;
+  driveCfg.lastSyncedCoreHash = computeCanonicalCoreHash(pending.data);
+  driveCfg.pendingLocalSync = false;
+  driveCfg.pendingLocalEditedAt = '';
+  persistDriveCfg();
+  setDriveSyncVisualState('idle', `Đã tự cập nhật từ Drive lúc ${driveCfg.lastSyncAt}`);
+  if (typeof markSynced === 'function') markSynced(`Đã tự cập nhật từ Drive (${driveCfg.lastSyncAt})`);
+  if (typeof showToast === 'function') {
+    showToast(`☁️ Đã tự cập nhật dữ liệu mới nhất từ Drive (${records.length} hồ sơ${mediaNote})`);
+  }
+  return true;
+}
+
+function scheduleDeferredRemoteApplyCheck() {
+  if (driveModalWatchTimer) return;
+  driveModalWatchTimer = setInterval(() => {
+    if (!driveDeferredRemoteCore) {
+      clearInterval(driveModalWatchTimer);
+      driveModalWatchTimer = null;
+      return;
+    }
+    if (!hasOpenEditModal()) {
+      flushDeferredRemoteCoreIfReady();
+    }
+  }, 1500);
+}
+
+function notifyLocalDataChanged(source = 'local') {
+  if (!driveAppDataReady || isApplyingRemoteDriveSync()) return;
+  driveLocalEditSeq++;
+  if (!isDriveBridgeConfigured()) return;
+
+  driveCfg.pendingLocalSync = true;
+  driveCfg.pendingLocalEditedAt = new Date().toISOString();
+  persistDriveCfg();
+
+  if (drivePendingConflict) {
+    setDriveSyncVisualState('conflict', 'Cần chọn bản dữ liệu chuẩn trước khi tiếp tục tự đồng bộ');
+    return;
+  }
+  if (driveCfg.autoSync === false) {
+    setDriveSyncVisualState('pending', 'Có thay đổi chưa đẩy (Tự đồng bộ đang tắt)');
+    return;
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    setDriveSyncVisualState('offline', 'Đang mất mạng — thay đổi sẽ tự đẩy ngay khi có mạng');
+    return;
+  }
+
+  setDriveSyncVisualState('pending', 'Vừa thay đổi — đang chờ 3.5 giây để tự đẩy lên Drive…');
+  if (driveAutoPushTimer) clearTimeout(driveAutoPushTimer);
+  driveAutoPushTimer = setTimeout(() => {
+    driveAutoPushTimer = null;
+    syncWithDriveAuto('local-change');
+  }, DRIVE_AUTO_PUSH_DEBOUNCE_MS);
+}
+
+function enterDriveConflictState(info) {
+  const remoteData = (info && info.remoteData) || null;
+  const remoteRecCount = remoteData && Array.isArray(remoteData.records) ? remoteData.records.length : null;
+  const remoteStaffCount = remoteData && remoteData.schedSuite && Array.isArray(remoteData.schedSuite.staff)
+    ? remoteData.schedSuite.staff.length : null;
+  const remoteDaysCount = remoteData && remoteData.schedSuite && remoteData.schedSuite.schedDays
+    ? Object.keys(remoteData.schedSuite.schedDays).length : null;
+
+  drivePendingConflict = {
+    reason: (info && info.reason) || 'both-changed',
+    remoteUpdatedAt: (info && info.remoteUpdatedAt) || (remoteData && remoteData.updatedAt) || '',
+    remoteDeviceLabel: (info && info.remoteDeviceLabel) || (remoteData && remoteData.deviceLabel) || 'Thiết bị khác',
+    remoteMediaHash: (info && info.remoteMediaHash) || '',
+    remoteData,
+    remoteRecCount,
+    remoteStaffCount,
+    remoteDaysCount,
+    localEditedAt: driveCfg.pendingLocalEditedAt || new Date().toISOString(),
+    localRecCount: Array.isArray(records) ? records.length : 0,
+    localStaffCount: (state && Array.isArray(state.staff)) ? state.staff.length : 0,
+    localDaysCount: (state && state.schedDays) ? Object.keys(state.schedDays).length : 0
+  };
+  if (driveAutoPushTimer) { clearTimeout(driveAutoPushTimer); driveAutoPushTimer = null; }
+  setDriveSyncVisualState('conflict', 'Phát hiện thay đổi ở cả 2 thiết bị — cần chọn bản chuẩn');
+  setDriveBanner(
+    `⚠️ <b>Phát hiện xung đột dữ liệu giữa máy này và Google Drive</b> — Tự đẩy tạm dừng để bảo vệ dữ liệu. ` +
+    `<button type="button" class="btn sm teal" onclick="openDriveConflictModal()">⚖️ Chọn bản dữ liệu chuẩn ngay</button>`,
+    'warn'
+  );
+  openDriveConflictModal();
+}
+
+function renderDriveConflictModal() {
+  const c = drivePendingConflict;
+  const descEl = document.getElementById('driveConflictDesc');
+  const remoteBox = document.getElementById('driveConflictRemoteInfo');
+  const localBox = document.getElementById('driveConflictLocalInfo');
+  if (!c) return;
+
+  if (descEl) {
+    descEl.innerHTML = c.reason === 'first-sync'
+      ? 'Lần đầu kết nối <b>Tự đồng bộ 2 chiều</b>: dữ liệu đang có trên <b>máy này</b> và dữ liệu trên <b>Google Drive</b> đang khác nhau. Hãy chọn bản chuẩn để thống nhất cả PC và điện thoại:'
+      : '<b>Cả thiết bị này và Google Drive đều có thay đổi mới</b> (thường do một máy vừa sửa lúc mất mạng). Hệ thống đã tạm dừng tự đẩy để tránh mất công nhập liệu — hãy chọn bản muốn giữ:';
+  }
+  if (remoteBox) {
+    const counts = c.remoteRecCount != null
+      ? `${c.remoteRecCount} hồ sơ ĐT · ${c.remoteStaffCount ?? 0} nhân sự trực · ${c.remoteDaysCount ?? 0} ngày lịch`
+      : 'Dữ liệu mới nhất trên Google Drive';
+    remoteBox.innerHTML =
+      `<div><b>Nguồn:</b> ${esc(c.remoteDeviceLabel || 'Thiết bị khác')}</div>` +
+      `<div><b>Cập nhật lúc:</b> ${esc(fmtSyncDateTime(c.remoteUpdatedAt))}</div>` +
+      `<div class="small muted" style="margin-top:4px">${esc(counts)}</div>`;
+  }
+  if (localBox) {
+    const counts = `${c.localRecCount} hồ sơ ĐT · ${c.localStaffCount} nhân sự trực · ${c.localDaysCount} ngày lịch`;
+    localBox.innerHTML =
+      `<div><b>Thiết bị:</b> ${esc(driveCfg.deviceLabel || 'Máy này')}</div>` +
+      `<div><b>Sửa gần nhất:</b> ${esc(fmtSyncDateTime(c.localEditedAt))}</div>` +
+      `<div class="small muted" style="margin-top:4px">${esc(counts)}</div>`;
+  }
+}
+
+function openDriveConflictModal() {
+  if (!drivePendingConflict) return;
+  renderDriveConflictModal();
+  const bd = document.getElementById('driveConflictModal');
+  if (bd) bd.classList.add('open');
+}
+
+function closeDriveConflictModal() {
+  const bd = document.getElementById('driveConflictModal');
+  if (bd) bd.classList.remove('open');
+}
+
+async function resolveDriveConflict(choice) {
+  if (!drivePendingConflict) {
+    closeDriveConflictModal();
+    return false;
+  }
+  const c = drivePendingConflict;
+  const btnPull = document.getElementById('btnConflictPull');
+  const btnPush = document.getElementById('btnConflictPush');
+  if (btnPull) btnPull.disabled = true;
+  if (btnPush) btnPush.disabled = true;
+
+  try {
+    if (choice === 'pull') {
+      closeDriveConflictModal();
+      if (c.remoteData) {
+        setDriveSyncVisualState('syncing', 'Đang áp dụng bản mới nhất từ Google Drive...');
+        await applyCoreSyncPayload(c.remoteData);
+        let mediaNote = '';
+        let targetMediaHash = c.remoteMediaHash || '';
+        if (!targetMediaHash) {
+          try {
+            const meta = await callDriveBridge('getMeta');
+            targetMediaHash = meta.mediaHash || '';
+          } catch (_) {}
+        }
+        if (targetMediaHash && targetMediaHash !== driveCfg.lastMediaHash) {
+          try {
+            const mRes = await callDriveBridge('pullMedia');
+            if (mRes && mRes.data) {
+              const cnt = await applyMediaSyncPayload(mRes.data);
+              if (cnt) mediaNote = ` + ${cnt} ảnh thẻ 3×4`;
+            }
+          } catch (_) {}
+        }
+        driveCfg.lastSyncAt = fmtSyncClockNow();
+        driveCfg.lastRemoteCoreUpdatedAt = c.remoteUpdatedAt || c.remoteData.updatedAt || driveCfg.lastRemoteCoreUpdatedAt;
+        driveCfg.lastSyncedCoreHash = computeCanonicalCoreHash(c.remoteData);
+        driveCfg.pendingLocalSync = false;
+        driveCfg.pendingLocalEditedAt = '';
+        drivePendingConflict = null;
+        driveDeferredRemoteCore = null;
+        persistDriveCfg();
+        setDriveSyncVisualState('idle', `Đã đồng bộ từ Drive lúc ${driveCfg.lastSyncAt}`);
+        setDriveBanner(`✅ <b>Đã chọn bản từ Google Drive</b> (${records.length} hồ sơ, ${state.staff.length} nhân sự trực${mediaNote}). Tự đồng bộ 2 chiều đã hoạt động trở lại.`, 'ok');
+        if (typeof markSynced === 'function') markSynced(`Đã kéo bản chuẩn từ Drive (${driveCfg.lastSyncAt})`);
+        if (typeof showToast === 'function') showToast(`✅ Đã tải bản mới từ Drive (${records.length} hồ sơ${mediaNote})!`);
+        return true;
+      }
+      return await pullAllFromDrive();
+    }
+
+    if (choice === 'push') {
+      closeDriveConflictModal();
+      // Lưu thêm 1 bản sao lưu dự phòng trên Drive trước khi ghi đè bằng bản máy này
+      if (c.remoteData) {
+        try {
+          await callDriveBridge('createBackup', { payload: c.remoteData });
+        } catch (_) {}
+      }
+      return await pushAllToDrive(true);
+    }
+    return false;
+  } finally {
+    if (btnPull) btnPull.disabled = false;
+    if (btnPush) btnPush.disabled = false;
+  }
+}
+
+async function syncWithDriveAuto(trigger = 'auto', opts = {}) {
+  const showFeedback = !!(opts && opts.showFeedback);
+  const keepalive = !!(opts && opts.keepalive);
+  const forceManual = trigger === 'manual';
+
+  if (!isDriveBridgeConfigured()) {
+    setDriveSyncVisualState('unconfigured');
+    return { ok: false, status: 'unconfigured' };
+  }
+  if (!forceManual && driveCfg.autoSync === false) {
+    return { ok: false, status: 'disabled' };
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    setDriveSyncVisualState(driveCfg.pendingLocalSync ? 'offline' : 'idle', 'Đang ngoại tuyến');
+    if (showFeedback && typeof showToast === 'function') {
+      showToast('Đang ngoại tuyến — thay đổi sẽ tự đồng bộ ngay khi có mạng lại.', 'warn');
+    }
+    return { ok: false, status: 'offline' };
+  }
+  if (drivePendingConflict) {
+    setDriveSyncVisualState('conflict', 'Cần chọn bản dữ liệu chuẩn');
+    if (forceManual) openDriveConflictModal();
+    return { ok: false, status: 'conflict' };
+  }
+  if (driveSyncInFlight) {
+    driveResyncRequested = true;
+    return { ok: false, status: 'busy' };
+  }
+
+  if (typeof flushSaveStateNow === 'function') flushSaveStateNow();
+  if (driveAutoPushTimer && (trigger === 'local-change' || trigger === 'manual' || trigger === 'online' || trigger === 'leave')) {
+    clearTimeout(driveAutoPushTimer);
+    driveAutoPushTimer = null;
+  }
+
+  driveSyncInFlight = true;
+  setDriveSyncVisualState('syncing', trigger === 'local-change' ? 'Đang tự đẩy thay đổi lên Google Drive...' : 'Đang kiểm tra dữ liệu mới trên Google Drive...');
+
+  try {
+    const meta = await callDriveBridge('getMeta');
+    driveLastMetaCheckTs = Date.now();
+    const remoteUpdatedAt = meta.coreUpdatedAt || '';
+    const remoteMediaHash = meta.mediaHash || '';
+    const remoteDeviceLabel = meta.deviceLabel || '';
+
+    // 1. Máy đang TRỐNG hoàn toàn -> luôn tự kéo dữ liệu từ Drive về (không bao giờ đẩy rỗng)
+    if (isLocalDataEmpty()) {
+      if (remoteUpdatedAt) {
+        const coreRes = await callDriveBridge('pullCore');
+        if (coreRes.data) {
+          await applyCoreSyncPayload(coreRes.data);
+          let mediaNote = '';
+          if (remoteMediaHash && remoteMediaHash !== driveCfg.lastMediaHash) {
+            const mRes = await callDriveBridge('pullMedia');
+            if (mRes && mRes.data) {
+              const cnt = await applyMediaSyncPayload(mRes.data);
+              if (cnt) mediaNote = ` + ${cnt} ảnh thẻ 3×4`;
+            }
+          }
+          driveCfg.lastSyncAt = fmtSyncClockNow();
+          driveCfg.lastRemoteCoreUpdatedAt = coreRes.data.updatedAt || remoteUpdatedAt;
+          driveCfg.lastSyncedCoreHash = computeCanonicalCoreHash(coreRes.data);
+          driveCfg.pendingLocalSync = false;
+          driveCfg.pendingLocalEditedAt = '';
+          persistDriveCfg();
+          setDriveSyncVisualState('idle', `Đã tự tải từ Drive lúc ${driveCfg.lastSyncAt}`);
+          setDriveBanner(`✅ <b>Đã tự động tải dữ liệu mới nhất từ Drive</b> (${records.length} hồ sơ, ${state.staff.length} nhân sự trực${mediaNote}).`, 'ok');
+          if (typeof markSynced === 'function') markSynced(`Đã tự tải từ Drive (${driveCfg.lastSyncAt})`);
+          if (typeof showToast === 'function') showToast(`☁️ Đã tự tải dữ liệu từ Drive (${records.length} hồ sơ${mediaNote})`);
+          return { ok: true, action: 'pulled' };
+        }
+      }
+      setDriveSyncVisualState('idle', 'Chưa có dữ liệu trên Drive');
+      return { ok: true, action: 'noop' };
+    }
+
+    // 2. Lần đồng bộ đầu tiên sau nâng cấp (chưa có mốc lastRemoteCoreUpdatedAt)
+    if (!driveCfg.lastRemoteCoreUpdatedAt && remoteUpdatedAt) {
+      const coreRes = await callDriveBridge('pullCore');
+      if (coreRes.data) {
+        const localCore = buildCoreSyncPayload();
+        const remoteHash = computeCanonicalCoreHash(coreRes.data);
+        if (remoteHash === localCore.coreHash) {
+          driveCfg.lastRemoteCoreUpdatedAt = coreRes.data.updatedAt || remoteUpdatedAt;
+          driveCfg.lastSyncedCoreHash = localCore.coreHash;
+          driveCfg.pendingLocalSync = false;
+          driveCfg.pendingLocalEditedAt = '';
+          driveCfg.lastSyncAt = fmtSyncClockNow();
+          if (remoteMediaHash && remoteMediaHash !== driveCfg.lastMediaHash) {
+            try {
+              const mRes = await callDriveBridge('pullMedia');
+              if (mRes && mRes.data) await applyMediaSyncPayload(mRes.data);
+            } catch (_) {}
+          }
+          persistDriveCfg();
+          setDriveSyncVisualState('idle', `Đã khớp với Drive lúc ${driveCfg.lastSyncAt}`);
+          if (showFeedback && typeof showToast === 'function') showToast('✅ Dữ liệu đã khớp với Google Drive — Tự đồng bộ 2 chiều đã sẵn sàng!');
+          return { ok: true, action: 'aligned' };
+        }
+        enterDriveConflictState({
+          reason: 'first-sync',
+          remoteUpdatedAt: coreRes.data.updatedAt || remoteUpdatedAt,
+          remoteDeviceLabel: coreRes.data.deviceLabel || remoteDeviceLabel,
+          remoteMediaHash,
+          remoteData: coreRes.data
+        });
+        return { ok: false, status: 'conflict' };
+      }
+    }
+
+    // 3. Google Drive có phiên bản mới khác với mốc máy này lần cuối đồng bộ
+    const remoteChanged = !!(remoteUpdatedAt && remoteUpdatedAt !== driveCfg.lastRemoteCoreUpdatedAt);
+    if (remoteChanged) {
+      const coreRes = await callDriveBridge('pullCore');
+      if (coreRes.data) {
+        const localCore = buildCoreSyncPayload();
+        const remoteHash = computeCanonicalCoreHash(coreRes.data);
+
+        // Nếu thực chất nội dung y hệt -> chỉ cập nhật lại mốc phiên bản mà không cần ghi đè
+        if (remoteHash === localCore.coreHash) {
+          driveCfg.lastRemoteCoreUpdatedAt = coreRes.data.updatedAt || remoteUpdatedAt;
+          driveCfg.lastSyncedCoreHash = localCore.coreHash;
+          driveCfg.pendingLocalSync = false;
+          driveCfg.pendingLocalEditedAt = '';
+          driveCfg.lastSyncAt = fmtSyncClockNow();
+          persistDriveCfg();
+          setDriveSyncVisualState('idle', `Đã đồng bộ lúc ${driveCfg.lastSyncAt}`);
+          if (showFeedback && typeof showToast === 'function') showToast('✅ Dữ liệu đã đồng bộ mới nhất với Google Drive!');
+          return { ok: true, action: 'aligned' };
+        }
+
+        // Cả 2 thiết bị cùng có thay đổi -> mở hộp thoại bảo vệ dữ liệu
+        if (driveCfg.pendingLocalSync) {
+          enterDriveConflictState({
+            reason: 'both-changed',
+            remoteUpdatedAt: coreRes.data.updatedAt || remoteUpdatedAt,
+            remoteDeviceLabel: coreRes.data.deviceLabel || remoteDeviceLabel,
+            remoteMediaHash,
+            remoteData: coreRes.data
+          });
+          return { ok: false, status: 'conflict' };
+        }
+
+        // Máy này không có thay đổi chưa đẩy -> tự kéo về ngay (hoãn nhẹ nếu đang gõ trong modal)
+        if (hasOpenEditModal() && trigger !== 'startup' && trigger !== 'manual') {
+          driveDeferredRemoteCore = {
+            data: coreRes.data,
+            remoteUpdatedAt: coreRes.data.updatedAt || remoteUpdatedAt,
+            remoteMediaHash
+          };
+          scheduleDeferredRemoteApplyCheck();
+          setDriveSyncVisualState('idle', 'Có bản mới từ Drive (sẽ tự cập nhật ngay khi đóng khung chỉnh sửa)');
+          return { ok: true, action: 'deferred-pull' };
+        }
+
+        await applyCoreSyncPayload(coreRes.data);
+        let mediaNote = '';
+        if (remoteMediaHash && remoteMediaHash !== driveCfg.lastMediaHash) {
+          try {
+            const mRes = await callDriveBridge('pullMedia');
+            if (mRes && mRes.data) {
+              const cnt = await applyMediaSyncPayload(mRes.data);
+              if (cnt) mediaNote = ` + ${cnt} ảnh thẻ 3×4`;
+            }
+          } catch (_) {}
+        }
+        driveCfg.lastSyncAt = fmtSyncClockNow();
+        driveCfg.lastRemoteCoreUpdatedAt = coreRes.data.updatedAt || remoteUpdatedAt;
+        driveCfg.lastSyncedCoreHash = remoteHash;
+        driveCfg.pendingLocalSync = false;
+        driveCfg.pendingLocalEditedAt = '';
+        persistDriveCfg();
+        setDriveSyncVisualState('idle', `Đã tự cập nhật từ Drive lúc ${driveCfg.lastSyncAt}`);
+        setDriveBanner(`✅ <b>Đã tự động cập nhật dữ liệu mới nhất từ Drive</b> lúc ${driveCfg.lastSyncAt} (${records.length} hồ sơ, ${state.staff.length} nhân sự trực${mediaNote}).`, 'ok');
+        if (typeof markSynced === 'function') markSynced(`Đã tự cập nhật từ Drive (${driveCfg.lastSyncAt})`);
+        if (typeof showToast === 'function') {
+          showToast(`☁️ Đã tự cập nhật dữ liệu mới từ Drive (${records.length} hồ sơ${mediaNote})`);
+        }
+        return { ok: true, action: 'pulled' };
+      }
+    }
+
+    // 4. Drive không có bản mới hơn -> nếu máy có thay đổi cục bộ (hoặc Drive chưa có file), tự đẩy lên Drive
+    if (driveCfg.pendingLocalSync || !remoteUpdatedAt) {
+      const pushSeq = driveLocalEditSeq;
+      const core = buildCoreSyncPayload();
+      const media = buildMediaSyncPayload();
+      const mediaNeedsPush = media.avatarCount > 0 && media.mediaHash !== driveCfg.lastMediaHash;
+      const coreUnchanged = !!(remoteUpdatedAt && driveCfg.lastSyncedCoreHash && core.coreHash === driveCfg.lastSyncedCoreHash);
+
+      if (coreUnchanged && !mediaNeedsPush) {
+        if (driveLocalEditSeq === pushSeq) {
+          driveCfg.pendingLocalSync = false;
+          driveCfg.pendingLocalEditedAt = '';
+        }
+        driveCfg.lastSyncAt = fmtSyncClockNow();
+        persistDriveCfg();
+        setDriveSyncVisualState('idle', `Đã đồng bộ lúc ${driveCfg.lastSyncAt}`);
+        if (showFeedback && typeof showToast === 'function') showToast('✅ Dữ liệu đã đồng bộ mới nhất với Google Drive!');
+        return { ok: true, action: 'up-to-date' };
+      }
+
+      const todayKey = new Date().toISOString().slice(0, 10);
+      const shouldDailyBackup = driveCfg.lastAutoBackupDate !== todayKey;
+      const pushRes = await callDriveBridge(
+        'pushCore',
+        {
+          payload: core,
+          alsoBackup: shouldDailyBackup,
+          expectedUpdatedAt: driveCfg.lastRemoteCoreUpdatedAt || '',
+          force: !remoteUpdatedAt
+        },
+        { keepalive }
+      );
+
+      let mediaMsg = '';
+      if (mediaNeedsPush) {
+        await callDriveBridge('pushMedia', { payload: media });
+        driveCfg.lastMediaHash = media.mediaHash;
+        mediaMsg = ` + ${media.avatarCount} ảnh 3×4`;
+      }
+
+      driveCfg.lastSyncAt = fmtSyncClockNow();
+      driveCfg.lastRemoteCoreUpdatedAt = (pushRes && pushRes.updatedAt) || core.updatedAt;
+      driveCfg.lastSyncedCoreHash = core.coreHash;
+      if (shouldDailyBackup) driveCfg.lastAutoBackupDate = todayKey;
+
+      if (driveLocalEditSeq === pushSeq) {
+        driveCfg.pendingLocalSync = false;
+        driveCfg.pendingLocalEditedAt = '';
+      } else {
+        driveResyncRequested = true;
+      }
+      persistDriveCfg();
+
+      setDriveSyncVisualState(
+        driveCfg.pendingLocalSync ? 'pending' : 'idle',
+        `Đã tự đồng bộ lên Drive lúc ${driveCfg.lastSyncAt}${mediaMsg}`
+      );
+      setDriveBanner(
+        `✅ <b>Đã tự đồng bộ lên Google Drive</b> lúc ${driveCfg.lastSyncAt}${mediaMsg}` +
+        (pushRes && pushRes.backupName ? ` · Sao lưu ngày <code>${esc(pushRes.backupName)}</code>` : '') + '.',
+        'ok'
+      );
+      if (typeof markSynced === 'function') markSynced(`Đã tự đồng bộ Drive (${driveCfg.lastSyncAt})`);
+      if (showFeedback && typeof showToast === 'function') {
+        showToast(`☁️ Đã đồng bộ lên Google Drive${mediaMsg}!`);
+      }
+      return { ok: true, action: 'pushed' };
+    }
+
+    // 5. Core đã khớp, kiểm tra riêng Media (ảnh thẻ 3×4) nếu thiết bị kia vừa đổi ảnh
+    if (remoteMediaHash && remoteMediaHash !== driveCfg.lastMediaHash) {
+      const mRes = await callDriveBridge('pullMedia');
+      if (mRes && mRes.data) {
+        const cnt = await applyMediaSyncPayload(mRes.data);
+        driveCfg.lastSyncAt = fmtSyncClockNow();
+        persistDriveCfg();
+        setDriveSyncVisualState('idle', `Đã cập nhật ${cnt} ảnh thẻ từ Drive lúc ${driveCfg.lastSyncAt}`);
+        if (cnt > 0 && typeof showToast === 'function') showToast(`🖼️ Đã tự cập nhật ${cnt} ảnh thẻ 3×4 từ Drive`);
+        return { ok: true, action: 'pulled-media' };
+      }
+    }
+
+    // 6. Hoàn toàn mới nhất
+    driveCfg.lastSyncAt = driveCfg.lastSyncAt || fmtSyncClockNow();
+    setDriveSyncVisualState('idle', `Đã đồng bộ mới nhất (${driveCfg.lastSyncAt})`);
+    if (showFeedback && typeof showToast === 'function') {
+      showToast('✅ Dữ liệu đã đồng bộ mới nhất với Google Drive!');
+    }
+    return { ok: true, action: 'up-to-date' };
+  } catch (err) {
+    if (err && err.code === 'CONFLICT') {
+      // Bridge v1.3 phát hiện 2 máy đẩy đúng cùng thời điểm -> tải bản mới nhất để người dùng chọn
+      let remoteData = null;
+      try {
+        const pullRes = await callDriveBridge('pullCore');
+        remoteData = pullRes && pullRes.data ? pullRes.data : null;
+      } catch (_) {}
+      enterDriveConflictState({
+        reason: 'both-changed',
+        remoteUpdatedAt: (err.data && err.data.remoteUpdatedAt) || (remoteData && remoteData.updatedAt) || '',
+        remoteDeviceLabel: (err.data && err.data.remoteDeviceLabel) || (remoteData && remoteData.deviceLabel) || 'Thiết bị khác',
+        remoteData
+      });
+      return { ok: false, status: 'conflict' };
+    }
+
+    const msg = (err && err.message) ? err.message : String(err);
+    const isOfflineErr = (typeof navigator !== 'undefined' && navigator.onLine === false) || /failed to fetch|networkerror|load failed/i.test(msg);
+    setDriveSyncVisualState(
+      driveCfg.pendingLocalSync ? (isOfflineErr ? 'offline' : 'error') : (isOfflineErr ? 'offline' : 'error'),
+      isOfflineErr ? 'Mất kết nối tạm thời — sẽ tự thử lại khi có mạng' : msg
+    );
+    if (showFeedback && typeof showToast === 'function') {
+      showToast(`⚠️ Chưa đồng bộ được Drive: ${msg}`, 'warn');
+    }
+    return { ok: false, status: 'error', error: err };
+  } finally {
+    driveSyncInFlight = false;
+    if (driveResyncRequested && !drivePendingConflict) {
+      driveResyncRequested = false;
+      if (driveAutoPushTimer) clearTimeout(driveAutoPushTimer);
+      driveAutoPushTimer = setTimeout(() => {
+        driveAutoPushTimer = null;
+        syncWithDriveAuto('follow-up');
+      }, 1200);
+    }
+  }
+}
+
+function flushPendingDriveSyncOnLeave() {
+  if (typeof flushSaveStateNow === 'function') flushSaveStateNow();
+  if (!isDriveBridgeConfigured() || driveCfg.autoSync === false) return;
+  if (!driveCfg.pendingLocalSync || drivePendingConflict || driveSyncInFlight) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  syncWithDriveAuto('leave', { keepalive: true });
+}
+
+function startDriveContinuousSync() {
+  if (driveContinuousPollTimer) {
+    clearInterval(driveContinuousPollTimer);
+    driveContinuousPollTimer = null;
+  }
+  updateDriveBadgesUi();
+
+  // Định kỳ kiểm tra nhẹ mỗi 45 giây khi tab đang mở (chỉ gọi getMeta siêu nhẹ)
+  driveContinuousPollTimer = setInterval(() => {
+    if (!isDriveBridgeConfigured() || driveCfg.autoSync === false) return;
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    if (driveDeferredRemoteCore && !hasOpenEditModal()) {
+      flushDeferredRemoteCoreIfReady();
+      return;
+    }
+    syncWithDriveAuto('poll');
+  }, DRIVE_AUTO_PULL_INTERVAL_MS);
+
+  if (!driveContinuousListenersWired && typeof document !== 'undefined' && typeof window !== 'undefined') {
+    driveContinuousListenersWired = true;
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        if (driveDeferredRemoteCore && !hasOpenEditModal()) {
+          flushDeferredRemoteCoreIfReady();
+          return;
+        }
+        if (isDriveBridgeConfigured() && driveCfg.autoSync !== false) {
+          const gap = Date.now() - driveLastMetaCheckTs;
+          if (driveCfg.pendingLocalSync || gap >= DRIVE_FOCUS_SYNC_MIN_GAP_MS) {
+            syncWithDriveAuto('resume');
+          }
+        }
+      } else {
+        flushPendingDriveSyncOnLeave();
+      }
+    });
+
+    window.addEventListener('focus', () => {
+      if (!isDriveBridgeConfigured() || driveCfg.autoSync === false) return;
+      const gap = Date.now() - driveLastMetaCheckTs;
+      if (driveCfg.pendingLocalSync || gap >= DRIVE_FOCUS_SYNC_MIN_GAP_MS) {
+        syncWithDriveAuto('focus');
+      }
+    });
+
+    window.addEventListener('pagehide', () => {
+      flushPendingDriveSyncOnLeave();
+    });
+
+    window.addEventListener('online', () => {
+      if (!isDriveBridgeConfigured() || driveCfg.autoSync === false) return;
+      syncWithDriveAuto('online');
+    });
+
+    window.addEventListener('offline', () => {
+      if (!isDriveBridgeConfigured()) return;
+      setDriveSyncVisualState(driveCfg.pendingLocalSync ? 'offline' : 'idle', 'Đang ngoại tuyến');
+    });
+  }
+}
+
 

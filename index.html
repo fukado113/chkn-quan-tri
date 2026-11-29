@@ -115,7 +115,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.0.1</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.1.0</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -1146,13 +1146,28 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         </div>
       </div>
 
+      <div class="drive-autosync-bar">
+        <label class="row center small" style="gap:8px;cursor:pointer;font-weight:700">
+          <input type="checkbox" id="chkDriveAutoSync" checked onchange="toggleDriveAutoSyncSetting()" style="width:auto;accent-color:var(--teal)" />
+          ⚡ Tự động đồng bộ 2 chiều liên tục PC ↔ Điện thoại (tự đẩy khi nhập/sửa &amp; tự tải ngay khi mở App / quay lại làm việc)
+        </label>
+        <div class="small muted" id="driveAutoSyncStatusText">Đang khởi tạo trạng thái tự đồng bộ…</div>
+      </div>
+
+      <div class="drive-status-banner warn" id="driveConflictBanner" hidden style="margin-top:10px">
+        <div class="row center between" style="gap:8px;flex-wrap:wrap">
+          <span>⚠️ <b>Phát hiện cả PC và điện thoại đều có thay đổi chưa đồng bộ</b> — tự đẩy đang tạm dừng để bảo vệ dữ liệu.</span>
+          <button type="button" class="btn sm teal" onclick="openDriveConflictModal()">⚖️ Chọn bản dữ liệu chuẩn ngay</button>
+        </div>
+      </div>
+
       <div class="row center" style="gap:14px;margin-top:10px;flex-wrap:wrap">
         <label class="row center small" style="gap:6px;cursor:pointer">
-          <input type="checkbox" id="chkDriveAutoCheckInbox" checked style="width:auto" />
+          <input type="checkbox" id="chkDriveAutoCheckInbox" checked onchange="saveDriveConfigLocal()" style="width:auto" />
           Tự kiểm tra Hộp thư Quyết định (<code>05_HopThu_QuyetDinh_DaoTao</code>) khi mở App
         </label>
         <label class="row center small" style="gap:6px;cursor:pointer">
-          <input type="checkbox" id="chkDriveAutoApplyInbox" style="width:auto" />
+          <input type="checkbox" id="chkDriveAutoApplyInbox" onchange="saveDriveConfigLocal()" style="width:auto" />
           Tự động ghi hồ sơ nếu QĐ khớp 100% (vẫn có Hoàn tác)
         </label>
       </div>
@@ -1543,6 +1558,34 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
   </div>
 </div>
 
+<!-- MODAL XỬ LÝ XUNG ĐỘT ĐỒNG BỘ GOOGLE DRIVE 2 CHIỀU -->
+<div class="cmd-modal-bd" id="driveConflictModal" onclick="if(event.target===this) closeDriveConflictModal()">
+  <div class="cmd-modal-box" style="max-width:560px" role="dialog" aria-modal="true" aria-label="Xử lý xung đột đồng bộ Google Drive">
+    <div class="cmd-modal-hd">
+      <strong style="display:inline-flex;align-items:center;gap:8px"><svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg>Bảo vệ dữ liệu — Chọn bản đồng bộ chuẩn</strong>
+      <button type="button" class="btn sm ghost" onclick="closeDriveConflictModal()">✕</button>
+    </div>
+    <div class="cmd-modal-body">
+      <p class="small" id="driveConflictDesc" style="margin:0;line-height:1.5">Phát hiện cả thiết bị này và Google Drive cùng có thay đổi mới. Hãy chọn bản dữ liệu chuẩn muốn giữ:</p>
+      <div class="drive-conflict-grid">
+        <div class="drive-conflict-card remote">
+          <h4>☁️ Bản trên Google Drive</h4>
+          <div id="driveConflictRemoteInfo">—</div>
+        </div>
+        <div class="drive-conflict-card">
+          <h4>📱 Bản đang có trên máy này</h4>
+          <div id="driveConflictLocalInfo">—</div>
+        </div>
+      </div>
+      <div class="drive-conflict-actions">
+        <button type="button" class="btn teal" id="btnConflictPull" onclick="resolveDriveConflict('pull')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-download"/></svg>Tải bản mới trên Google Drive về máy này (Khuyên dùng nếu máy kia vừa cập nhật)</button>
+        <button type="button" class="btn" id="btnConflictPush" onclick="resolveDriveConflict('push')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-cloud"/></svg>Giữ bản trên máy này &amp; đẩy lên Drive (Tự lưu thêm bản dự phòng bản cũ)</button>
+        <button type="button" class="btn sm ghost" onclick="closeDriveConflictModal()">Để sau (tạm dừng tự đẩy để kiểm tra lại)</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- MENU MỞ RỘNG CHO ĐIỆN THOẠI DI ĐỘNG -->
 <div class="cmd-modal-bd" id="mobileMoreSheet" onclick="if(event.target===this) closeMobileMoreSheet()">
   <div class="cmd-modal-box" style="max-width:460px" role="dialog" aria-modal="true" aria-label="Tất cả phân hệ quản trị">
@@ -1559,7 +1602,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();openTrainingHistoryModal()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-clock"/></svg></span><span><span class="qa-t">Lịch sử cập nhật ĐT (<span class="tr-hist-count-badge">0</span>)</span><span class="qa-s">Xem ai vừa cập nhật &amp; xóa nhanh</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('radar')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-alert"/></svg></span><span><span class="qa-t">8. Radar hết hạn</span><span class="qa-s">Theo dõi quá hạn/sắp hạn</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('sync')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-cloud"/></svg></span><span><span class="qa-t">9. Drive &amp; Sao lưu</span><span class="qa-s">Đồng bộ &amp; cấu hình PIN</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.0.1</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.1.0</span></span></button>
       </div>
     </div>
   </div>
