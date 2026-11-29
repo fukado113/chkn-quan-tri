@@ -724,9 +724,22 @@ function renderRoleRules(){
   ).join('') + `<label class="fld">Nhân viên (NV)<input value="Tất cả chức danh còn lại" disabled></label>`;
 }
 
+function getTeamLeader(teamNum){
+  const n = Number(teamNum) || 0;
+  if (n < 1 || n > 4) return null;
+  const members = state.staff.filter(p => p.active && Number(p.team) === n);
+  return members.find(p => p.group === 'TT') || members.find(p => p.group === 'CB') || null;
+}
+
 function teamLabelText(t, short = false){
   const n = Number(t) || 0;
-  if (n >= 1 && n <= 4) return short ? `Tổ ${n}` : `Tổ trực ${n}`;
+  if (n >= 1 && n <= 4){
+    const custom = state.config && state.config.teamNames && String(state.config.teamNames[n] || '').trim();
+    if (custom) return custom;
+    const ld = getTeamLeader(n);
+    if (ld) return short ? `Tổ ${n} (${ld.name})` : `Tổ ${n} · TT: ${ld.name}`;
+    return short ? `Tổ ${n}` : `Tổ trực ${n}`;
+  }
   if (n === 5) return short ? 'HC' : 'Hành chính (HC)';
   return short ? 'Chưa xếp' : 'Chưa phân tổ';
 }
@@ -816,7 +829,7 @@ function renderTeamBoard(shown, leaveDaysOf){
             </div>
             <div class="tm-actions">
               <select class="tm-move-sel" data-quickteam="${p.id}" title="Chuyển nhanh sang tổ khác" aria-label="Chuyển tổ cho ${esc(p.name)}">
-                ${[1, 2, 3, 4].map(n => `<option value="${n}"${p.team === n ? ' selected' : ''}>Tổ ${n}</option>`).join('')}
+                ${[1, 2, 3, 4].map(n => `<option value="${n}"${p.team === n ? ' selected' : ''}>${esc(teamLabelText(n, true))}</option>`).join('')}
                 <option value="5"${p.team === 5 ? ' selected' : ''}>Hành chính</option>
                 <option value="0"${!p.team ? ' selected' : ''}>Chưa xếp</option>
               </select>
@@ -825,7 +838,7 @@ function renderTeamBoard(shown, leaveDaysOf){
             </div>
           </div>`;
         }).join('')
-      : `<div class="team-empty">${q || curTf === 'atv' ? 'Không có nhân sự khớp bộ lọc trong tổ này.' : 'Chưa có nhân sự nào trong tổ này. Bấm <b>"+ Thêm vào Tổ"</b> ở góc phải.'}</div>`;
+      : `<div class="team-empty">${q || curTf === 'atv' ? 'Không có nhân sự khớp bộ lọc trong tổ này.' : 'Chưa có nhân sự nào trong tổ này. Bấm <b>"+ Thêm"</b> ở góc phải.'}</div>`;
 
     return `<div class="team-card ${cardCls}" data-teamcard="${t}">
       <div class="team-card-hd">
@@ -833,7 +846,10 @@ function renderTeamBoard(shown, leaveDaysOf){
           <div class="tc-name">${esc(teamLabelText(t))} ${statusPill}</div>
           <div class="tc-meta">CB:${cbCnt} · TT:${ttCnt} · LX:${lxCnt} · NV:${nvCnt} · ATVSV:${atvCnt}${inactiveMembers.length ? ` · Ngưng trực:${inactiveMembers.length}` : ''}</div>
         </div>
-        <button type="button" class="btn sm teal" data-addtoteam="${t}" title="Thêm nhân sự trực tiếp vào ${esc(teamLabelText(t))}">+ Thêm vào ${esc(teamLabelText(t, true))}</button>
+        <div class="row center" style="gap:6px;margin:0;flex-shrink:0">
+          ${t >= 1 && t <= 5 ? `<button type="button" class="btn sm" onclick="openTeamAdminModal('transfer', ${t})" title="Điều chuyển lâu dài nhân sự vào / ra ${esc(teamLabelText(t))}">⚙ Điều chuyển</button>` : ''}
+          <button type="button" class="btn sm teal" data-addtoteam="${t}" title="Thêm nhân sự trực tiếp vào ${esc(teamLabelText(t))}">+ Thêm</button>
+        </div>
       </div>
       <div class="team-card-list">${rowsHtml}</div>
     </div>`;
@@ -852,12 +868,12 @@ function renderHrTab(){
     ? `<div class="msg warn small">Phát hiện <b>${dups.length} cặp nhân sự trùng khít họ tên</b>: ${dups.map(g => `<b>${esc(g[0].name)}</b> (${g.map(x => esc(x.code || 'Tổ ' + x.team)).join(', ')})`).join('; ')}. Hệ thống quản lý bằng ID riêng và tự gắn [Mã NV / Tổ] cạnh tên để không bao giờ nhầm lẫn!</div>`
     : '';
 
-  // Thống kê nhanh 4 Tổ (click để lọc nhanh)
+  // Thống kê nhanh 4 Tổ (click để lọc nhanh — bám theo tên Tổ trưởng)
   const curTf = uiState.hrTeamFilter;
   const boxes = [1, 2, 3, 4].map(t => {
     const m = activeList.filter(p => p.team === t);
     const brk = ['CB', 'TT', 'LX', 'NV'].map(k => `${k}:${m.filter(x => x.group === k).length}`).join(' · ');
-    return `<div class="stat-box clickable ${curTf === String(t) ? 'active' : ''}" data-hrteam="${t}" title="Click để lọc riêng Tổ ${t}"><div class="k">Tổ trực ${t}</div><div class="v">${m.length} người</div><div class="s">${brk} · ATVSV: ${m.filter(x => x.atv).length}</div></div>`;
+    return `<div class="stat-box clickable ${curTf === String(t) ? 'active' : ''}" data-hrteam="${t}" title="Click để lọc riêng ${esc(teamLabelText(t))}"><div class="k">${esc(teamLabelText(t, true))}</div><div class="v">${m.length} người</div><div class="s">${brk} · ATVSV: ${m.filter(x => x.atv).length}</div></div>`;
   });
   const hcCount = activeList.filter(p => p.team === 5).length;
   const unCount = activeList.filter(p => !p.team || p.team === 0).length;
@@ -865,7 +881,11 @@ function renderHrTab(){
   $('#hrStats').innerHTML = boxes.join('');
 
   $$('#hrTeamPills [data-hrteam]').forEach(btn => {
-    btn.setAttribute('aria-pressed', String(btn.dataset.hrteam === curTf));
+    const k = btn.dataset.hrteam;
+    btn.setAttribute('aria-pressed', String(k === curTf));
+    if (k === '1' || k === '2' || k === '3' || k === '4') {
+      btn.textContent = teamLabelText(Number(k), true);
+    }
   });
   $$('#hrViewToggle [data-hrview]').forEach(btn => {
     btn.setAttribute('aria-pressed', String(btn.dataset.hrview === uiState.hrViewMode));
@@ -962,7 +982,7 @@ function renderHrTab(){
 
 function renderPhasesControl(){
   $('#boxPhases').innerHTML = [0, 1, 2, 3].map(t =>
-    `<label class="fld">Tổ ${t + 1} ngày đầu ở ca
+    `<label class="fld">${esc(teamLabelText(t + 1, true))} ngày đầu ở ca
       <select class="ph-sel" data-t="${t}">${SHIFT_NAMES.map((nm, i) => `<option value="${i}"${state.config.phases[t] === i ? ' selected' : ''}>${nm}</option>`).join('')}</select>
     </label>`
   ).join('');
@@ -971,6 +991,32 @@ function renderPhasesControl(){
 function onSchedLeaveFromChange(val){
   const toEl = $('#inpSchedLvTo');
   if (toEl && val && (!toEl.value || toEl.value < val)) toEl.value = val;
+}
+
+/* Gộp các đợt nghỉ liên tiếp của cùng 1 nhân sự + cùng mã + cùng lý do thành 1 khoảng gọn */
+function groupConsecutiveLeaves(list){
+  const sorted = (list || []).slice().sort((a, b) =>
+    (a.pid - b.pid) ||
+    String(a.code || '').localeCompare(String(b.code || '')) ||
+    String(a.doc || '').localeCompare(String(b.doc || '')) ||
+    a.from.localeCompare(b.from)
+  );
+  const grouped = [];
+  for (const l of sorted){
+    const prev = grouped[grouped.length - 1];
+    const dFrom = toDayNum(l.from);
+    const dTo = toDayNum(l.to);
+    if (prev && prev.pid === l.pid && prev.code === l.code && (prev.doc || '') === (l.doc || '') && dFrom != null && prev._toDn != null && dFrom <= prev._toDn + 1){
+      if (dTo != null && dTo > prev._toDn){
+        prev._toDn = dTo;
+        prev.to = l.to;
+      }
+      prev.ids.push(l.id);
+    } else {
+      grouped.push({ pid: l.pid, code: l.code, from: l.from, to: l.to, doc: l.doc || '', ids: [l.id], _toDn: dTo });
+    }
+  }
+  return grouped.sort((a, b) => a.from.localeCompare(b.from) || a.pid - b.pid);
 }
 
 function renderSchedLeavesPanel(){
@@ -982,7 +1028,7 @@ function renderSchedLeavesPanel(){
   const activeList = state.staff.filter(p => p.active);
   const curVal = sel.value;
   sel.innerHTML = activeList.length
-    ? activeList.map(p => `<option value="${p.id}">${esc(staffDisplayName(p))} (${p.team === 5 ? 'HC' : 'Tổ ' + (p.team || '?')})</option>`).join('')
+    ? activeList.map(p => `<option value="${p.id}">${esc(staffDisplayName(p))} (${esc(teamLabelText(p.team, true))})</option>`).join('')
     : '<option value="">-- Chưa có nhân sự --</option>';
   if (curVal && activeList.some(p => String(p.id) === curVal)) sel.value = curVal;
 
@@ -995,36 +1041,70 @@ function renderSchedLeavesPanel(){
   const rangeEnd = startDn != null ? isoOf(startDn + nDays - 1) : '';
 
   const staffMap = new Map(state.staff.map(p => [p.id, p]));
-  const sortedLeaves = state.leaves.slice().sort((a, b) => a.from.localeCompare(b.from));
-  let inRangeCount = 0;
+  const inRangeRaw = [];
+  const outRangeRaw = [];
+  for (const l of state.leaves){
+    if (!staffMap.has(l.pid)) continue;
+    const inRange = !rangeStart || (l.to >= rangeStart && l.from <= rangeEnd);
+    if (inRange) inRangeRaw.push(l);
+    else outRangeRaw.push(l);
+  }
 
-  box.innerHTML = sortedLeaves.length
-    ? sortedLeaves.map(l => {
-        const p = staffMap.get(l.pid);
-        if (!p) return '';
-        const nDaysLv = (toDayNum(l.to) - toDayNum(l.from)) + 1;
-        const cCls = `c${String(l.code || '').toUpperCase()}`;
-        const inRange = !rangeStart || (l.to >= rangeStart && l.from <= rangeEnd);
-        if (inRange) inRangeCount++;
-        return `<span class="lv-chip"${inRange ? '' : ' style="opacity:.65" title="Đợt vắng nằm ngoài khoảng ngày đang chia lịch"'}>
-          <span class="lv-code ${cCls}">${esc(l.code)}</span>
-          <b>${esc(staffDisplayName(p))}</b> <span class="muted">(${p.team === 5 ? 'HC' : 'Tổ ' + p.team})</span>
-          <span>${fmtDM(l.from)}${l.to !== l.from ? ' – ' + fmtDM(l.to) : ''}</span>
-          <span class="muted">(${nDaysLv}N${l.doc ? ' · ' + esc(l.doc) : ''}${inRange ? '' : ' · ngoài kỳ lịch'})</span>
-          <button type="button" onclick="removeLeaveFromScheduleTab(${l.id})" title="Xóa đợt vắng này">✕</button>
-        </span>`;
-      }).join('')
-    : '<span class="small muted">Chưa có người nghỉ phép / công tác / ốm. Chọn nhân sự ở trên rồi bấm <b>"+ Gắn vắng &amp; Chia lịch"</b> để ứng dụng tự điều động tăng cường.</span>';
+  const inRangeGrouped = groupConsecutiveLeaves(inRangeRaw);
+  const outRangeGrouped = groupConsecutiveLeaves(outRangeRaw);
+
+  const renderChip = (g, isOut) => {
+    const p = staffMap.get(g.pid);
+    if (!p) return '';
+    const nDaysLv = (toDayNum(g.to) - toDayNum(g.from)) + 1;
+    const cCls = `c${String(g.code || '').toUpperCase()}`;
+    const idsArg = g.ids.join(',');
+    return `<span class="lv-chip"${isOut ? ' style="opacity:.78"' : ''}>
+      <span class="lv-code ${cCls}">${esc(g.code)}</span>
+      <b>${esc(staffDisplayName(p))}</b> <span class="muted">(${p.team === 5 ? 'HC' : 'Tổ ' + p.team})</span>
+      <span>${fmtDM(g.from)}${g.to !== g.from ? ' – ' + fmtDM(g.to) : ''}</span>
+      <span class="muted">(${nDaysLv}N${g.doc ? ' · ' + esc(g.doc) : ''})</span>
+      <button type="button" onclick="removeLeaveFromScheduleTab('${idsArg}')" title="Xóa đợt vắng này">✕</button>
+    </span>`;
+  };
+
+  let html = '';
+  if (inRangeGrouped.length){
+    html += inRangeGrouped.map(g => renderChip(g, false)).join('');
+  } else {
+    html += `<span class="small muted">Trong kỳ lịch hiện tại${rangeStart ? ` (${fmtDM(rangeStart)} – ${fmtDM(rangeEnd)})` : ''} chưa có người nghỉ phép / công tác. Khi gắn người vắng, hệ thống sẽ tự chia tăng cường và gom gọn vào cột <b>Ghi chú</b> trên bảng lịch trực.</span>`;
+  }
+
+  if (outRangeGrouped.length){
+    html += `<details style="width:100%;margin-top:6px;border-top:1px dashed var(--ln);padding-top:6px">
+      <summary class="small muted" style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <span>📁 Đã ẩn <b>${outRangeGrouped.length} đợt vắng</b> thuộc kỳ/tháng khác (ngoài khoảng ${fmtDM(rangeStart)} – ${fmtDM(rangeEnd)})</span>
+        <button type="button" class="btn sm ghost" style="color:var(--bad)" onclick="event.preventDefault();event.stopPropagation();clearOutOfRangeLeaves()">🗑 Dọn đợt ngoài kỳ</button>
+      </summary>
+      <div class="leaves-list" style="margin-top:6px">${outRangeGrouped.map(g => renderChip(g, true)).join('')}</div>
+    </details>`;
+  }
+  box.innerHTML = html;
 
   if (bdg){
-    if (!sortedLeaves.length){
-      bdg.textContent = '0 đợt vắng';
-    } else if (rangeStart && inRangeCount !== sortedLeaves.length){
-      bdg.textContent = `${inRangeCount} trong kỳ / ${sortedLeaves.length} đợt`;
-    } else {
-      bdg.textContent = `${sortedLeaves.length} đợt vắng`;
-    }
+    bdg.textContent = inRangeGrouped.length
+      ? `${inRangeGrouped.length} đợt trong kỳ`
+      : (outRangeGrouped.length ? `0 trong kỳ (${outRangeGrouped.length} kỳ khác)` : '0 đợt vắng');
   }
+}
+
+function clearOutOfRangeLeaves(){
+  const startDn = toDayNum(state.config.schedStart);
+  const nDays = Math.max(1, +state.config.schedDays || 30);
+  if (startDn == null) return;
+  const rangeStart = isoOf(startDn);
+  const rangeEnd = isoOf(startDn + nDays - 1);
+  const outCnt = state.leaves.filter(l => !(l.to >= rangeStart && l.from <= rangeEnd)).length;
+  if (!outCnt) return;
+  if (!confirm(`Xóa ${outCnt} bản ghi nghỉ phép/công tác nằm ngoài kỳ lịch (${fmtDM(rangeStart)} – ${fmtDM(rangeEnd)})?`)) return;
+  state.leaves = state.leaves.filter(l => (l.to >= rangeStart && l.from <= rangeEnd));
+  saveState(); renderAll();
+  showToast(`Đã dọn ${outCnt} đợt vắng ngoài kỳ lịch.`);
 }
 
 function addLeaveFromScheduleTab(){
@@ -1052,8 +1132,10 @@ function addLeaveFromScheduleTab(){
   }
 }
 
-function removeLeaveFromScheduleTab(leaveId){
-  state.leaves = state.leaves.filter(l => l.id !== +leaveId);
+function removeLeaveFromScheduleTab(leaveIds){
+  const delSet = new Set(String(leaveIds).split(',').map(x => +x).filter(Boolean));
+  if (!delSet.size) return;
+  state.leaves = state.leaves.filter(l => !delSet.has(l.id));
   saveState();
   const autoRecalc = $('#chkSchedLvAutoRecalc')?.checked !== false;
   if (autoRecalc && Object.keys(state.schedDays || {}).length > 0){
@@ -1099,6 +1181,7 @@ function renderScheduleTab(){
     const sh = d.shifts[sIdx];
     const eff = getEffectiveShiftRoster(d, sIdx);
     const low = eff.presentCount < sh.minH;
+    const teamTag = `<span class="sched-team-tag" title="${esc(teamLabelText(sh.team + 1))}">${esc(teamLabelText(sh.team + 1, true))}</span>`;
 
     const formatMemberLine = (p, isAbs, absCode, isSub) => {
       const cls = (isAbs ? 'abs' : (isSub ? 'sub sub-red' : '')) + hlCls(p);
@@ -1114,22 +1197,12 @@ function renderScheduleTab(){
       : formatMemberLine(p, eff.absentMap.has(p.id), eff.absentMap.get(p.id), false)
     ).join('');
 
-    const subNotes = (sh.subs || []).filter(s => s.rPid || (s.aPid && s.why !== 'Vắng (đủ quân số)')).map(s => {
-      const aP = s.aPid ? staffMap.get(s.aPid) : null;
-      const rP = s.rPid ? staffMap.get(s.rPid) : null;
-      return `<div class="tc-note ${s.manual ? 'manual' : ''}">
-        ${aP ? `Vắng: <b>${esc(staffDisplayName(aP))}</b> (${esc(eff.absentMap.get(aP.id) || GROUP_SHORT[aP.group])})<br>` : ''}
-        ${rP ? `→ <b class="sub-red">TC: ${esc(staffDisplayName(rP))}</b> <span class="muted">(${esc(s.why || 'TC')}${s.manual ? ' · sửa tay' : ''})</span>` : `<span style="color:var(--bad);font-weight:600">⚠️ Chưa có người thay (${esc(s.why)})</span>`}
-      </div>`;
-    }).join('');
-
     if (showRoster){
       return `<div class="shift-box">
         <div class="shift-top no-print">
-          <span class="shift-head"><span class="pill ${low ? 'bad' : 'ok'}">${eff.presentCount}/${sh.minH} người</span></span>
+          <span class="shift-head">${teamTag} <span class="pill ${low ? 'bad' : 'ok'}">${eff.presentCount}/${sh.minH}</span></span>
           <button type="button" class="btn sm no-print" data-editshift="${d.iso}:${sIdx}"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-edit"/></svg>Tùy biến</button>
         </div>
-        ${subNotes}
         <ul class="mem-list">${listItems}</ul>
       </div>`;
     }
@@ -1137,17 +1210,18 @@ function renderScheduleTab(){
     return `<div class="shift-box">
       <div class="shift-top">
         <details>
-          <summary style="font-size:13px">Quân số <span class="pill ${low ? 'bad' : 'ok'}">${eff.presentCount}/${sh.minH}</span></summary>
+          <summary style="font-size:13px">${teamTag} <span class="pill ${low ? 'bad' : 'ok'}">${eff.presentCount}/${sh.minH}</span></summary>
           <ul class="mem-list">${listItems}</ul>
         </details>
         <button type="button" class="btn sm no-print" data-editshift="${d.iso}:${sIdx}"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-edit"/></svg>Tùy biến</button>
       </div>
-      ${subNotes}
     </div>`;
   };
 
   const renderRestCell = (d, teamIdx) => {
-    const info = getRestTeamRoster(d, (d.teams?.[teamIdx] ?? teamIdx) + 1);
+    const teamNum = (d.teams?.[teamIdx] ?? teamIdx) + 1;
+    const info = getRestTeamRoster(d, teamNum);
+    const teamTag = `<span class="sched-team-tag" title="${esc(teamLabelText(teamNum))}">${esc(teamLabelText(teamNum, true))}</span>`;
     const metaParts = [];
     if (info.tcOutCount) metaParts.push(`TC: ${info.tcOutCount}`);
     if (info.leaveCount) metaParts.push(`Vắng: ${info.leaveCount}`);
@@ -1163,13 +1237,13 @@ function renderScheduleTab(){
       return `<li class="${hCls.trim()}">${esc(staffDisplayName(p))} <span class="m-role">– ${GROUP_SHORT[p.group]}</span>${fmtBadges(p)}</li>`;
     }).join('');
 
-    const countPill = `<span class="pill ${info.tcOutCount ? 'warn' : ''}">${info.restingCount}/${info.totalCount} người</span>`;
+    const countPill = `<span class="pill ${info.tcOutCount ? 'warn' : ''}">${info.restingCount}/${info.totalCount}</span>`;
     const metaHtml = metaParts.length ? `<span class="small muted">${esc(metaParts.join(' · '))}</span>` : '';
 
     if (showRoster){
       return `<div class="rest-box">
         <div class="shift-top no-print">
-          <span class="shift-head">${countPill}</span>
+          <span class="shift-head">${teamTag} ${countPill}</span>
           ${metaHtml}
         </div>
         <ul class="mem-list">${listItems}</ul>
@@ -1179,7 +1253,7 @@ function renderScheduleTab(){
     return `<div class="rest-box">
       <div class="shift-top">
         <details>
-          <summary style="font-size:13px">${countPill}</summary>
+          <summary style="font-size:13px">${teamTag} ${countPill}</summary>
           <ul class="mem-list">${listItems}</ul>
         </details>
         ${metaHtml}
@@ -1204,14 +1278,34 @@ function renderScheduleTab(){
       <th class="th-n"><span class="sh-tag n">Ca Đêm</span> 18h–06h</th>
       <th class="th-r"><span class="sh-tag r">Ra ca</span></th>
       <th class="th-off"><span class="sh-tag off">Ngày nghỉ</span></th>
-      <th class="th-note">Ghi chú <span class="small muted">(Phép · Công tác · Ốm…)</span></th>
+      <th class="th-note">Ghi chú <span class="small muted">(Nghỉ phép · Tăng cường)</span></th>
     </tr></thead><tbody>`;
-    const renderNoteCell = iso => {
-      const notes = getDayLeaveNotes(iso);
-      if (!notes.length) return `<span class="muted small">—</span>`;
-      return `<ul class="mem-list note-list">${notes.map(n =>
-        `<li class="note-${esc(n.code)}"><span class="nw"><b>${esc(staffDisplayName(n.person))}</b> <span class="m-role">– ${GROUP_SHORT[n.person.group] || ''}</span>:</span> <span class="note-why">${esc(n.label)}${n.doc ? ` (${esc(n.doc)})` : ''}</span></li>`
-      ).join('')}</ul>`;
+    const renderNoteCell = dayObj => {
+      const { leaves, subs } = getDayScheduleCombinedNotes(dayObj);
+      if (!leaves.length && !subs.length) return `<span class="muted small">—</span>`;
+      let items = '';
+      if (leaves.length){
+        items += leaves.map(n =>
+          `<li class="note-${esc(n.code)}"><span class="nw"><b>${esc(staffDisplayName(n.person))}</b> <span class="m-role">– ${GROUP_SHORT[n.person.group] || ''}</span>:</span> <span class="note-why">${esc(n.label)}${n.doc ? ` (${esc(n.doc)})` : ''}</span></li>`
+        ).join('');
+      }
+      if (subs.length){
+        if (leaves.length) items += `<li class="sched-note-sep">Tăng cường:</li>`;
+        items += subs.map(s => {
+          if (s.rPerson){
+            const rTeam = s.rPerson.team >= 1 && s.rPerson.team <= 4 ? `Tổ ${s.rPerson.team}` : (s.rPerson.team === 5 ? 'HC' : '');
+            const targetTxt = s.aPerson
+              ? ` thay <b>${esc(staffDisplayName(s.aPerson))}</b>${s.absCode ? ` (${esc(s.absCode)})` : ''}`
+              : (s.why && s.why !== 'TC' ? ` (${esc(s.why)})` : '');
+            return `<li class="note-TC"><b>TC Ca ${esc(s.shiftName)}:</b> ${esc(staffDisplayName(s.rPerson))}${rTeam ? ` <span class="m-role">(${esc(rTeam)})</span>` : ''}<span class="note-why">${targetTxt}${s.manual ? ' · sửa tay' : ''}</span></li>`;
+          }
+          if (s.aPerson){
+            return `<li class="note-TC-warn">⚠ Ca ${esc(s.shiftName)}: ${esc(staffDisplayName(s.aPerson))} vắng — chưa có người thay (${esc(s.why)})</li>`;
+          }
+          return '';
+        }).join('');
+      }
+      return `<ul class="mem-list note-list">${items}</ul>`;
     };
     for (const d of daysList){
       const o = fromDayNum(toDayNum(d.iso));
@@ -1230,7 +1324,7 @@ function renderScheduleTab(){
         <td>${renderShiftCell(d, 1)}</td>
         <td>${renderRestCell(d, 2)}</td>
         <td>${renderRestCell(d, 3)}</td>
-        <td class="note-cell">${renderNoteCell(d.iso)}</td>
+        <td class="note-cell">${renderNoteCell(d)}</td>
       </tr>`;
     }
     h += `</tbody>`;
@@ -1476,10 +1570,10 @@ function renderAttendanceTab(){
     });
     const teamDefs = [
       { key: 'all', cls: 'all', label: `Tất cả (${att.rows.length})`, showDot: false },
-      { key: '1', cls: 't1', label: `Tổ 1 (${cntByTeam[1]})`, showDot: true },
-      { key: '2', cls: 't2', label: `Tổ 2 (${cntByTeam[2]})`, showDot: true },
-      { key: '3', cls: 't3', label: `Tổ 3 (${cntByTeam[3]})`, showDot: true },
-      { key: '4', cls: 't4', label: `Tổ 4 (${cntByTeam[4]})`, showDot: true },
+      { key: '1', cls: 't1', label: `${teamLabelText(1, true)} (${cntByTeam[1]})`, showDot: true },
+      { key: '2', cls: 't2', label: `${teamLabelText(2, true)} (${cntByTeam[2]})`, showDot: true },
+      { key: '3', cls: 't3', label: `${teamLabelText(3, true)} (${cntByTeam[3]})`, showDot: true },
+      { key: '4', cls: 't4', label: `${teamLabelText(4, true)} (${cntByTeam[4]})`, showDot: true },
       { key: '5', cls: 't5', label: `Hành chính (${cntByTeam[5]})`, showDot: true }
     ];
     teamLegendEl.innerHTML = teamDefs
@@ -1904,6 +1998,284 @@ function confirmStaffSwap(){
   closeStaffSwapModal();
   renderAll();
   showToast(`Đã đổi chéo: ${a.name} → ${teamLabelText(a.team, true)} ⇄ ${b.name} → ${teamLabelText(b.team, true)}`);
+}
+
+/* ===== MODAL QUẢN TRỊ TỔ: THỨ TỰ THEO TỔ TRƯỞNG, HOÁN ĐỔI TỔ & ĐIỀU CHUYỂN LÂU DÀI ===== */
+let taOrderDraft = [1, 2, 3, 4];
+let taCustomNamesDraft = {};
+
+function openTeamAdminModal(tab = 'order', focusTeam = 1){
+  const modal = $('#teamAdminModal');
+  if (!modal) return;
+  taOrderDraft = [1, 2, 3, 4];
+  taCustomNamesDraft = {};
+  const existingNames = (state.config && state.config.teamNames) || {};
+  [1, 2, 3, 4].forEach(t => { taCustomNamesDraft[t] = String(existingNames[t] || ''); });
+
+  const selTransfer = $('#taTransferTeamSel');
+  if (selTransfer){
+    selTransfer.innerHTML = [1, 2, 3, 4, 5].map(t =>
+      `<option value="${t}">${esc(teamLabelText(t))}</option>`
+    ).join('');
+    selTransfer.value = String(focusTeam >= 1 && focusTeam <= 5 ? focusTeam : 1);
+  }
+  if ($('#taTransferSearch')) $('#taTransferSearch').value = '';
+
+  switchTeamAdminTab(tab);
+  modal.classList.add('open');
+}
+
+function closeTeamAdminModal(){
+  $('#teamAdminModal')?.classList.remove('open');
+}
+
+function switchTeamAdminTab(tab){
+  const isOrder = tab !== 'transfer';
+  $('#btnTaTabOrder')?.setAttribute('aria-pressed', String(isOrder));
+  $('#btnTaTabTransfer')?.setAttribute('aria-pressed', String(!isOrder));
+  if ($('#taPaneOrder')) $('#taPaneOrder').hidden = !isOrder;
+  if ($('#taPaneTransfer')) $('#taPaneTransfer').hidden = isOrder;
+  if (isOrder) renderTeamAdminOrderTab();
+  else renderTeamAdminTransferTab();
+}
+
+function renderTeamAdminOrderTab(){
+  const selA = $('#taQuickSwapA');
+  const selB = $('#taQuickSwapB');
+  if (selA && selB){
+    const prevA = selA.value || '4';
+    const prevB = selB.value || '2';
+    const opts = [1, 2, 3, 4].map(t => {
+      const cnt = state.staff.filter(p => p.active && Number(p.team) === t).length;
+      return `<option value="${t}">${esc(teamLabelText(t))} (${cnt} người)</option>`;
+    }).join('');
+    selA.innerHTML = opts;
+    selB.innerHTML = opts;
+    selA.value = ['1','2','3','4'].includes(prevA) ? prevA : '4';
+    selB.value = ['1','2','3','4'].includes(prevB) && prevB !== selA.value ? prevB : (selA.value === '2' ? '4' : '2');
+  }
+
+  const listEl = $('#taOrderList');
+  if (!listEl) return;
+  listEl.innerHTML = taOrderDraft.map((oldT, idx) => {
+    const newSlot = idx + 1;
+    const members = state.staff.filter(p => p.active && Number(p.team) === oldT);
+    const ld = getTeamLeader(oldT);
+    const ldName = ld ? ld.name : 'Chưa có Tổ trưởng';
+    const previewMembers = sortStaffByRank(members).slice(0, 4).map(p => p.name).join(', ');
+    const movedBadge = oldT !== newSlot
+      ? `<span class="pill warn">Đang ở Tổ ${oldT} → thành Tổ ${newSlot}</span>`
+      : `<span class="pill">Giữ vị trí Tổ ${newSlot}</span>`;
+    const customVal = taCustomNamesDraft[oldT] || '';
+    return `<div class="tm-row" style="padding:8px 10px;border:1px solid var(--ln);border-radius:10px;background:var(--sf);gap:10px;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:240px">
+        <span class="pill teal" style="font-weight:800;min-width:56px;justify-content:center">Tổ ${newSlot}</span>
+        <div style="min-width:0">
+          <div style="font-weight:700;font-size:13.5px">TT: ${esc(ldName)} <span class="muted small">(${members.length} người)</span> ${movedBadge}</div>
+          <div class="muted small" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:340px">${previewMembers ? esc(previewMembers) + (members.length > 4 ? '…' : '') : 'Chưa có nhân sự'}</div>
+        </div>
+      </div>
+      <div class="row center" style="gap:6px;margin:0;flex-wrap:wrap">
+        <input type="text" value="${esc(customVal)}" placeholder="Tên riêng (để trống = theo TT)" style="width:185px;font-size:12.5px;padding:5px 8px" oninput="taCustomNamesDraft[${oldT}]=this.value" title="Tùy chọn đặt tên hiển thị riêng cho Tổ này; để trống sẽ tự lấy theo tên Tổ trưởng">
+        <button type="button" class="btn sm ghost" onclick="moveTeamOrderRow(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} title="Đưa lên vị trí Tổ ${newSlot - 1}">↑</button>
+        <button type="button" class="btn sm ghost" onclick="moveTeamOrderRow(${idx}, 1)" ${idx === 3 ? 'disabled' : ''} title="Đưa xuống vị trí Tổ ${newSlot + 1}">↓</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function moveTeamOrderRow(idx, delta){
+  const target = idx + delta;
+  if (target < 0 || target > 3) return;
+  const tmp = taOrderDraft[idx];
+  taOrderDraft[idx] = taOrderDraft[target];
+  taOrderDraft[target] = tmp;
+  renderTeamAdminOrderTab();
+}
+
+function applyTeamMapping(oldToNew, newTeamNames, keepPhases, syncHr){
+  const affected = [];
+  state.staff.forEach(p => {
+    const oldT = Number(p.team) || 0;
+    if (oldT >= 1 && oldT <= 4 && oldToNew[oldT]){
+      if (p.team !== oldToNew[oldT]) affected.push(p);
+      p.team = oldToNew[oldT];
+    }
+  });
+
+  if (!state.config.teamNames || typeof state.config.teamNames !== 'object') state.config.teamNames = {};
+  [1, 2, 3, 4].forEach(n => {
+    const nm = String((newTeamNames && newTeamNames[n]) || '').trim();
+    if (nm) state.config.teamNames[n] = nm;
+    else delete state.config.teamNames[n];
+  });
+
+  if (keepPhases){
+    const oldPhases = Array.isArray(state.config.phases) ? state.config.phases.slice() : [0, 1, 2, 3];
+    const nextPhases = oldPhases.slice();
+    [1, 2, 3, 4].forEach(oldT => {
+      const newT = oldToNew[oldT];
+      if (newT >= 1 && newT <= 4) nextPhases[newT - 1] = oldPhases[oldT - 1];
+    });
+    state.config.phases = nextPhases;
+
+    // Cập nhật chỉ số tổ trong các ngày lịch đã lập để giữ nguyên nhóm người trên lịch trực
+    Object.values(state.schedDays || {}).forEach(d => {
+      if (Array.isArray(d.teams)){
+        d.teams = d.teams.map(tIdx => {
+          const mapped = oldToNew[(Number(tIdx) || 0) + 1];
+          return mapped ? mapped - 1 : tIdx;
+        });
+      }
+      if (Array.isArray(d.shifts)){
+        d.shifts.forEach(sh => {
+          const mt = oldToNew[(Number(sh.team) || 0) + 1];
+          const mp = oldToNew[(Number(sh.poolTeam) || 0) + 1];
+          if (mt) sh.team = mt - 1;
+          if (mp) sh.poolTeam = mp - 1;
+        });
+      }
+    });
+  }
+
+  saveState();
+  if (syncHr && affected.length) syncStaffListToHrRecords(affected);
+  renderAll();
+}
+
+function swapWholeTeamsQuick(){
+  const tA = Number($('#taQuickSwapA')?.value || 0);
+  const tB = Number($('#taQuickSwapB')?.value || 0);
+  if (!tA || !tB || tA === tB) return alert('Vui lòng chọn 2 Tổ khác nhau để hoán đổi.');
+  const lblA = teamLabelText(tA, true);
+  const lblB = teamLabelText(tB, true);
+  const oldToNew = { 1: 1, 2: 2, 3: 3, 4: 4 };
+  oldToNew[tA] = tB;
+  oldToNew[tB] = tA;
+
+  const curNames = (state.config && state.config.teamNames) || {};
+  const newNames = { 1: curNames[1] || '', 2: curNames[2] || '', 3: curNames[3] || '', 4: curNames[4] || '' };
+  newNames[tA] = curNames[tB] || '';
+  newNames[tB] = curNames[tA] || '';
+
+  const keepPhases = $('#chkTaKeepPhases')?.checked !== false;
+  const syncHr = $('#chkTaSyncHr')?.checked !== false;
+  applyTeamMapping(oldToNew, newNames, keepPhases, syncHr);
+
+  taOrderDraft = [1, 2, 3, 4];
+  [1, 2, 3, 4].forEach(t => { taCustomNamesDraft[t] = String((state.config.teamNames && state.config.teamNames[t]) || ''); });
+  renderTeamAdminOrderTab();
+  showToast(`✅ Đã hoán đổi toàn bộ ${lblA} ⇄ ${lblB}!`);
+}
+
+function applyTeamReorderAndNames(){
+  const oldToNew = {};
+  const newNames = {};
+  taOrderDraft.forEach((oldT, idx) => {
+    const newSlot = idx + 1;
+    oldToNew[oldT] = newSlot;
+    newNames[newSlot] = String(taCustomNamesDraft[oldT] || '').trim();
+  });
+  const keepPhases = $('#chkTaKeepPhases')?.checked !== false;
+  const syncHr = $('#chkTaSyncHr')?.checked !== false;
+  applyTeamMapping(oldToNew, newNames, keepPhases, syncHr);
+  closeTeamAdminModal();
+  showToast('✅ Đã cập nhật thứ tự 4 Tổ theo tên Tổ trưởng & đồng bộ lịch trực!');
+}
+
+function renderTeamAdminTransferTab(){
+  const sel = $('#taTransferTeamSel');
+  if (!sel) return;
+  const targetTeam = Number(sel.value || 1);
+  // Cập nhật lại nhãn trong select đề phòng vừa đổi tên Tổ
+  [1, 2, 3, 4, 5].forEach((t, idx) => {
+    if (sel.options[idx]) sel.options[idx].textContent = teamLabelText(t);
+  });
+
+  const q = strip($('#taTransferSearch')?.value || '');
+  const matchQ = p => !q || strip(`${p.name} ${p.code || ''} ${p.title || ''} to ${p.team}`).includes(q);
+
+  const inTeam = sortStaffByRank(state.staff.filter(p => (Number(p.team) || 0) === targetTeam && matchQ(p)));
+  const otherTeam = sortStaffByRank(state.staff.filter(p => (Number(p.team) || 0) !== targetTeam && matchQ(p)))
+    .sort((a, b) => (Number(a.team) || 9) - (Number(b.team) || 9));
+
+  if ($('#taInTeamTitle')) $('#taInTeamTitle').textContent = `Đang thuộc ${teamLabelText(targetTeam, true)}`;
+  if ($('#taInTeamCount')) $('#taInTeamCount').textContent = `${inTeam.length} người`;
+  if ($('#taOtherTeamCount')) $('#taOtherTeamCount').textContent = `${otherTeam.length} người`;
+
+  const outSel = $('#taOutTargetTeam');
+  if (outSel){
+    const prevOut = outSel.value;
+    outSel.innerHTML = [1, 2, 3, 4, 5, 0].filter(t => t !== targetTeam).map(t =>
+      `<option value="${t}">→ Sang ${esc(teamLabelText(t, true))}</option>`
+    ).join('');
+    if (prevOut && Number(prevOut) !== targetTeam) outSel.value = prevOut;
+  }
+
+  const inBox = $('#taInTeamList');
+  if (inBox){
+    inBox.innerHTML = inTeam.length
+      ? inTeam.map(p => `<label class="chk small" style="padding:5px 7px;border:1px solid var(--ln);border-radius:8px;background:var(--sf);justify-content:space-between;width:100%">
+          <span style="display:inline-flex;align-items:center;gap:6px;min-width:0">
+            <input type="checkbox" class="ta-out-chk" value="${p.id}">
+            <b>${esc(p.name)}</b>
+            <span class="grp-badge g-${esc(GROUP_SHORT[p.group] || 'NV')}">${esc(GROUP_SHORT[p.group] || 'NV')}</span>
+            ${p.atv ? '<span class="tm-atv">ATVSV</span>' : ''}
+            ${!p.active ? '<span class="pill">Ngưng</span>' : ''}
+          </span>
+        </label>`).join('')
+      : '<span class="small muted">Không có nhân sự khớp bộ lọc trong Tổ này.</span>';
+  }
+
+  const otherBox = $('#taOtherTeamList');
+  if (otherBox){
+    otherBox.innerHTML = otherTeam.length
+      ? otherTeam.map(p => `<label class="chk small" style="padding:5px 7px;border:1px solid var(--ln);border-radius:8px;background:var(--sf);justify-content:space-between;width:100%">
+          <span style="display:inline-flex;align-items:center;gap:6px;min-width:0">
+            <input type="checkbox" class="ta-in-chk" value="${p.id}">
+            <b>${esc(p.name)}</b>
+            <span class="grp-badge g-${esc(GROUP_SHORT[p.group] || 'NV')}">${esc(GROUP_SHORT[p.group] || 'NV')}</span>
+            <span class="pill">${esc(teamLabelText(p.team, true))}</span>
+          </span>
+        </label>`).join('')
+      : '<span class="small muted">Không còn nhân sự ở Tổ khác khớp bộ lọc.</span>';
+  }
+}
+
+function bulkTransferInToTeam(){
+  const targetTeam = Number($('#taTransferTeamSel')?.value || 0);
+  const ids = [...$$('#taOtherTeamList .ta-in-chk:checked')].map(el => Number(el.value));
+  if (!ids.length) return alert('Vui lòng tích chọn ít nhất 1 nhân sự ở cột phải để điều chuyển vào Tổ này.');
+  const moved = [];
+  state.staff.forEach(p => {
+    if (ids.includes(p.id)){
+      p.team = targetTeam;
+      moved.push(p);
+    }
+  });
+  saveState();
+  syncStaffListToHrRecords(moved);
+  renderAll();
+  renderTeamAdminTransferTab();
+  showToast(`✅ Đã điều chuyển ${moved.length} nhân sự về ${teamLabelText(targetTeam, true)}!`);
+}
+
+function bulkTransferOutFromTeam(){
+  const destTeam = Number($('#taOutTargetTeam')?.value ?? 0);
+  const ids = [...$$('#taInTeamList .ta-out-chk:checked')].map(el => Number(el.value));
+  if (!ids.length) return alert('Vui lòng tích chọn ít nhất 1 nhân sự ở cột trái để chuyển đi.');
+  const moved = [];
+  state.staff.forEach(p => {
+    if (ids.includes(p.id)){
+      p.team = destTeam;
+      moved.push(p);
+    }
+  });
+  saveState();
+  syncStaffListToHrRecords(moved);
+  renderAll();
+  renderTeamAdminTransferTab();
+  showToast(`✅ Đã chuyển ${moved.length} nhân sự sang ${teamLabelText(destTeam, true)}!`);
 }
 
 $('#btnAddStaff').onclick = () => openStaffEditModal(null, null);

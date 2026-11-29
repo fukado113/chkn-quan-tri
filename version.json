@@ -1,5 +1,5 @@
 {
-  "version": "2.2.2",
-  "build": "2026-11-29.8",
-  "notes": "Thêm mục gắn người nghỉ phép / công tác ngay trong Tab 2 Chia lịch trực & tự động chia lại tăng cường"
+  "version": "2.2.3",
+  "build": "2026-11-29.9",
+  "notes": "Quản trị & sắp thứ tự Tổ bám theo tên Tổ trưởng, điều chuyển lâu dài, ẩn chip ngoài kỳ & gom Nghỉ+Tăng cường vào Ghi chú lịch trực"
 }

@@ -124,6 +124,11 @@ table.sched-tbl td.note-cell{min-width:170px}
 .note-list .note-why{color:var(--tx-2);font-style:italic}
 .note-list li.note-OM .note-why,.note-list li.note-TNLD .note-why{color:var(--bad)}
 .note-list li.note-CT .note-why{color:var(--teal)}
+.note-list li.note-TC{color:#b91c1c}
+.note-list li.note-TC .note-why{color:var(--tx-2);font-style:normal}
+.note-list li.note-TC-warn{color:var(--bad);font-weight:600}
+.sched-team-tag{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;color:var(--brand);background:var(--brand-bg);padding:2px 7px;border-radius:99px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sched-note-sep{margin:4px 0 3px;padding-top:4px;border-top:1px dashed var(--ln);font-size:11px;font-weight:700;color:#b91c1c;list-style:none;margin-left:-14px}
 
 /* ===== Chế độ in Lịch trực A4 ngang: vừa trang, KHÔNG xuống dòng giữa tên nhân sự ===== */
 body.sched-print-mode table.sched-tbl{width:100%;border-collapse:collapse;table-layout:auto;font-size:9px}

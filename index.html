@@ -119,7 +119,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.2.2</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.2.3</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -358,6 +358,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         </div>
         <div class="row center">
           <button class="btn teal" type="button" id="btnAddStaff">+ Thêm nhân sự</button>
+          <button class="btn primary" type="button" id="btnOpenTeamAdmin" onclick="openTeamAdminModal('order')" title="Cập nhật thứ tự 4 Tổ theo tên Tổ trưởng, hoán đổi toàn bộ 2 Tổ hoặc điều chuyển lâu dài nhân sự">⚙ Quản trị &amp; Sắp thứ tự Tổ</button>
           <button class="btn" type="button" id="btnSwapStaff" title="Đổi chéo tổ cho 2 nhân sự giữa hai tổ khác nhau">⇄ Đổi chéo Tổ</button>
           <button class="btn" type="button" id="btnPickRoster"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>Nạp từ Excel</button>
           <input type="file" id="inpRosterFile" accept=".xlsx,.xls,.csv" hidden>
@@ -1747,6 +1748,90 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
   </div>
 </div>
 
+<!-- MODAL QUẢN TRỊ TỔ: SẮP THỨ TỰ THEO TÊN TỔ TRƯỞNG, HOÁN ĐỔI TOÀN BỘ TỔ & ĐIỀU CHUYỂN LÂU DÀI -->
+<div class="cmd-modal-bd" id="teamAdminModal" onclick="if(event.target===this) closeTeamAdminModal()">
+  <div class="cmd-modal-box" style="max-width:780px" role="dialog" aria-modal="true" aria-label="Quản trị Tổ & Điều chuyển nhân sự">
+    <div class="cmd-modal-hd">
+      <strong>⚙ Quản trị Nhân sự trong Tổ &amp; Thứ tự Tổ theo Tổ trưởng</strong>
+      <button type="button" class="btn sm ghost" onclick="closeTeamAdminModal()">✕</button>
+    </div>
+    <div class="cmd-modal-body" style="max-height:78vh;overflow:auto">
+      <div class="seg" role="group" aria-label="Chế độ quản trị Tổ" style="margin-bottom:10px">
+        <button type="button" id="btnTaTabOrder" aria-pressed="true" onclick="switchTeamAdminTab('order')">🔁 Thứ tự Tổ theo Tổ trưởng &amp; Hoán đổi Tổ</button>
+        <button type="button" id="btnTaTabTransfer" aria-pressed="false" onclick="switchTeamAdminTab('transfer')">👥 Điều chuyển nhân sự lâu dài</button>
+      </div>
+
+      <!-- TAB A: SẮP THỨ TỰ TỔ THEO TỔ TRƯỞNG & HOÁN ĐỔI TOÀN BỘ 2 TỔ -->
+      <div id="taPaneOrder">
+        <div class="panel-band" style="margin-bottom:10px">
+          <div class="band-label">Hoán đổi nhanh toàn bộ 2 Tổ (VD: Tổ 4 thực chất là Tổ 2)</div>
+          <div class="row center" style="align-items:flex-end">
+            <label class="fld" style="flex:1;min-width:180px">Nhóm Tổ A<select id="taQuickSwapA"></select></label>
+            <span class="muted" style="padding-bottom:8px;font-weight:700">⇄</span>
+            <label class="fld" style="flex:1;min-width:180px">Nhóm Tổ B<select id="taQuickSwapB"></select></label>
+            <button type="button" class="btn teal" onclick="swapWholeTeamsQuick()">⇄ Hoán đổi toàn bộ 2 Tổ</button>
+          </div>
+        </div>
+
+        <div class="panel-band">
+          <div class="band-label">Sắp lại thứ tự 4 Tổ (1 → 4) bám theo tên Tổ trưởng</div>
+          <p class="small muted" style="margin:0 0 8px">Bấm mũi tên <b>↑ / ↓</b> hoặc chọn số Tổ mới để đổi vị trí các nhóm Tổ trưởng. Lịch trực, pha quay vòng và chấm công sẽ bám theo tên Tổ trưởng của từng Tổ.</p>
+          <div id="taOrderList" style="display:flex;flex-direction:column;gap:8px"></div>
+          <div class="opt-grid" style="margin-top:10px">
+            <label class="chk small"><input type="checkbox" id="chkTaKeepPhases" checked> Giữ nguyên pha ca trực thực tế của từng nhóm Tổ trưởng trên Lịch trực</label>
+            <label class="chk small"><input type="checkbox" id="chkTaSyncHr" checked> Đồng bộ số Tổ mới sang Hồ sơ nhân sự (Tab 5)</label>
+          </div>
+          <div class="row center" style="justify-content:flex-end;margin-top:10px;gap:8px">
+            <button type="button" class="btn ghost" onclick="closeTeamAdminModal()">Đóng</button>
+            <button type="button" class="btn primary" onclick="applyTeamReorderAndNames()">✅ Lưu thứ tự &amp; Tên Tổ</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB B: ĐIỀU CHUYỂN LÂU DÀI NHÂN SỰ VÀO / RA TỔ -->
+      <div id="taPaneTransfer" hidden>
+        <div class="row center" style="margin-bottom:10px;gap:10px;flex-wrap:wrap">
+          <label class="fld" style="min-width:240px;flex:1">Chọn Tổ cần cập nhật nhân sự
+            <select id="taTransferTeamSel" onchange="renderTeamAdminTransferTab()"></select>
+          </label>
+          <label class="fld" style="min-width:200px;flex:1">Tìm nhanh nhân sự
+            <input id="taTransferSearch" placeholder="Gõ tên, mã NV, chức danh..." oninput="renderTeamAdminTransferTab()">
+          </label>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px">
+          <div class="panel-band" style="margin:0">
+            <div class="row center between" style="margin-bottom:6px">
+              <span class="band-label" style="margin:0" id="taInTeamTitle">Đang thuộc Tổ</span>
+              <span class="pill ok" id="taInTeamCount">0 người</span>
+            </div>
+            <div id="taInTeamList" style="max-height:290px;overflow:auto;display:flex;flex-direction:column;gap:6px"></div>
+            <div class="row center" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--ln);gap:6px">
+              <select id="taOutTargetTeam" style="flex:1;min-width:130px"></select>
+              <button type="button" class="btn sm warn" onclick="bulkTransferOutFromTeam()">Chuyển đi →</button>
+            </div>
+          </div>
+
+          <div class="panel-band" style="margin:0">
+            <div class="row center between" style="margin-bottom:6px">
+              <span class="band-label" style="margin:0">Nhân sự các Tổ khác (chọn để điều chuyển về)</span>
+              <span class="pill" id="taOtherTeamCount">0 người</span>
+            </div>
+            <div id="taOtherTeamList" style="max-height:290px;overflow:auto;display:flex;flex-direction:column;gap:6px"></div>
+            <div class="row center" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--ln);justify-content:flex-end">
+              <button type="button" class="btn sm teal" onclick="bulkTransferInToTeam()">← Điều chuyển vào Tổ này</button>
+            </div>
+          </div>
+        </div>
+        <div class="row center" style="justify-content:space-between;margin-top:10px">
+          <span class="small muted">Mọi điều chuyển tự động đồng bộ sang Lịch trực, Chấm công &amp; Hồ sơ nhân sự (Tab 5).</span>
+          <button type="button" class="btn ghost" onclick="closeTeamAdminModal()">Đóng</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- MODAL DUYỆT & GÁN HÀNG LOẠT ẢNH THẺ 3×4 THEO TÊN NHÂN SỰ -->
 <div class="cmd-modal-bd" id="bulkAvatarModal" onclick="if(event.target===this) closeBulkAvatarModal()">
   <div class="cmd-modal-box" style="max-width:720px" role="dialog" aria-modal="true" aria-label="Nạp ảnh thẻ 3×4 hàng loạt theo tên nhân sự">
@@ -1815,7 +1900,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();openTrainingHistoryModal()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-clock"/></svg></span><span><span class="qa-t">Lịch sử cập nhật ĐT (<span class="tr-hist-count-badge">0</span>)</span><span class="qa-s">Xem ai vừa cập nhật &amp; xóa nhanh</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('radar')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-alert"/></svg></span><span><span class="qa-t">8. Radar hết hạn</span><span class="qa-s">Theo dõi quá hạn/sắp hạn</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('sync')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-cloud"/></svg></span><span><span class="qa-t">9. Drive &amp; Sao lưu</span><span class="qa-s">Đồng bộ &amp; cấu hình PIN</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.2.2</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.2.3</span></span></button>
       </div>
     </div>
   </div>

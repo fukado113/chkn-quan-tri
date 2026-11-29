@@ -46,6 +46,52 @@ function formatLeaveNoteText(n){
   return `${staffDisplayName(n.person)} – ${n.label}${n.doc ? ` (${n.doc})` : ''}`;
 }
 
+/* Gom toàn bộ ghi chú trong ngày trực: (1) Người nghỉ phép/CT/ốm + (2) Điều động tăng cường Ca Ngày/Ca Đêm */
+function getDayScheduleCombinedNotes(dayObj){
+  if (!dayObj || !dayObj.iso) return { leaves: [], subs: [] };
+  const leaves = getDayLeaveNotes(dayObj.iso);
+  const staffMap = new Map(state.staff.map(p => [p.id, p]));
+  const subs = [];
+  for (let sIdx = 0; sIdx <= 1; sIdx++){
+    const sh = dayObj.shifts && dayObj.shifts[sIdx];
+    if (!sh) continue;
+    const eff = getEffectiveShiftRoster(dayObj, sIdx);
+    const shiftName = sh.name || (sIdx === 0 ? 'Ngày' : 'Đêm');
+    for (const s of (sh.subs || [])){
+      if (!s.rPid && (!s.aPid || s.why === 'Vắng (đủ quân số)')) continue;
+      const aP = s.aPid ? staffMap.get(s.aPid) : null;
+      const rP = s.rPid ? staffMap.get(s.rPid) : null;
+      const absCode = aP ? (eff.absentMap.get(aP.id) || '') : '';
+      subs.push({
+        shiftIdx: sIdx,
+        shiftName,
+        rPerson: rP,
+        aPerson: aP,
+        absCode,
+        why: s.why || 'TC',
+        manual: !!s.manual
+      });
+    }
+  }
+  return { leaves, subs };
+}
+
+function formatSubNoteText(s){
+  const ca = `TC Ca ${s.shiftName}`;
+  if (s.rPerson){
+    const rTeam = s.rPerson.team >= 1 && s.rPerson.team <= 4 ? `Tổ ${s.rPerson.team}` : (s.rPerson.team === 5 ? 'HC' : '');
+    const rLbl = `${staffDisplayName(s.rPerson)}${rTeam ? ` (${rTeam})` : ''}`;
+    if (s.aPerson){
+      return `${ca}: ${rLbl} thay ${staffDisplayName(s.aPerson)}${s.absCode ? ` (${s.absCode})` : ''}`;
+    }
+    return `${ca}: +${rLbl}${s.why && s.why !== 'TC' ? ` (${s.why})` : ''}`;
+  }
+  if (s.aPerson){
+    return `⚠ Ca ${s.shiftName}: ${staffDisplayName(s.aPerson)} vắng — chưa có người thay (${s.why})`;
+  }
+  return '';
+}
+
 function getEffectiveShiftRoster(dayObj, shiftIdx){
   const sh = dayObj.shifts[shiftIdx];
   const mainMembers = sortStaffByRank(activeMembersOfTeam(sh.team + 1));

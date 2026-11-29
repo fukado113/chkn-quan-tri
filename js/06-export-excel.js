@@ -279,7 +279,7 @@ function buildScheduleSheetsForExport(){
   // Sheet 1: Lịch trực chi tiết đầy đủ nhân sự 4 cột (Ca Ngày, Ca Đêm, Ra ca, Ngày nghỉ) + Ghi chú
   const detailRows = [
     { r: 1, ht: 26, cells: [{ c: 1, s: 1, v: `LỊCH TRỰC CHI TIẾT ${state.config.unitName.toUpperCase()}` }] },
-    { r: 3, ht: 28, cells: ['Ngày', 'Thứ', 'Ca Ngày (06h–18h)', 'Ca Đêm (18h–06h)', 'Ra ca', 'Ngày nghỉ', 'Ghi chú (Phép · Công tác · Ốm…)'].map((h, i) => ({ c: i + 1, s: 11, v: h })) }
+    { r: 3, ht: 28, cells: ['Ngày', 'Thứ', 'Ca Ngày (06h–18h)', 'Ca Đêm (18h–06h)', 'Ra ca', 'Ngày nghỉ', 'Ghi chú (Nghỉ phép · Tăng cường)'].map((h, i) => ({ c: i + 1, s: 11, v: h })) }
   ];
 
   // Sheet 2: Tổng hợp lịch trực gọn theo ngày
@@ -290,6 +290,8 @@ function buildScheduleSheetsForExport(){
       'Ca Đêm (18h–06h)', 'Quân số Đêm', 'Vắng Ca Đêm', 'Tăng cường Ca Đêm', 'Tổ Ra ca', 'Tổ Ngày nghỉ'
     ].map((h, i) => ({ c: i + 1, s: 11, v: h })) }
   ];
+
+  const teamShortLbl = tNum => (typeof teamLabelText === 'function' ? teamLabelText(tNum, true) : `Tổ ${tNum}`);
 
   daysList.forEach((d, idx) => {
     const o = fromDayNum(toDayNum(d.iso));
@@ -303,7 +305,13 @@ function buildScheduleSheetsForExport(){
     const nightLines = fmtShiftLines(d, 1);
     const racaLines = fmtRestLines(d, 2);
     const offLines = fmtRestLines(d, 3);
-    const noteLines = getDayLeaveNotes(d.iso).map(formatLeaveNoteText);
+    const combinedNotes = typeof getDayScheduleCombinedNotes === 'function'
+      ? getDayScheduleCombinedNotes(d)
+      : { leaves: getDayLeaveNotes(d.iso), subs: [] };
+    const noteLines = [
+      ...combinedNotes.leaves.map(formatLeaveNoteText),
+      ...combinedNotes.subs.map(formatSubNoteText).filter(Boolean)
+    ];
     const maxLines = Math.max(dayLines.length, nightLines.length, racaLines.length, offLines.length, noteLines.length, 2);
     detailRows.push({
       r: 4 + idx, ht: Math.max(24, maxLines * 14 + 6),
@@ -323,16 +331,16 @@ function buildScheduleSheetsForExport(){
       cells: [
         { c: 1, s: zC, v: fmtDMY(d.iso) },
         { c: 2, s: zC, v: WD_SHORT[o.wd] },
-        { c: 3, s: zC, v: `Tổ ${d.shifts[0].team + 1}` },
+        { c: 3, s: zC, v: teamShortLbl(d.shifts[0].team + 1) },
         { c: 4, s: zC, v: e0.presentCount },
         { c: 5, s: zL, v: absTxt(e0) },
         { c: 6, s: zL, v: subTxt(e0) },
-        { c: 7, s: zC, v: `Tổ ${d.shifts[1].team + 1}` },
+        { c: 7, s: zC, v: teamShortLbl(d.shifts[1].team + 1) },
         { c: 8, s: zC, v: e1.presentCount },
         { c: 9, s: zL, v: absTxt(e1) },
         { c: 10, s: zL, v: subTxt(e1) },
-        { c: 11, s: zC, v: `Tổ ${d.teams[2] + 1}` },
-        { c: 12, s: zC, v: `Tổ ${d.teams[3] + 1}` }
+        { c: 11, s: zC, v: teamShortLbl(d.teams[2] + 1) },
+        { c: 12, s: zC, v: teamShortLbl(d.teams[3] + 1) }
       ]
     });
   });
