@@ -247,6 +247,134 @@ table.grid td.overridden{box-shadow:inset 0 0 0 2px var(--warn)}
 }
 .legend-item{display:inline-flex;align-items:center;gap:5px}
 
+/* Màu đại diện từng Tổ trong Bảng Chấm Công (Tổ 1 Cam · Tổ 2 Xanh dương · Tổ 3 Xanh lá · Tổ 4 Tím · HC Xám) */
+:root{
+  --att-t1:#ea580c; --att-t1-bg:#fff7ed; --att-t1-bg-h:#ffedd5; --att-t1-chip:#ffedd5;
+  --att-t2:#2563eb; --att-t2-bg:#eff6ff; --att-t2-bg-h:#dbeafe; --att-t2-chip:#dbeafe;
+  --att-t3:#059669; --att-t3-bg:#ecfdf5; --att-t3-bg-h:#d1fae5; --att-t3-chip:#d1fae5;
+  --att-t4:#9333ea; --att-t4-bg:#faf5ff; --att-t4-bg-h:#f3e8ff; --att-t4-chip:#f3e8ff;
+  --att-t5:#475569; --att-t5-bg:#f1f5f9; --att-t5-bg-h:#e2e8f0; --att-t5-chip:#e2e8f0;
+  --att-t0:#64748b; --att-t0-bg:transparent; --att-t0-bg-h:var(--sf-2); --att-t0-chip:var(--sf-3);
+}
+:root[data-theme="dark"]{
+  --att-t1:#fb923c; --att-t1-bg:rgba(251,146,60,.12); --att-t1-bg-h:rgba(251,146,60,.22); --att-t1-chip:rgba(251,146,60,.22);
+  --att-t2:#60a5fa; --att-t2-bg:rgba(96,165,250,.12); --att-t2-bg-h:rgba(96,165,250,.22); --att-t2-chip:rgba(96,165,250,.22);
+  --att-t3:#34d399; --att-t3-bg:rgba(52,211,153,.12); --att-t3-bg-h:rgba(52,211,153,.22); --att-t3-chip:rgba(52,211,153,.22);
+  --att-t4:#c084fc; --att-t4-bg:rgba(192,132,252,.13); --att-t4-bg-h:rgba(192,132,252,.24); --att-t4-chip:rgba(192,132,252,.22);
+  --att-t5:#94a3b8; --att-t5-bg:rgba(148,163,184,.12); --att-t5-bg-h:rgba(148,163,184,.2); --att-t5-chip:rgba(148,163,184,.2);
+  --att-t0:#94a3b8; --att-t0-bg:transparent; --att-t0-bg-h:var(--sf-2); --att-t0-chip:var(--sf-3);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --att-t1:#fb923c; --att-t1-bg:rgba(251,146,60,.12); --att-t1-bg-h:rgba(251,146,60,.22); --att-t1-chip:rgba(251,146,60,.22);
+    --att-t2:#60a5fa; --att-t2-bg:rgba(96,165,250,.12); --att-t2-bg-h:rgba(96,165,250,.22); --att-t2-chip:rgba(96,165,250,.22);
+    --att-t3:#34d399; --att-t3-bg:rgba(52,211,153,.12); --att-t3-bg-h:rgba(52,211,153,.22); --att-t3-chip:rgba(52,211,153,.22);
+    --att-t4:#c084fc; --att-t4-bg:rgba(192,132,252,.13); --att-t4-bg-h:rgba(192,132,252,.24); --att-t4-chip:rgba(192,132,252,.22);
+    --att-t5:#94a3b8; --att-t5-bg:rgba(148,163,184,.12); --att-t5-bg-h:rgba(148,163,184,.2); --att-t5-chip:rgba(148,163,184,.2);
+    --att-t0:#94a3b8; --att-t0-bg:transparent; --att-t0-bg-h:var(--sf-2); --att-t0-chip:var(--sf-3);
+  }
+}
+
+.att-team-bar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px 14px;
+  flex-wrap:wrap;
+  padding:8px 10px;
+  border-radius:var(--radius-sm);
+  background:var(--sf-2);
+  border:1px solid var(--ln-soft);
+}
+.att-team-chips{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  flex-wrap:wrap;
+}
+.att-team-toggles{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  flex-wrap:wrap;
+}
+.att-tchip{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  padding:4px 10px;
+  border-radius:var(--radius-pill);
+  border:1.5px solid transparent;
+  background:var(--sf);
+  color:var(--tx-2);
+  font-size:12px;
+  font-weight:700;
+  cursor:pointer;
+  transition:transform var(--dur-press) var(--ease), border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+.att-tchip:hover{transform:translateY(-1px)}
+.att-tchip .dot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
+.att-tchip.all{border-color:var(--ln);color:var(--tx)}
+.att-tchip.t1{background:var(--att-t1-chip);color:var(--att-t1)}
+.att-tchip.t1 .dot{background:var(--att-t1)}
+.att-tchip.t2{background:var(--att-t2-chip);color:var(--att-t2)}
+.att-tchip.t2 .dot{background:var(--att-t2)}
+.att-tchip.t3{background:var(--att-t3-chip);color:var(--att-t3)}
+.att-tchip.t3 .dot{background:var(--att-t3)}
+.att-tchip.t4{background:var(--att-t4-chip);color:var(--att-t4)}
+.att-tchip.t4 .dot{background:var(--att-t4)}
+.att-tchip.t5{background:var(--att-t5-chip);color:var(--att-t5)}
+.att-tchip.t5 .dot{background:var(--att-t5)}
+.att-tchip.active{
+  border-color:currentColor;
+  box-shadow:0 0 0 2px rgba(15,23,42,.08);
+}
+.att-tbadge{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  padding:1px 6px;
+  border-radius:var(--radius-pill);
+  font-size:10.5px;
+  font-weight:800;
+  vertical-align:middle;
+  margin-left:5px;
+}
+.att-tbadge.t1{background:var(--att-t1-chip);color:var(--att-t1)}
+.att-tbadge.t2{background:var(--att-t2-chip);color:var(--att-t2)}
+.att-tbadge.t3{background:var(--att-t3-chip);color:var(--att-t3)}
+.att-tbadge.t4{background:var(--att-t4-chip);color:var(--att-t4)}
+.att-tbadge.t5,.att-tbadge.t0{background:var(--att-t5-chip);color:var(--att-t5)}
+
+/* Tô màu nền cả dòng chấm công + vạch màu cố định bên trái theo Tổ */
+table.att-team-colored tbody tr.att-row-t1 td{background:var(--att-t1-bg)}
+table.att-team-colored tbody tr.att-row-t1:hover td{background:var(--att-t1-bg-h)}
+table.att-team-colored tbody tr.att-row-t1 td:first-child{box-shadow:inset 4px 0 0 var(--att-t1), 3px 0 6px -4px rgba(15,23,42,.12)}
+
+table.att-team-colored tbody tr.att-row-t2 td{background:var(--att-t2-bg)}
+table.att-team-colored tbody tr.att-row-t2:hover td{background:var(--att-t2-bg-h)}
+table.att-team-colored tbody tr.att-row-t2 td:first-child{box-shadow:inset 4px 0 0 var(--att-t2), 3px 0 6px -4px rgba(15,23,42,.12)}
+
+table.att-team-colored tbody tr.att-row-t3 td{background:var(--att-t3-bg)}
+table.att-team-colored tbody tr.att-row-t3:hover td{background:var(--att-t3-bg-h)}
+table.att-team-colored tbody tr.att-row-t3 td:first-child{box-shadow:inset 4px 0 0 var(--att-t3), 3px 0 6px -4px rgba(15,23,42,.12)}
+
+table.att-team-colored tbody tr.att-row-t4 td{background:var(--att-t4-bg)}
+table.att-team-colored tbody tr.att-row-t4:hover td{background:var(--att-t4-bg-h)}
+table.att-team-colored tbody tr.att-row-t4 td:first-child{box-shadow:inset 4px 0 0 var(--att-t4), 3px 0 6px -4px rgba(15,23,42,.12)}
+
+table.att-team-colored tbody tr.att-row-t5 td{background:var(--att-t5-bg)}
+table.att-team-colored tbody tr.att-row-t5:hover td{background:var(--att-t5-bg-h)}
+table.att-team-colored tbody tr.att-row-t5 td:first-child{box-shadow:inset 4px 0 0 var(--att-t5), 3px 0 6px -4px rgba(15,23,42,.12)}
+
+/* Đường phân cách rõ ràng giữa các Tổ khi bật chế độ Gom nhân sự cùng Tổ */
+table.att-team-colored tbody tr.att-team-sep td{
+  border-top:2px solid var(--ln-strong);
+}
+table.grid.att-team-colored tbody tr td.sticky-col{
+  padding-left:12px;
+}
+
 /* ==========================================================================
    TAB 4: EXPORT CARDS
    ========================================================================== */

@@ -1,5 +1,5 @@
 {
-  "version": "2.1.0",
-  "build": "2026-11-29.2",
-  "notes": "Tự động đồng bộ 2 chiều liên tục Google Drive PC & điện thoại + hộp thoại bảo vệ xung đột"
+  "version": "2.1.1",
+  "build": "2026-11-29.3",
+  "notes": "Tô màu đại diện từng Tổ & gom cùng Tổ trong bảng Chấm công (Mẫu 1·2·3) để đối khớp nhanh"
 }

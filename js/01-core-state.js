@@ -141,7 +141,9 @@ const uiState = {
   hrViewMode: 'teams',
   schedFind: '',
   attTeamFilter: 'all',
-  attSearch: ''
+  attSearch: '',
+  attTeamColor: true,
+  attGroupByTeam: true
 };
 
 function showToast(msg, type = 'ok'){

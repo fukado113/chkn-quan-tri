@@ -1365,18 +1365,76 @@ function renderAttendanceTab(){
 
   const attTf = uiState.attTeamFilter || 'all';
   const attQ = strip(uiState.attSearch || '');
-  const filteredRows = att.rows.filter(r => {
+  const useTeamColor = uiState.attTeamColor !== false;
+  const groupByTeam = uiState.attGroupByTeam !== false;
+
+  // Thanh chú thích màu đại diện từng Tổ (bấm vào từng tổ để lọc nhanh)
+  const teamLegendEl = $('#attTeamLegendBar');
+  if (teamLegendEl){
+    const cntByTeam = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+    att.rows.forEach(r => {
+      const t = Number(r.person.team);
+      if (cntByTeam[t] != null) cntByTeam[t]++;
+    });
+    const teamDefs = [
+      { key: 'all', cls: 'all', label: `Tất cả (${att.rows.length})`, showDot: false },
+      { key: '1', cls: 't1', label: `Tổ 1 (${cntByTeam[1]})`, showDot: true },
+      { key: '2', cls: 't2', label: `Tổ 2 (${cntByTeam[2]})`, showDot: true },
+      { key: '3', cls: 't3', label: `Tổ 3 (${cntByTeam[3]})`, showDot: true },
+      { key: '4', cls: 't4', label: `Tổ 4 (${cntByTeam[4]})`, showDot: true },
+      { key: '5', cls: 't5', label: `Hành chính (${cntByTeam[5]})`, showDot: true }
+    ];
+    teamLegendEl.innerHTML = teamDefs
+      .filter(d => d.key === 'all' || cntByTeam[Number(d.key)] > 0)
+      .map(d => `<button type="button" class="att-tchip ${d.cls}${attTf === d.key ? ' active' : ''}" onclick="setAttTeamFilter('${d.key}')" title="Bấm để lọc nhanh ${esc(d.label)}">${d.showDot ? '<span class="dot" aria-hidden="true"></span>' : ''}${esc(d.label)}</button>`)
+      .join('');
+  }
+  const chkColor = $('#chkAttTeamColor');
+  const chkGroup = $('#chkAttGroupByTeam');
+  if (chkColor) chkColor.checked = useTeamColor;
+  if (chkGroup) chkGroup.checked = groupByTeam;
+
+  let filteredRows = att.rows.filter(r => {
     if (attTf !== 'all' && String(r.person.team) !== attTf) return false;
     return !attQ || strip(`${r.person.code} ${r.displayName} ${r.person.title} to ${r.person.team}`).includes(attQ);
   });
 
+  if (groupByTeam){
+    const teamOrder = t => (t >= 1 && t <= 5 ? t : 99);
+    filteredRows = filteredRows
+      .map((r, idx) => ({ r, idx }))
+      .sort((a, b) => {
+        const dt = teamOrder(Number(a.r.person.team)) - teamOrder(Number(b.r.person.team));
+        return dt !== 0 ? dt : a.idx - b.idx;
+      })
+      .map(x => x.r);
+  }
+
+  const teamKeyOf = p => {
+    const t = Number(p.team);
+    return (t >= 1 && t <= 5) ? t : 0;
+  };
+  const teamShortOf = p => {
+    const t = Number(p.team);
+    if (t === 5) return 'HC';
+    if (t >= 1 && t <= 4) return 'T' + t;
+    return '—';
+  };
+  const teamLongOf = p => {
+    const t = Number(p.team);
+    if (t === 5) return 'HC';
+    if (t >= 1 && t <= 4) return 'Tổ ' + t;
+    return 'Chưa phân tổ';
+  };
+
   const monthStartDn = Date.UTC(att.y, att.m - 1, 1) / DAY_MS;
   const view = state.attView;
   $('#attNoteSection').hidden = view !== 1;
+  const colorTblCls = useTeamColor ? ' att-team-colored' : '';
 
   if (view === 1 || view === 3){
     const sheetKind = view === 1 ? 'm1' : 'm3';
-    let h = `<table class="grid"><thead><tr><th class="sticky-col">Họ và tên (Tổ)</th>`;
+    let h = `<table class="grid${colorTblCls}"><thead><tr><th class="sticky-col">Họ và tên (Tổ)</th>`;
     for (let d = 1; d <= att.dim; d++){
       const wd = fromDayNum(monthStartDn + d - 1).wd;
       const cls = att.holSet.has(d) ? 'hol' : (wd === 0 || wd === 6 ? 'wknd' : '');
@@ -1386,10 +1444,18 @@ function renderAttendanceTab(){
       ? `<th>Tổng giờ</th><th>Công</th><th>F</th><th>CT</th><th>Ốm</th><th>NB</th></tr></thead><tbody>`
       : `<th>Tổng đêm</th></tr></thead><tbody>`;
 
+    let prevTeam = null;
     for (const r of filteredRows){
       const arr = view === 1 ? r.m1 : r.m3;
       const ovSet = view === 1 ? r.overriddenM1 : r.overriddenM3;
-      h += `<tr><td class="sticky-col"><b>${esc(r.displayName)}</b> <span class="muted small">(${r.person.team === 5 ? 'HC' : 'T' + r.person.team})</span></td>`;
+      const tk = teamKeyOf(r.person);
+      const isSep = groupByTeam && prevTeam !== null && prevTeam !== tk;
+      prevTeam = tk;
+      const trCls = `att-row-t${tk}${isSep ? ' att-team-sep' : ''}`;
+      const badgeHtml = useTeamColor
+        ? `<span class="att-tbadge t${tk}">${teamShortOf(r.person)}</span>`
+        : `<span class="muted small">(${teamShortOf(r.person)})</span>`;
+      h += `<tr class="${trCls}"><td class="sticky-col"><b>${esc(r.displayName)}</b> ${badgeHtml}</td>`;
       for (let d = 1; d <= att.dim; d++){
         const isOv = ovSet.has(d);
         h += `<td class="clickable ${isOv ? 'overridden' : ''}" data-attcell="${r.person.id}:${d}:${sheetKind}" title="Click để chỉnh tay ngày ${d}/${att.m}">${fmtAttCellBadge(arr[d])}</td>`;
@@ -1408,7 +1474,7 @@ function renderAttendanceTab(){
     $('#attGridWrap').innerHTML = h;
   } else {
     // View === 2: Bảng Mẫu 2 (Tổng hợp công, định mức, làm thêm giờ, tăng cường, Lễ/Tết)
-    let h = `<table><thead><tr>
+    let h = `<table class="${useTeamColor ? 'att-team-colored' : ''}"><thead><tr>
       <th>#</th><th>Mã NV</th><th>Họ và tên</th><th>Chức danh</th><th>Tổ</th>
       <th style="text-align:center">Tổng giờ trực</th>
       <th style="text-align:center">Quy ngày công</th>
@@ -1421,14 +1487,22 @@ function renderAttendanceTab(){
       <th style="text-align:center">Công tác (CT)</th>
       <th style="text-align:center">Ốm/TS</th>
     </tr></thead><tbody>`;
+    let prevTeam = null;
     filteredRows.forEach((r, idx) => {
       const s = r.stats;
-      h += `<tr>
+      const tk = teamKeyOf(r.person);
+      const isSep = groupByTeam && prevTeam !== null && prevTeam !== tk;
+      prevTeam = tk;
+      const trCls = `att-row-t${tk}${isSep ? ' att-team-sep' : ''}`;
+      const teamCell = useTeamColor
+        ? `<span class="att-tbadge t${tk}" style="margin-left:0">${teamLongOf(r.person)}</span>`
+        : teamLongOf(r.person);
+      h += `<tr class="${trCls}">
         <td class="muted">${idx + 1}</td>
         <td>${esc(r.person.code || '')}</td>
         <td><b>${esc(r.displayName)}</b></td>
         <td class="small muted">${esc(r.person.title || '')}</td>
-        <td>${r.person.team === 5 ? 'HC' : 'Tổ ' + r.person.team}</td>
+        <td>${teamCell}</td>
         <td style="text-align:center"><b>${s.totalHours}</b></td>
         <td style="text-align:center"><b>${s.workDaysEq}</b></td>
         <td style="text-align:center">${s.personalNormHours}</td>
@@ -1453,6 +1527,14 @@ function renderAttendanceTab(){
   if (state.noteMonthKey !== mKey){ state.noteMonthKey = mKey; state.noteEdited = false; }
   if (!state.noteEdited) state.noteText = buildAttendanceNote(att);
   $('#txtAttNote').value = state.noteText;
+}
+
+function setAttTeamFilter(teamKey){
+  const next = (uiState.attTeamFilter === teamKey && teamKey !== 'all') ? 'all' : teamKey;
+  uiState.attTeamFilter = next;
+  const sel = $('#selAttTeamFilter');
+  if (sel) sel.value = next;
+  renderAttendanceTab();
 }
 
 function renderTemplateStatus(){
@@ -1935,6 +2017,8 @@ $('#chkInferDay1').onchange = e => { state.config.inferDay1 = e.target.checked; 
 $('#inpHolidays').oninput = e => { state.config.holidaysText = e.target.value; saveState(); renderAttendanceTab(); };
 $('#selAttTeamFilter').onchange = e => { uiState.attTeamFilter = e.target.value; renderAttendanceTab(); };
 $('#inpAttSearch').oninput = e => { uiState.attSearch = e.target.value; renderAttendanceTab(); };
+if ($('#chkAttTeamColor')) $('#chkAttTeamColor').onchange = e => { uiState.attTeamColor = e.target.checked; renderAttendanceTab(); };
+if ($('#chkAttGroupByTeam')) $('#chkAttGroupByTeam').onchange = e => { uiState.attGroupByTeam = e.target.checked; renderAttendanceTab(); };
 $('#btnClearCellOverrides').onclick = () => {
   if (!confirm('Xóa toàn bộ các ô chấm công đã sửa tay để tính lại hoàn toàn theo Lịch trực?')) return;
   state.cellOverrides = {}; saveState(); renderAttendanceTab();
