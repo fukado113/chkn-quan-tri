@@ -119,7 +119,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.2.1</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.2.2</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -501,6 +501,39 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
           </div>
         </div>
       </details>
+
+      <div class="panel-band" id="schedLeavesBox" style="margin-top:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+          <div class="row center" style="gap:8px;margin:0">
+            <span class="band-label" style="margin:0">Gắn người Nghỉ phép / Công tác / Ốm → Tự chia lịch tăng cường</span>
+            <span class="pill warn" id="bdgSchedLeaves">0 đợt vắng</span>
+          </div>
+          <label class="chk small" title="Khi gắn hoặc xóa đợt vắng, tự động chạy lại công thức chia lịch trực 4 Tổ (giữ nguyên các ngày đã khóa)">
+            <input type="checkbox" id="chkSchedLvAutoRecalc" checked> Tự chia lại lịch tăng cường ngay
+          </label>
+        </div>
+        <div class="row" style="align-items:flex-end">
+          <label class="fld" style="min-width:200px;flex:1">Nhân sự vắng<select id="selSchedLvStaff"></select></label>
+          <label class="fld" style="min-width:165px">Loại nghỉ / Mã CC
+            <select id="selSchedLvCode">
+              <option value="F">F – Nghỉ phép năm</option>
+              <option value="CT">CT – Công tác / Đi học</option>
+              <option value="OM">OM – Nghỉ ốm</option>
+              <option value="TS">TS – Thai sản</option>
+              <option value="DS">DS – Dưỡng sức</option>
+              <option value="KO">KO – Nghỉ không lương</option>
+              <option value="LE">LE – Nghỉ Lễ / Tết</option>
+              <option value="DC">DC – Đổi ca / Việc riêng</option>
+              <option value="TNLD">TNLD – Tai nạn lao động</option>
+            </select>
+          </label>
+          <label class="fld">Từ ngày<input type="date" id="inpSchedLvFrom" onchange="onSchedLeaveFromChange(this.value)"></label>
+          <label class="fld">Đến ngày<input type="date" id="inpSchedLvTo"></label>
+          <label class="fld" style="flex:1.2;min-width:180px">Lý do / Số Công văn (tùy chọn)<input id="inpSchedLvDoc" placeholder="VD: Nghỉ phép năm / CV 145..."></label>
+          <button class="btn primary" type="button" id="btnSchedAddLeave" onclick="addLeaveFromScheduleTab()">+ Gắn vắng &amp; Chia lịch</button>
+        </div>
+        <div class="leaves-list" id="boxSchedLeaves" style="margin-top:10px"></div>
+      </div>
     </section>
 
     <section class="card">
@@ -1782,7 +1815,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();openTrainingHistoryModal()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-clock"/></svg></span><span><span class="qa-t">Lịch sử cập nhật ĐT (<span class="tr-hist-count-badge">0</span>)</span><span class="qa-s">Xem ai vừa cập nhật &amp; xóa nhanh</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('radar')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-alert"/></svg></span><span><span class="qa-t">8. Radar hết hạn</span><span class="qa-s">Theo dõi quá hạn/sắp hạn</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('sync')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-cloud"/></svg></span><span><span class="qa-t">9. Drive &amp; Sao lưu</span><span class="qa-s">Đồng bộ &amp; cấu hình PIN</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.2.1</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.2.2</span></span></button>
       </div>
     </div>
   </div>

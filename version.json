@@ -1,5 +1,5 @@
 {
-  "version": "2.2.1",
-  "build": "2026-11-29.7",
-  "notes": "Nạp hàng loạt ảnh thẻ 3x4 tự khớp theo tên/MNV & Truy xuất + Xuất Excel 2 sheet các môn đào tạo hết hạn theo từng môn/nhóm"
+  "version": "2.2.2",
+  "build": "2026-11-29.8",
+  "notes": "Thêm mục gắn người nghỉ phép / công tác ngay trong Tab 2 Chia lịch trực & tự động chia lại tăng cường"
 }

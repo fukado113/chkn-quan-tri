@@ -968,8 +968,106 @@ function renderPhasesControl(){
   ).join('');
 }
 
+function onSchedLeaveFromChange(val){
+  const toEl = $('#inpSchedLvTo');
+  if (toEl && val && (!toEl.value || toEl.value < val)) toEl.value = val;
+}
+
+function renderSchedLeavesPanel(){
+  const sel = $('#selSchedLvStaff');
+  const box = $('#boxSchedLeaves');
+  const bdg = $('#bdgSchedLeaves');
+  if (!sel || !box) return;
+
+  const activeList = state.staff.filter(p => p.active);
+  const curVal = sel.value;
+  sel.innerHTML = activeList.length
+    ? activeList.map(p => `<option value="${p.id}">${esc(staffDisplayName(p))} (${p.team === 5 ? 'HC' : 'Tổ ' + (p.team || '?')})</option>`).join('')
+    : '<option value="">-- Chưa có nhân sự --</option>';
+  if (curVal && activeList.some(p => String(p.id) === curVal)) sel.value = curVal;
+
+  const fromEl = $('#inpSchedLvFrom');
+  if (fromEl && !fromEl.value && state.config.schedStart) fromEl.value = state.config.schedStart;
+
+  const startDn = toDayNum(state.config.schedStart);
+  const nDays = Math.max(1, +state.config.schedDays || 30);
+  const rangeStart = startDn != null ? isoOf(startDn) : '';
+  const rangeEnd = startDn != null ? isoOf(startDn + nDays - 1) : '';
+
+  const staffMap = new Map(state.staff.map(p => [p.id, p]));
+  const sortedLeaves = state.leaves.slice().sort((a, b) => a.from.localeCompare(b.from));
+  let inRangeCount = 0;
+
+  box.innerHTML = sortedLeaves.length
+    ? sortedLeaves.map(l => {
+        const p = staffMap.get(l.pid);
+        if (!p) return '';
+        const nDaysLv = (toDayNum(l.to) - toDayNum(l.from)) + 1;
+        const cCls = `c${String(l.code || '').toUpperCase()}`;
+        const inRange = !rangeStart || (l.to >= rangeStart && l.from <= rangeEnd);
+        if (inRange) inRangeCount++;
+        return `<span class="lv-chip"${inRange ? '' : ' style="opacity:.65" title="Đợt vắng nằm ngoài khoảng ngày đang chia lịch"'}>
+          <span class="lv-code ${cCls}">${esc(l.code)}</span>
+          <b>${esc(staffDisplayName(p))}</b> <span class="muted">(${p.team === 5 ? 'HC' : 'Tổ ' + p.team})</span>
+          <span>${fmtDM(l.from)}${l.to !== l.from ? ' – ' + fmtDM(l.to) : ''}</span>
+          <span class="muted">(${nDaysLv}N${l.doc ? ' · ' + esc(l.doc) : ''}${inRange ? '' : ' · ngoài kỳ lịch'})</span>
+          <button type="button" onclick="removeLeaveFromScheduleTab(${l.id})" title="Xóa đợt vắng này">✕</button>
+        </span>`;
+      }).join('')
+    : '<span class="small muted">Chưa có người nghỉ phép / công tác / ốm. Chọn nhân sự ở trên rồi bấm <b>"+ Gắn vắng &amp; Chia lịch"</b> để ứng dụng tự điều động tăng cường.</span>';
+
+  if (bdg){
+    if (!sortedLeaves.length){
+      bdg.textContent = '0 đợt vắng';
+    } else if (rangeStart && inRangeCount !== sortedLeaves.length){
+      bdg.textContent = `${inRangeCount} trong kỳ / ${sortedLeaves.length} đợt`;
+    } else {
+      bdg.textContent = `${sortedLeaves.length} đợt vắng`;
+    }
+  }
+}
+
+function addLeaveFromScheduleTab(){
+  const pid = +($('#selSchedLvStaff')?.value || 0);
+  const code = $('#selSchedLvCode')?.value || 'F';
+  const from = $('#inpSchedLvFrom')?.value || '';
+  const to = $('#inpSchedLvTo')?.value || from;
+  const doc = ($('#inpSchedLvDoc')?.value || '').trim();
+  if (!pid || !from) return alert('Vui lòng chọn nhân sự và Từ ngày.');
+  if (to < from) return alert('Đến ngày phải lớn hơn hoặc bằng Từ ngày.');
+
+  state.leaves.push({ id: uid(), pid, code, from, to, doc });
+  if ($('#inpSchedLvDoc')) $('#inpSchedLvDoc').value = '';
+  saveState();
+
+  const p = state.staff.find(x => x.id === pid);
+  const who = p ? staffDisplayName(p) : 'nhân sự';
+  const autoRecalc = $('#chkSchedLvAutoRecalc')?.checked !== false;
+  if (autoRecalc && state.staff.some(x => x.active)){
+    generateSchedule(false);
+    showToast(`Đã gắn [${code}] cho ${who} & tự chia lại lịch tăng cường!`);
+  } else {
+    renderAll();
+    showToast(`Đã gắn [${code}] cho ${who}. Bấm "Tạo / Cập nhật lịch trực" để chia lại.`);
+  }
+}
+
+function removeLeaveFromScheduleTab(leaveId){
+  state.leaves = state.leaves.filter(l => l.id !== +leaveId);
+  saveState();
+  const autoRecalc = $('#chkSchedLvAutoRecalc')?.checked !== false;
+  if (autoRecalc && Object.keys(state.schedDays || {}).length > 0){
+    generateSchedule(false);
+    showToast('Đã gỡ đợt vắng & tự chia lại lịch trực!');
+  } else {
+    renderAll();
+    showToast('Đã gỡ đợt vắng');
+  }
+}
+
 function renderScheduleTab(){
   renderPhasesControl();
+  renderSchedLeavesPanel();
   const { daysList, evByPid, warns, totalSubs } = collectScheduleStatsAndWarnings();
   $('#bdgSched').textContent = `${daysList.length} ngày`;
   const lockedCnt = daysList.filter(d => d.locked).length;
