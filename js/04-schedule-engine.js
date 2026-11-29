@@ -132,34 +132,73 @@ function getRestTeamRoster(dayObj, teamNum){
 function planSingleShift(main, pool, iso, shiftIdx, load, lastSubDate, blocked24hSet, minH, cfg){
   const absent = main.filter(p => getLeaveOnDate(p.id, iso));
   const used = new Set(), subs = [], handledAbsent = new Set();
+  const presentMain = main.filter(p => !getLeaveOnDate(p.id, iso));
+  let presentAtvCount = presentMain.filter(p => p.atv).length;
+
+  const sortCands = arr => arr.sort((x, y) =>
+    (load[x.id] || 0) - (load[y.id] || 0) ||
+    (lastSubDate[x.id] || '').localeCompare(lastSubDate[y.id] || '') ||
+    x.id - y.id
+  );
 
   const pickCandidate = (absentPerson, why, allowRelaxAtv) => {
-    const filterPool = (strictAtv, strict24h) => pool.filter(p => {
+    const filterPool = ({ matchGroup = true, requireAtv = false, avoidAtv = false, strict24h = true }) => sortCands(pool.filter(p => {
       if (used.has(p.id) || getLeaveOnDate(p.id, iso)) return false;
       if (strict24h && blocked24hSet && blocked24hSet.has(p.id)) return false;
-      if (p.group !== absentPerson.group) return false;
-      if (absentPerson.atv && cfg.forceATV) return p.atv;
-      if (strictAtv && !absentPerson.atv && p.atv) return false;
+      if (matchGroup && p.group !== absentPerson.group) return false;
+      if (requireAtv && !p.atv) return false;
+      if (avoidAtv && p.atv) return false;
       return true;
-    }).sort((x, y) => (load[x.id] || 0) - (load[y.id] || 0) || (lastSubDate[x.id] || '').localeCompare(lastSubDate[y.id] || '') || x.id - y.id);
+    }));
 
-    // Bước 1: chuẩn (ưu tiên người không vướng ATVSV nếu bù người thường, và không trực thông 24h)
-    let cands = filterPool(true, cfg.no24h);
-    // Bước 2: nếu bật cho phép ATVSV bù quân số thường khi hết người thường cùng nhóm
-    if (!cands.length && allowRelaxAtv && cfg.flexATV && !absentPerson.atv){
-      cands = filterPool(false, cfg.no24h);
+    const isLeader = absentPerson.group === 'CB' || absentPerson.group === 'TT';
+    const wantAtv = !!(absentPerson.atv && cfg.forceATV);
+    let cands = [];
+
+    if (wantAtv){
+      // Bước 1: đúng nhóm + có ATVSV
+      cands = filterPool({ matchGroup: true, requireAtv: true, avoidAtv: false, strict24h: cfg.no24h });
+      // Bước 2: nếu người vắng là CB/TT kiêm ATVSV mà tổ nguồn không có CB/TT kiêm ATVSV → vẫn lấy CB/TT cùng nhóm (không bỏ trống chỉ huy/Tổ trưởng!)
+      if (!cands.length && isLeader){
+        cands = filterPool({ matchGroup: true, requireAtv: false, avoidAtv: false, strict24h: cfg.no24h });
+      }
+      // Bước 3: nếu là LX/NV kiêm ATVSV mà tổ nguồn không có ATVSV cùng nhóm:
+      // - nếu ca vẫn còn ATVSV khác đang trực → lấy người cùng nhóm;
+      // - nếu ca mất hết ATVSV → ưu tiên lấy ATVSV ở nhóm khác (NV/LX) để giữ ATVSV cho ca.
+      if (!cands.length && !isLeader){
+        if (presentAtvCount > 0){
+          cands = filterPool({ matchGroup: true, requireAtv: false, avoidAtv: false, strict24h: cfg.no24h });
+        } else {
+          cands = filterPool({ matchGroup: false, requireAtv: true, avoidAtv: false, strict24h: cfg.no24h });
+          if (!cands.length) cands = filterPool({ matchGroup: true, requireAtv: false, avoidAtv: false, strict24h: cfg.no24h });
+        }
+      }
+    } else {
+      // Bước 1: chuẩn (đúng nhóm, tránh dùng ATVSV nếu bù người thường, chống thông 24h)
+      cands = filterPool({ matchGroup: true, requireAtv: false, avoidAtv: true, strict24h: cfg.no24h });
+      // Bước 2: nếu bật cho phép ATVSV bù quân số thường (hoặc là CB/TT) khi hết người thường cùng nhóm
+      if (!cands.length && (allowRelaxAtv || isLeader) && (cfg.flexATV || isLeader)){
+        cands = filterPool({ matchGroup: true, requireAtv: false, avoidAtv: false, strict24h: cfg.no24h });
+      }
     }
+
     const chosen = cands[0] || null;
-    if (chosen){ used.add(chosen.id); load[chosen.id] = (load[chosen.id] || 0) + 1; lastSubDate[chosen.id] = iso; }
+    if (chosen){
+      used.add(chosen.id);
+      load[chosen.id] = (load[chosen.id] || 0) + 1;
+      lastSubDate[chosen.id] = iso;
+      if (chosen.atv) presentAtvCount++;
+    }
     subs.push({ aPid: absentPerson.id, rPid: chosen ? chosen.id : null, why, manual: false });
     return !!chosen;
   };
 
-  // 1. Bắt buộc thay Cán bộ (CB) hoặc ATVSV
+  // 1. Bắt buộc thay Cán bộ (CB), Tổ trưởng (TT) hoặc ATVSV
   absent.forEach(a => {
-    if ((a.group === 'CB' && cfg.forceCB) || (a.atv && cfg.forceATV)){
+    if ((a.group === 'CB' && cfg.forceCB) || a.group === 'TT' || (a.atv && cfg.forceATV)){
       handledAbsent.add(a.id);
-      pickCandidate(a, a.group === 'CB' && cfg.forceCB ? 'Cán bộ' : 'ATVSV', false);
+      const why = (a.group === 'CB' && cfg.forceCB) ? 'Cán bộ' : (a.group === 'TT' ? 'Tổ trưởng' : 'ATVSV');
+      pickCandidate(a, why, true);
     }
   });
 
@@ -233,8 +272,15 @@ function generateSchedule(silent){
       continue;
     }
 
-    const teamAtStage = st => ph.findIndex(p => (i + p) % 4 === st);
-    const teams = [0, 1, 2, 3].map(teamAtStage);
+    // Quay vòng liên tục 1 nấc từ ngày hôm trước (Ngày → Đêm → Ra ca → Ngày nghỉ → Ngày) để không bao giờ bị nhảy pha sau các ngày đã khóa
+    let teams;
+    const prevTeams = prevDay && Array.isArray(prevDay.teams) ? prevDay.teams : null;
+    if (prevTeams && prevTeams.length === 4 && new Set(prevTeams).size === 4 && prevTeams.every(t => t >= 0 && t <= 3)){
+      teams = [prevTeams[3], prevTeams[0], prevTeams[1], prevTeams[2]];
+    } else {
+      const teamAtStage = st => ph.findIndex(p => (i + p) % 4 === st);
+      teams = [0, 1, 2, 3].map(teamAtStage);
+    }
 
     const shifts = [[0, 3, 'Ngày', 'Nghỉ'], [1, 2, 'Đêm', 'Ra ca']].map(([st, poolSt, sName, pName], sIdx) => {
       const customMinH = existing?.shifts?.[sIdx]?.minH ?? defaultMinH;

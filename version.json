@@ -1,5 +1,5 @@
 {
-  "version": "2.2.4",
-  "build": "2026-11-29.10",
-  "notes": "Tách nhóm Trạm 1 - Trạm 2 ngay trong từng ca Lịch trực (Web + Excel) và kéo thả từng nhân sự vào Trạm 1 / Trạm 2 tại Tab 1"
+  "version": "2.2.5",
+  "build": "2026-11-29.11",
+  "notes": "Sửa lỗi chia tăng cường Tổ trưởng kiêm ATVSV (TT+ATVSV) và sửa lỗi nhảy pha quay vòng 4 Tổ sau ngày khóa lịch"
 }

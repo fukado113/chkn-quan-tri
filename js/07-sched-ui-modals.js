@@ -1163,6 +1163,15 @@ function addLeaveFromScheduleTab(){
   const who = p ? staffDisplayName(p) : 'nhân sự';
   const autoRecalc = $('#chkSchedLvAutoRecalc')?.checked !== false;
   if (autoRecalc && state.staff.some(x => x.active)){
+    const lockedInRange = Object.values(state.schedDays || {})
+      .filter(d => d && d.locked && d.iso >= from && d.iso <= to)
+      .sort((a, b) => a.iso.localeCompare(b.iso));
+    if (lockedInRange.length){
+      const preview = lockedInRange.slice(0, 5).map(d => fmtDM(d.iso)).join(', ') + (lockedInRange.length > 5 ? '…' : '');
+      if (confirm(`Có ${lockedInRange.length} ngày trong đợt vắng này đang bị KHÓA lịch (${preview}), nên máy chưa thể tự chia tăng cường.\n\nBạn có muốn tự động MỞ KHÓA các ngày này để chia tăng cường ngay không?`)){
+        lockedInRange.forEach(d => { d.locked = false; });
+      }
+    }
     generateSchedule(false);
     showToast(`Đã gắn [${code}] cho ${who} & tự chia lại lịch tăng cường!`);
   } else {
@@ -1343,28 +1352,29 @@ function renderScheduleTab(){
     </tr></thead><tbody>`;
     const renderNoteCell = dayObj => {
       const { leaves, subs } = getDayScheduleCombinedNotes(dayObj);
-      if (!leaves.length && !subs.length) return `<span class="muted small">—</span>`;
+      const subHtmlItems = subs.map(s => {
+        if (s.rPerson){
+          const rTeam = s.rPerson.team >= 1 && s.rPerson.team <= 4 ? `Tổ ${s.rPerson.team}` : (s.rPerson.team === 5 ? 'HC' : '');
+          const targetTxt = s.aPerson
+            ? ` thay <b>${esc(staffDisplayName(s.aPerson))}</b>${s.absCode ? ` (${esc(s.absCode)})` : ''}`
+            : (s.why && s.why !== 'TC' ? ` (${esc(s.why)})` : '');
+          return `<li class="note-TC"><b>TC Ca ${esc(s.shiftName)}:</b> ${esc(staffDisplayName(s.rPerson))}${rTeam ? ` <span class="m-role">(${esc(rTeam)})</span>` : ''}<span class="note-why">${targetTxt}${s.manual ? ' · sửa tay' : ''}</span></li>`;
+        }
+        if (s.aPerson){
+          return `<li class="note-TC-warn">⚠ Ca ${esc(s.shiftName)}: ${esc(staffDisplayName(s.aPerson))} vắng — chưa có người thay (${esc(s.why)})</li>`;
+        }
+        return '';
+      }).filter(Boolean);
+      if (!leaves.length && !subHtmlItems.length) return `<span class="muted small">—</span>`;
       let items = '';
       if (leaves.length){
         items += leaves.map(n =>
           `<li class="note-${esc(n.code)}"><span class="nw"><b>${esc(staffDisplayName(n.person))}</b> <span class="m-role">– ${GROUP_SHORT[n.person.group] || ''}</span>:</span> <span class="note-why">${esc(n.label)}${n.doc ? ` (${esc(n.doc)})` : ''}</span></li>`
         ).join('');
       }
-      if (subs.length){
+      if (subHtmlItems.length){
         if (leaves.length) items += `<li class="sched-note-sep">Tăng cường:</li>`;
-        items += subs.map(s => {
-          if (s.rPerson){
-            const rTeam = s.rPerson.team >= 1 && s.rPerson.team <= 4 ? `Tổ ${s.rPerson.team}` : (s.rPerson.team === 5 ? 'HC' : '');
-            const targetTxt = s.aPerson
-              ? ` thay <b>${esc(staffDisplayName(s.aPerson))}</b>${s.absCode ? ` (${esc(s.absCode)})` : ''}`
-              : (s.why && s.why !== 'TC' ? ` (${esc(s.why)})` : '');
-            return `<li class="note-TC"><b>TC Ca ${esc(s.shiftName)}:</b> ${esc(staffDisplayName(s.rPerson))}${rTeam ? ` <span class="m-role">(${esc(rTeam)})</span>` : ''}<span class="note-why">${targetTxt}${s.manual ? ' · sửa tay' : ''}</span></li>`;
-          }
-          if (s.aPerson){
-            return `<li class="note-TC-warn">⚠ Ca ${esc(s.shiftName)}: ${esc(staffDisplayName(s.aPerson))} vắng — chưa có người thay (${esc(s.why)})</li>`;
-          }
-          return '';
-        }).join('');
+        items += subHtmlItems.join('');
       }
       return `<ul class="mem-list note-list">${items}</ul>`;
     };
