@@ -1263,12 +1263,16 @@ function renderScheduleTab(){
     };
 
     // Gộp người chính + người tăng cường, sắp chuẩn CB → TT → LX → NV
+    const mainIdSet = new Set(eff.mainMembers.map(m => m.id));
     const subIdSet = new Set(eff.subPersons.map(p => p.id));
-    const merged = sortStaffByRank([...eff.mainMembers, ...eff.subPersons.filter(p => !eff.mainMembers.some(m => m.id === p.id))]);
+    const merged = sortStaffByRank([...eff.mainMembers, ...eff.subPersons.filter(p => !mainIdSet.has(p.id))]);
+    const getShiftMemberStation = p => (!mainIdSet.has(p.id) && eff.subStationMap && eff.subStationMap.has(p.id))
+      ? eff.subStationMap.get(p.id)
+      : (p.station || '');
     const rosterHtml = renderStationGroupedRoster(
       merged,
-      p => p.station || '',
-      p => subIdSet.has(p.id) && !eff.mainMembers.some(m => m.id === p.id)
+      getShiftMemberStation,
+      p => subIdSet.has(p.id) && !mainIdSet.has(p.id)
         ? formatMemberLine(p, false, '', true)
         : formatMemberLine(p, eff.absentMap.has(p.id), eff.absentMap.get(p.id), false)
     );
@@ -1366,8 +1370,9 @@ function renderScheduleTab(){
       const subHtmlItems = subs.map(s => {
         if (s.rPerson){
           const rTeam = s.rPerson.team >= 1 && s.rPerson.team <= 4 ? `Tổ ${s.rPerson.team}` : (s.rPerson.team === 5 ? 'HC' : '');
+          const absMeta = s.aPerson ? [s.absCode, s.aPerson.station].filter(Boolean).join(' · ') : '';
           const targetTxt = s.aPerson
-            ? ` thay <b>${esc(staffDisplayName(s.aPerson))}</b>${s.absCode ? ` (${esc(s.absCode)})` : ''}`
+            ? ` thay <b>${esc(staffDisplayName(s.aPerson))}</b>${absMeta ? ` (${esc(absMeta)})` : ''}`
             : (s.why && s.why !== 'TC' ? ` (${esc(s.why)})` : '');
           return `<li class="note-TC"><b>TC Ca ${esc(s.shiftName)}:</b> ${esc(staffDisplayName(s.rPerson))}${rTeam ? ` <span class="m-role">(${esc(rTeam)})</span>` : ''}<span class="note-why">${targetTxt}${s.manual ? ' · sửa tay' : ''}</span></li>`;
         }

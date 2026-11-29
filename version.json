@@ -1,5 +1,5 @@
 {
-  "version": "2.2.7",
-  "build": "2026-11-29.13",
-  "notes": "Gắn chuyên môn Tổ trưởng (TT·NV / TT·LX) và bắt buộc tăng cường cùng chức danh (ưu tiên Tổ trưởng cùng chức danh, không có thì lấy NV/LX cùng chức danh)"
+  "version": "2.2.8",
+  "build": "2026-11-29.14",
+  "notes": "Nhân sự tăng cường tự xếp đúng Trạm 1/2 của người vắng (Web+Excel) và đổi bộ lọc môn Radar hạn sang danh sách xổ xuống kèm nút + thêm môn"
 }

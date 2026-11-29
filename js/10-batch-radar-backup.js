@@ -203,14 +203,55 @@ function setRadarGroupMode(mode) {
   renderRadar(radarState.statusMode);
 }
 
+function syncRadarSelectedFromSlots() {
+  if (!Array.isArray(radarState.subjectSlots) || !radarState.subjectSlots.length) {
+    radarState.subjectSlots = [''];
+  }
+  radarState.selectedSubjects = new Set(radarState.subjectSlots.filter(Boolean));
+}
+
+function onRadarSubjectSlotChange(idx, val) {
+  if (!Array.isArray(radarState.subjectSlots) || !radarState.subjectSlots.length) {
+    radarState.subjectSlots = [''];
+  }
+  radarState.subjectSlots[idx] = val || '';
+  syncRadarSelectedFromSlots();
+  renderRadar(radarState.statusMode);
+}
+
+function addRadarSubjectSlot() {
+  if (!Array.isArray(radarState.subjectSlots) || !radarState.subjectSlots.length) {
+    radarState.subjectSlots = [''];
+  }
+  radarState.subjectSlots.push('');
+  syncRadarSelectedFromSlots();
+  renderRadar(radarState.statusMode);
+}
+
+function removeRadarSubjectSlot(idx) {
+  if (!Array.isArray(radarState.subjectSlots)) radarState.subjectSlots = [''];
+  if (radarState.subjectSlots.length <= 1) {
+    radarState.subjectSlots = [''];
+  } else {
+    radarState.subjectSlots.splice(idx, 1);
+  }
+  syncRadarSelectedFromSlots();
+  renderRadar(radarState.statusMode);
+}
+
+function resetRadarSubjectSlots() {
+  radarState.subjectSlots = [''];
+  syncRadarSelectedFromSlots();
+  renderRadar(radarState.statusMode);
+}
+
 function toggleRadarSubjectChip(subKey) {
   if (!subKey || subKey === 'all') {
-    radarState.selectedSubjects.clear();
-  } else if (radarState.selectedSubjects.has(subKey)) {
-    radarState.selectedSubjects.delete(subKey);
+    radarState.subjectSlots = [''];
   } else {
-    radarState.selectedSubjects.add(subKey);
+    radarState.subjectSlots = [subKey];
   }
+  syncRadarSelectedFromSlots();
   renderRadar(radarState.statusMode);
 }
 
@@ -234,32 +275,48 @@ function renderRadar(filterMode) {
 
   const baseRows = getRadarAllAlertRows(statusMode, radarState.teamFilter);
 
-  // Đếm số lượt theo từng chuyên đề để hiển thị chip lọc trực quan
+  // Đếm số lượt theo từng chuyên đề để hiển thị cạnh tên môn trong danh sách xổ xuống
   const cntBySub = new Map();
   baseRows.forEach(item => {
     cntBySub.set(item.subjectKey, (cntBySub.get(item.subjectKey) || 0) + 1);
   });
 
+  syncRadarSelectedFromSlots();
+
   const chipsBox = document.getElementById('radarSubjectChips');
   if (chipsBox) {
-    const allSel = radarState.selectedSubjects.size === 0;
-    const subChips = [
-      `<button type="button" class="radar-sub-chip${allSel ? ' active' : ''}" onclick="toggleRadarSubjectChip('all')">Tất cả môn (${baseRows.length})</button>`
-    ];
-    subjectCatalog.forEach(s => {
-      const key = 'sub_' + s.stt;
-      const cnt = cntBySub.get(key) || 0;
-      const active = radarState.selectedSubjects.has(key);
-      if (cnt > 0 || active) {
-        const shortName = typeof shortSubjectLabel === 'function' ? shortSubjectLabel(s.name, s.stt) : s.name;
-        subChips.push(`<button type="button" class="radar-sub-chip${active ? ' active' : ''}" onclick="toggleRadarSubjectChip('${key}')" title="${esc(s.name)}">${s.stt}. ${esc(shortName)} <b>(${cnt})</b></button>`);
-      }
-    });
     const ktvCnt = cntBySub.get('ktvhtb') || 0;
-    if (ktvCnt > 0 || radarState.selectedSubjects.has('ktvhtb')) {
-      subChips.push(`<button type="button" class="radar-sub-chip${radarState.selectedSubjects.has('ktvhtb') ? ' active' : ''}" onclick="toggleRadarSubjectChip('ktvhtb')">Giấy phép KTVHTB <b>(${ktvCnt})</b></button>`);
-    }
-    chipsBox.innerHTML = subChips.join('');
+    const allOptionsHtml = (selectedVal, isFirst) => {
+      const placeholder = isFirst
+        ? `-- Tất cả các môn đang quản lý (${baseRows.length} lượt) --`
+        : '-- Chọn thêm môn học khác --';
+      const opts = [`<option value=""${!selectedVal ? ' selected' : ''}>${placeholder}</option>`];
+      subjectCatalog.forEach(s => {
+        const key = 'sub_' + s.stt;
+        const cnt = cntBySub.get(key) || 0;
+        opts.push(`<option value="${key}"${selectedVal === key ? ' selected' : ''}>${s.stt}. ${esc(s.name)} (${cnt} lượt)</option>`);
+      });
+      opts.push(`<option value="ktvhtb"${selectedVal === 'ktvhtb' ? ' selected' : ''}>Giấy phép, năng định KTVHTB (${ktvCnt} lượt)</option>`);
+      return opts.join('');
+    };
+
+    const rowsHtml = radarState.subjectSlots.map((val, idx) => {
+      const canRemove = radarState.subjectSlots.length > 1 || !!val;
+      return `<div class="row center" style="gap:8px;margin:0;flex-wrap:nowrap">
+        <span class="small muted" style="min-width:58px;font-weight:700">Môn ${idx + 1}:</span>
+        <select style="flex:1;min-width:220px;max-width:560px" onchange="onRadarSubjectSlotChange(${idx}, this.value)" aria-label="Chọn môn học ${idx + 1}">
+          ${allOptionsHtml(val, idx === 0)}
+        </select>
+        ${canRemove ? `<button type="button" class="btn sm ghost" style="color:var(--bad)" onclick="removeRadarSubjectSlot(${idx})" title="Bỏ môn này">✕</button>` : ''}
+      </div>`;
+    }).join('');
+
+    const hasFilter = radarState.selectedSubjects.size > 0;
+    chipsBox.innerHTML = `${rowsHtml}
+      <div class="row center" style="gap:8px;margin:2px 0 0">
+        <button type="button" class="btn sm teal" onclick="addRadarSubjectSlot()" title="Thêm 1 ô chọn môn học khác để lọc cùng lúc">+ Thêm môn học khác</button>
+        ${hasFilter ? `<button type="button" class="btn sm ghost" onclick="resetRadarSubjectSlots()">↺ Xem tất cả môn</button>` : ''}
+      </div>`;
   }
 
   const rows = radarState.selectedSubjects.size

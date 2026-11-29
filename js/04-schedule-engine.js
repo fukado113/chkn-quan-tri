@@ -82,7 +82,8 @@ function formatSubNoteText(s){
     const rTeam = s.rPerson.team >= 1 && s.rPerson.team <= 4 ? `Tổ ${s.rPerson.team}` : (s.rPerson.team === 5 ? 'HC' : '');
     const rLbl = `${staffDisplayName(s.rPerson)}${rTeam ? ` (${rTeam})` : ''}`;
     if (s.aPerson){
-      return `${ca}: ${rLbl} thay ${staffDisplayName(s.aPerson)}${s.absCode ? ` (${s.absCode})` : ''}`;
+      const meta = [s.absCode, s.aPerson.station].filter(Boolean).join(' · ');
+      return `${ca}: ${rLbl} thay ${staffDisplayName(s.aPerson)}${meta ? ` (${meta})` : ''}`;
     }
     return `${ca}: +${rLbl}${s.why && s.why !== 'TC' ? ` (${s.why})` : ''}`;
   }
@@ -106,8 +107,16 @@ function getEffectiveShiftRoster(dayObj, shiftIdx){
   const staffMap = new Map(state.staff.map(p => [p.id, p]));
   const activeSubs = (sh.subs || []).filter(s => s.rPid && staffMap.has(s.rPid));
   const subPersons = sortStaffByRank(activeSubs.map(s => staffMap.get(s.rPid)));
+  // Người tăng cường luôn trực đúng Trạm (Trạm 1 / Trạm 2) của người vắng mà họ thay thế
+  const subStationMap = new Map();
+  for (const s of activeSubs){
+    const aP = s.aPid ? staffMap.get(s.aPid) : null;
+    const rP = staffMap.get(s.rPid);
+    const targetSt = (aP && aP.station) ? aP.station : (rP && rP.station ? rP.station : '');
+    if (targetSt) subStationMap.set(s.rPid, targetSt);
+  }
   const allPresentIds = new Set([...presentMain.map(p => p.id), ...subPersons.map(p => p.id)]);
-  return { mainMembers, absentMap, presentMain, activeSubs, subPersons, presentCount: allPresentIds.size, allPresentIds };
+  return { mainMembers, absentMap, presentMain, activeSubs, subPersons, subStationMap, presentCount: allPresentIds.size, allPresentIds };
 }
 
 function getRestTeamRoster(dayObj, teamNum){

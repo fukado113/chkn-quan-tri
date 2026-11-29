@@ -266,7 +266,10 @@ function buildScheduleSheetsForExport(){
     const eff = getEffectiveShiftRoster(d, sIdx);
     const mainIds = new Set(eff.mainMembers.map(p => p.id));
     const merged = sortStaffByRank([...eff.mainMembers, ...eff.subPersons.filter(p => !mainIds.has(p.id))]);
-    return groupByStationLines(merged, p => p.station || '', p => {
+    const getSt = p => (!mainIds.has(p.id) && eff.subStationMap && eff.subStationMap.has(p.id))
+      ? eff.subStationMap.get(p.id)
+      : (p.station || '');
+    return groupByStationLines(merged, getSt, p => {
       if (!mainIds.has(p.id)){
         return { t: `+ ${staffDisplayName(p)} (${roleLbl(p)}${p.atv ? '·ATV' : ''}, TC)`, red: true };
       }
