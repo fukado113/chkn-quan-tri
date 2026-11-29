@@ -1,5 +1,5 @@
 {
-  "version": "2.2.0",
-  "build": "2026-11-29.6",
-  "notes": "Đóng gói PWA + Offline 1 tệp, Bảo mật 4 lớp AES-256-GCM, Thu hồi thiết bị từ xa & Khôi phục Toàn phần 4 tầng"
+  "version": "2.2.1",
+  "build": "2026-11-29.7",
+  "notes": "Nạp hàng loạt ảnh thẻ 3x4 tự khớp theo tên/MNV & Truy xuất + Xuất Excel 2 sheet các môn đào tạo hết hạn theo từng môn/nhóm"
 }

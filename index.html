@@ -119,7 +119,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.2.0</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.2.1</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -717,6 +717,8 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
             <svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>Nạp danh sách Word / Excel (.docx, .xlsx)
             <input type="file" id="smartRosterInput" accept=".xlsx,.xls,.csv,.docx" multiple />
           </label>
+          <button type="button" class="btn teal" onclick="openBulkAvatarPicker()" title="Chọn nhiều file ảnh thẻ 3×4 đã đặt tên theo Họ tên hoặc MNV để tự khớp vào hồ sơ nhân sự"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-image"/></svg>Nạp ảnh thẻ hàng loạt</button>
+          <input type="file" id="bulkAvatarInput" accept="image/*" multiple hidden onchange="if(this.files && this.files.length){handleBulkAvatarFilesSelected(this.files);this.value='';}" />
           <button type="button" class="btn" onclick="openHrExportCenterModal('auto')" title="Xuất file quản trị Excel 4 sheet, Word 3×4 hoặc JSON cho 1 người, 1 nhóm hoặc cả 37 người"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>Xuất Hồ sơ (1 người / Nhóm / Cả đội)</button>
           <button type="button" onclick="openEditModal()">+ Thêm nhân sự</button>
           <button type="button" onclick="syncRecordsToScheduleStaff()" title="Đồng bộ danh sách nhân sự (kèm Tổ/Trạm nếu nhận diện được) sang Tab 1–3"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>Đồng bộ sang Lịch trực</button>
@@ -1109,22 +1111,53 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
   <!-- TAB 8: RADAR HẾT HẠN & NĂNG ĐỊNH -->
   <div id="tab-radar" class="tab-pane hr-mod" hidden>
     <div class="card">
-      <div class="toolbar">
-        <strong style="color:var(--accent);">Lọc trạng thái huấn luyện &amp; Giấy phép KTVHTB:</strong>
-        <button onclick="renderRadar('expired')">Đã quá hạn</button>
-        <button onclick="renderRadar('soon')">Sắp hết hạn / Đến hạn năm nay</button>
-        <button onclick="renderRadar('untrained')">Chưa đào tạo</button>
-        <button onclick="renderRadar('all')">Tất cả cảnh báo</button>
+      <div class="card-h">
+        <div class="card-title-group">
+          <h2>Radar Hết Hạn &amp; Truy Xuất Đào Tạo Theo Môn / Nhóm</h2>
+          <p class="muted small">Chọn <b>1 môn, nhiều môn cùng lúc</b> hoặc <b>nhóm trạng thái / Tổ trực</b> để xem danh sách nhân sự quá hạn, sắp hết hạn hoặc chưa đào tạo — xuất ngay file <b>Excel 2 sheet</b> (Chi tiết theo môn &amp; Tổng hợp theo nhân sự).</p>
+        </div>
+        <div class="row center" style="gap:6px;flex-wrap:wrap">
+          <button type="button" class="btn teal" onclick="exportRadarFilteredXlsx()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-download"/></svg>Xuất Excel danh sách lọc (.xlsx)</button>
+          <button type="button" class="btn sm" onclick="copyRadarFilteredText()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>Copy nhanh</button>
+        </div>
+      </div>
+
+      <div class="toolbar" style="margin-top:8px">
+        <button type="button" class="btn sm teal" data-radar-status="expired" onclick="setRadarStatusFilter('expired')">🔴 Đã quá hạn</button>
+        <button type="button" class="btn sm" data-radar-status="exp_soon" onclick="setRadarStatusFilter('exp_soon')">🟠 Quá hạn + Sắp hạn</button>
+        <button type="button" class="btn sm" data-radar-status="soon" onclick="setRadarStatusFilter('soon')">🟡 Sắp hết hạn</button>
+        <button type="button" class="btn sm" data-radar-status="untrained" onclick="setRadarStatusFilter('untrained')">⚪ Chưa đào tạo</button>
+        <button type="button" class="btn sm" data-radar-status="all" onclick="setRadarStatusFilter('all')">Tất cả cảnh báo</button>
+        <select id="selRadarTeam" onchange="setRadarTeamFilter(this.value)" style="min-width:130px;margin-left:auto" aria-label="Lọc theo Tổ trực">
+          <option value="all">Tất cả các Tổ</option>
+          <option value="1">Tổ 1</option>
+          <option value="2">Tổ 2</option>
+          <option value="3">Tổ 3</option>
+          <option value="4">Tổ 4</option>
+          <option value="5">Hành chính</option>
+        </select>
+        <select id="selRadarGroupMode" onchange="setRadarGroupMode(this.value)" style="min-width:155px" aria-label="Chế độ xem">
+          <option value="detail">Xem theo từng lượt môn</option>
+          <option value="person">Gom theo từng Nhân sự</option>
+        </select>
+      </div>
+
+      <div class="panel-band" style="margin-top:10px">
+        <div class="row center between" style="gap:8px;flex-wrap:wrap">
+          <strong class="small">Chọn từng môn hoặc tích nhiều môn cùng lúc:</strong>
+          <span class="small muted" id="radarSummaryText">Đang tải dữ liệu...</span>
+        </div>
+        <div class="radar-sub-chips" id="radarSubjectChips"></div>
       </div>
     </div>
     <div class="table-wrap">
       <table>
-        <thead>
+        <thead id="radarTableHead">
           <tr>
             <th>Trạng thái</th>
             <th>MNV</th>
             <th>Họ và tên</th>
-            <th>Chức vụ</th>
+            <th>Chức vụ · Tổ</th>
             <th>Hạng mục / Chuyên đề</th>
             <th>Năm học / Cấp</th>
             <th>Hạn đào tạo lại</th>
@@ -1681,6 +1714,30 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
   </div>
 </div>
 
+<!-- MODAL DUYỆT & GÁN HÀNG LOẠT ẢNH THẺ 3×4 THEO TÊN NHÂN SỰ -->
+<div class="cmd-modal-bd" id="bulkAvatarModal" onclick="if(event.target===this) closeBulkAvatarModal()">
+  <div class="cmd-modal-box" style="max-width:720px" role="dialog" aria-modal="true" aria-label="Nạp ảnh thẻ 3×4 hàng loạt theo tên nhân sự">
+    <div class="cmd-modal-hd">
+      <strong style="display:inline-flex;align-items:center;gap:8px"><svg class="ico" aria-hidden="true"><use href="#i-image"/></svg>Nạp ảnh thẻ 3×4 hàng loạt &amp; Tự khớp nhân sự</strong>
+      <button type="button" class="btn sm ghost" onclick="closeBulkAvatarModal()">✕</button>
+    </div>
+    <div class="cmd-modal-body">
+      <div class="row center between" style="gap:8px;flex-wrap:wrap">
+        <div class="small" id="bulkAvatarStats">Đang xử lý ảnh...</div>
+        <label class="chk small"><input type="checkbox" id="chkBulkAvatarOnlyMissing" /> Chỉ điền cho hồ sơ đang thiếu ảnh (giữ nguyên ảnh đã có)</label>
+      </div>
+      <div class="bulk-av-list" id="bulkAvatarList"></div>
+      <div class="row center between" style="margin-top:8px;padding-top:10px;border-top:1px solid var(--ln);gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn sm ghost" onclick="openBulkAvatarPicker()">+ Chọn thêm ảnh</button>
+        <div class="row center" style="gap:8px;margin-left:auto">
+          <button type="button" class="btn ghost" onclick="closeBulkAvatarModal()">Đóng</button>
+          <button type="button" class="btn teal" id="btnCommitBulkAvatars" onclick="commitBulkAvatarUpload()">✅ Áp dụng gán ảnh vào Hồ sơ</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- MODAL XỬ LÝ XUNG ĐỘT ĐỒNG BỘ GOOGLE DRIVE 2 CHIỀU -->
 <div class="cmd-modal-bd" id="driveConflictModal" onclick="if(event.target===this) closeDriveConflictModal()">
   <div class="cmd-modal-box" style="max-width:560px" role="dialog" aria-modal="true" aria-label="Xử lý xung đột đồng bộ Google Drive">
@@ -1725,7 +1782,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();openTrainingHistoryModal()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-clock"/></svg></span><span><span class="qa-t">Lịch sử cập nhật ĐT (<span class="tr-hist-count-badge">0</span>)</span><span class="qa-s">Xem ai vừa cập nhật &amp; xóa nhanh</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('radar')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-alert"/></svg></span><span><span class="qa-t">8. Radar hết hạn</span><span class="qa-s">Theo dõi quá hạn/sắp hạn</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('sync')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-cloud"/></svg></span><span><span class="qa-t">9. Drive &amp; Sao lưu</span><span class="qa-s">Đồng bộ &amp; cấu hình PIN</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.2.0</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.2.1</span></span></button>
       </div>
     </div>
   </div>

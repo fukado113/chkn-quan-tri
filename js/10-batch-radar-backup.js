@@ -121,37 +121,208 @@ async function applyBatchCourseUpdate() {
   }
 }
 
-function renderRadar(filterMode = 'all') {
-  const tbody = document.getElementById('radarTableBody');
+const radarState = {
+  statusMode: 'expired', // expired | exp_soon | soon | untrained | all
+  teamFilter: 'all',
+  selectedSubjects: new Set(), // rỗng = tất cả các môn
+  groupMode: 'detail' // detail | person
+};
+let lastRadarFilteredRows = [];
+
+function getRadarAllAlertRows(statusMode, teamFilter) {
   const rows = [];
+  const tf = String(teamFilter || 'all');
+  const matchesStatus = st => {
+    if (statusMode === 'expired') return st === 'expired';
+    if (statusMode === 'soon') return st === 'soon';
+    if (statusMode === 'untrained') return st === 'untrained';
+    if (statusMode === 'exp_soon') return st === 'expired' || st === 'soon';
+    return st === 'expired' || st === 'soon' || st === 'untrained';
+  };
+  const normTeamKey = r => {
+    const t = String(r.toTruc || '').trim();
+    const m = t.match(/([1-4])/);
+    if (m) return m[1];
+    if (/hành\s*chính|\bhc\b/i.test(t)) return '5';
+    return '0';
+  };
+
   records.forEach(r => {
+    const rTeamKey = normTeamKey(r);
+    if (tf !== 'all' && rTeamKey !== tf) return;
+
     if (r.giayPhepKTVHTB && !norm(r.giayPhepKTVHTB).includes('khong can')) {
       const expMatch = r.giayPhepKTVHTB.match(/hết hạn:\s*([^\|\n]+)/i);
       if (expMatch) {
         const ev = evaluateExpiry(expMatch[1]);
-        if (filterMode === 'all' ? (ev.status === 'expired' || ev.status === 'soon') : ev.status === filterMode) {
-          rows.push({ ev, r, subject: 'Giấy phép, năng định KTVHTB', year: '-', retrain: cleanDirtyDateStr(expMatch[1]), canCu: r.giayPhepKTVHTB });
+        if (matchesStatus(ev.status)) {
+          rows.push({
+            ev, r,
+            teamLabel: r.toTruc || '',
+            subjectKey: 'ktvhtb',
+            subjectStt: 999,
+            subject: 'Giấy phép, năng định KTVHTB',
+            year: '-',
+            retrain: cleanDirtyDateStr(expMatch[1]),
+            canCu: r.giayPhepKTVHTB
+          });
         }
       }
     }
     (r.trainings || []).forEach(t => {
       const ev = evaluateExpiry(t.daoTaoLai);
-      const match = filterMode === 'all' ? (ev.status === 'expired' || ev.status === 'soon' || ev.status === 'untrained') : ev.status === filterMode;
-      if (match) rows.push({ ev, r, subject: t.chuyenDe, year: t.namHoc, retrain: t.daoTaoLai, canCu: t.canCu });
+      if (matchesStatus(ev.status)) {
+        rows.push({
+          ev, r,
+          teamLabel: r.toTruc || '',
+          subjectKey: 'sub_' + t.stt,
+          subjectStt: Number(t.stt) || 0,
+          subject: t.chuyenDe,
+          year: t.namHoc,
+          retrain: t.daoTaoLai,
+          canCu: t.canCu
+        });
+      }
     });
   });
+  return rows;
+}
+
+function setRadarStatusFilter(mode) {
+  radarState.statusMode = mode || 'expired';
+  renderRadar(radarState.statusMode);
+}
+
+function setRadarTeamFilter(teamVal) {
+  radarState.teamFilter = teamVal || 'all';
+  renderRadar(radarState.statusMode);
+}
+
+function setRadarGroupMode(mode) {
+  radarState.groupMode = mode === 'person' ? 'person' : 'detail';
+  renderRadar(radarState.statusMode);
+}
+
+function toggleRadarSubjectChip(subKey) {
+  if (!subKey || subKey === 'all') {
+    radarState.selectedSubjects.clear();
+  } else if (radarState.selectedSubjects.has(subKey)) {
+    radarState.selectedSubjects.delete(subKey);
+  } else {
+    radarState.selectedSubjects.add(subKey);
+  }
+  renderRadar(radarState.statusMode);
+}
+
+function renderRadar(filterMode) {
+  if (filterMode) radarState.statusMode = filterMode;
+  const statusMode = radarState.statusMode || 'expired';
+  const tbody = document.getElementById('radarTableBody');
+  const thead = document.getElementById('radarTableHead');
+  if (!tbody) return;
+
+  // Cập nhật trạng thái active cho các nút lọc trạng thái
+  document.querySelectorAll('[data-radar-status]').forEach(btn => {
+    const active = btn.dataset.radarStatus === statusMode;
+    btn.classList.toggle('teal', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+  const selTeam = document.getElementById('selRadarTeam');
+  if (selTeam) selTeam.value = radarState.teamFilter || 'all';
+  const selGrp = document.getElementById('selRadarGroupMode');
+  if (selGrp) selGrp.value = radarState.groupMode || 'detail';
+
+  const baseRows = getRadarAllAlertRows(statusMode, radarState.teamFilter);
+
+  // Đếm số lượt theo từng chuyên đề để hiển thị chip lọc trực quan
+  const cntBySub = new Map();
+  baseRows.forEach(item => {
+    cntBySub.set(item.subjectKey, (cntBySub.get(item.subjectKey) || 0) + 1);
+  });
+
+  const chipsBox = document.getElementById('radarSubjectChips');
+  if (chipsBox) {
+    const allSel = radarState.selectedSubjects.size === 0;
+    const subChips = [
+      `<button type="button" class="radar-sub-chip${allSel ? ' active' : ''}" onclick="toggleRadarSubjectChip('all')">Tất cả môn (${baseRows.length})</button>`
+    ];
+    subjectCatalog.forEach(s => {
+      const key = 'sub_' + s.stt;
+      const cnt = cntBySub.get(key) || 0;
+      const active = radarState.selectedSubjects.has(key);
+      if (cnt > 0 || active) {
+        const shortName = typeof shortSubjectLabel === 'function' ? shortSubjectLabel(s.name, s.stt) : s.name;
+        subChips.push(`<button type="button" class="radar-sub-chip${active ? ' active' : ''}" onclick="toggleRadarSubjectChip('${key}')" title="${esc(s.name)}">${s.stt}. ${esc(shortName)} <b>(${cnt})</b></button>`);
+      }
+    });
+    const ktvCnt = cntBySub.get('ktvhtb') || 0;
+    if (ktvCnt > 0 || radarState.selectedSubjects.has('ktvhtb')) {
+      subChips.push(`<button type="button" class="radar-sub-chip${radarState.selectedSubjects.has('ktvhtb') ? ' active' : ''}" onclick="toggleRadarSubjectChip('ktvhtb')">Giấy phép KTVHTB <b>(${ktvCnt})</b></button>`);
+    }
+    chipsBox.innerHTML = subChips.join('');
+  }
+
+  const rows = radarState.selectedSubjects.size
+    ? baseRows.filter(it => radarState.selectedSubjects.has(it.subjectKey))
+    : baseRows;
+  lastRadarFilteredRows = rows;
+
+  const uniquePeople = new Set(rows.map(it => it.r.mnv)).size;
+  const summaryEl = document.getElementById('radarSummaryText');
+  if (summaryEl) {
+    const subCountLabel = radarState.selectedSubjects.size ? `${radarState.selectedSubjects.size} môn đang chọn` : 'tất cả chuyên đề';
+    summaryEl.innerHTML = `Đang hiển thị <b>${rows.length} lượt</b> của <b>${uniquePeople} nhân sự</b> (${esc(subCountLabel)}).`;
+  }
+
+  if (radarState.groupMode === 'person') {
+    if (thead) {
+      thead.innerHTML = `<tr>
+        <th>STT</th><th>MNV</th><th>Họ và tên</th><th>Chức vụ · Tổ</th><th>Số môn</th><th>Danh sách môn thuộc diện cảnh báo</th>
+      </tr>`;
+    }
+    const byPerson = new Map();
+    rows.forEach(it => {
+      if (!byPerson.has(it.r.mnv)) byPerson.set(it.r.mnv, { r: it.r, items: [] });
+      byPerson.get(it.r.mnv).items.push(it);
+    });
+    const pList = Array.from(byPerson.values());
+    tbody.innerHTML = pList.length ? pList.map((entry, idx) => {
+      const pills = entry.items.map(it => {
+        const cls = it.ev.status === 'expired' ? 'expired' : it.ev.status === 'soon' ? 'soon' : 'none';
+        const shortSub = it.subjectStt < 999 && typeof shortSubjectLabel === 'function' ? shortSubjectLabel(it.subject, it.subjectStt) : it.subject;
+        return `<span class="pill ${cls}" style="margin:2px 4px 2px 0">${esc(shortSub)} (${esc(it.retrain || it.ev.label)})</span>`;
+      }).join('');
+      return `<tr>
+        <td class="mono">${idx + 1}</td>
+        <td class="mono">${esc(entry.r.mnv)}</td>
+        <td><strong>${esc(entry.r.hoTen)}</strong></td>
+        <td class="small">${esc(entry.r.chucVu || '')}${entry.r.toTruc ? ` · <span class="muted">${esc(entry.r.toTruc)}</span>` : ''}</td>
+        <td class="mono" style="text-align:center"><b>${entry.items.length}</b></td>
+        <td>${pills}</td>
+      </tr>`;
+    }).join('') : `<tr><td colspan="6"><div class="empty-state" style="border:0;background:transparent;padding:24px 12px">
+      <div class="empty-state-title">Không có nhân sự nào thuộc nhóm lọc này</div>
+    </div></td></tr>`;
+    return;
+  }
+
+  if (thead) {
+    thead.innerHTML = `<tr>
+      <th>Trạng thái</th><th>MNV</th><th>Họ và tên</th><th>Chức vụ · Tổ</th><th>Hạng mục / Chuyên đề</th><th>Năm học</th><th>Hạn đào tạo lại</th><th>Căn cứ hiện tại</th>
+    </tr>`;
+  }
 
   tbody.innerHTML = rows.length ? rows.map(item => {
     const cls = item.ev.status === 'expired' ? 'expired' : item.ev.status === 'soon' ? 'soon' : 'none';
     return `<tr>
-      <td><span class="pill ${cls}">${item.ev.label}</span></td>
-      <td class="mono">${item.r.mnv}</td>
-      <td><strong>${item.r.hoTen}</strong></td>
-      <td>${item.r.chucVu || ''}</td>
-      <td>${item.subject}</td>
-      <td class="mono">${item.year}</td>
-      <td class="mono"><strong>${item.retrain}</strong></td>
-      <td style="font-size:0.78rem;">${item.canCu}</td>
+      <td><span class="pill ${cls}">${esc(item.ev.label)}</span></td>
+      <td class="mono">${esc(item.r.mnv)}</td>
+      <td><strong>${esc(item.r.hoTen)}</strong></td>
+      <td class="small">${esc(item.r.chucVu || '')}${item.teamLabel ? `<div class="muted">${esc(item.teamLabel)}</div>` : ''}</td>
+      <td>${esc(item.subject)}</td>
+      <td class="mono">${esc(item.year)}</td>
+      <td class="mono"><strong>${esc(item.retrain)}</strong></td>
+      <td style="font-size:0.78rem;">${esc(item.canCu || '')}</td>
     </tr>`;
   }).join('') : `<tr><td colspan="8"><div class="empty-state" style="border:0;background:transparent;padding:24px 12px">
     <div class="empty-state-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-check"/></svg></div>
@@ -159,6 +330,354 @@ function renderRadar(filterMode = 'all') {
     <div class="empty-state-desc">${records.length ? 'Tất cả chuyên đề và giấy phép thuộc bộ lọc đang chọn đều đạt chuẩn hạn định.' : 'Hãy nạp hồ sơ nhân sự ở Tab Hồ sơ & ĐT trước để hệ thống quét tự động hạn định 12 chuyên đề.'}</div>
     ${records.length ? '' : '<div class="empty-state-act"><button type="button" class="btn teal sm" onclick="switchTab(\'search\')">Mở Hồ sơ &amp; Đào tạo</button></div>'}
   </div></td></tr>`;
+}
+
+async function exportRadarFilteredXlsx() {
+  if (!lastRadarFilteredRows.length) {
+    return alert('Không có dữ liệu nào trong bộ lọc hiện tại để xuất Excel.');
+  }
+  const statusLabels = {
+    expired: 'DA QUA HAN DAO TAO',
+    exp_soon: 'QUA HAN & SAP HET HAN',
+    soon: 'SAP HET HAN DAO TAO',
+    untrained: 'CHUA DAO TAO',
+    all: 'TONG HOP CANH BAO DAO TAO'
+  };
+  const titleLabel = statusLabels[radarState.statusMode] || 'CANH BAO DAO TAO';
+  const unit = ((typeof state !== 'undefined' && state.config && state.config.unitName) || 'ĐỘI CỨU HỎA KHẨN NGUY').toUpperCase();
+  const todayStr = new Date().toLocaleDateString('vi-VN');
+
+  // Sắp xếp Sheet 1 theo từng Môn -> MNV để tiện lập danh sách mở lớp
+  const sortedDetail = [...lastRadarFilteredRows].sort((a, b) => {
+    if (a.subjectStt !== b.subjectStt) return a.subjectStt - b.subjectStt;
+    return String(a.r.hoTen || '').localeCompare(String(b.r.hoTen || ''), 'vi');
+  });
+
+  const detailHeaders = ['STT', 'Mã NV', 'Họ và tên', 'Chức vụ', 'Tổ trực', 'Chuyên đề / Môn học', 'Năm học gần nhất', 'Hạn đào tạo lại', 'Trạng thái', 'Căn cứ hiện tại'];
+  const s1Rows = [
+    { r: 1, ht: 20, cells: [{ c: 1, s: 2, v: unit }] },
+    { r: 2, ht: 26, cells: [{ c: 1, s: 1, v: `DANH SÁCH NHÂN SỰ ${titleLabel} (NGÀY ${todayStr})` }] },
+    { r: 4, ht: 24, cells: detailHeaders.map((h, i) => ({ c: i + 1, s: 11, v: h })) }
+  ];
+  sortedDetail.forEach((it, idx) => {
+    const rn = 5 + idx;
+    const zC = idx % 2 === 1 ? 16 : 5;
+    const zL = idx % 2 === 1 ? 15 : 6;
+    const zB = idx % 2 === 1 ? 18 : 17;
+    const stStyle = it.ev.status === 'expired' ? 14 : (it.ev.status === 'soon' ? 13 : zC);
+    s1Rows.push({
+      r: rn, ht: 21,
+      cells: [
+        { c: 1, s: zC, v: idx + 1 },
+        { c: 2, s: zC, v: it.r.mnv || '' },
+        { c: 3, s: zB, v: it.r.hoTen || '' },
+        { c: 4, s: zL, v: it.r.chucVu || '' },
+        { c: 5, s: zC, v: it.teamLabel || '' },
+        { c: 6, s: zL, v: it.subject || '' },
+        { c: 7, s: zC, v: it.year || '' },
+        { c: 8, s: zC, v: it.retrain || '' },
+        { c: 9, s: stStyle, v: it.ev.label || '' },
+        { c: 10, s: zL, v: it.canCu || '' }
+      ]
+    });
+  });
+
+  // Sheet 2: Tổng hợp theo từng nhân sự
+  const byPerson = new Map();
+  sortedDetail.forEach(it => {
+    if (!byPerson.has(it.r.mnv)) byPerson.set(it.r.mnv, { r: it.r, teamLabel: it.teamLabel, items: [] });
+    byPerson.get(it.r.mnv).items.push(it);
+  });
+  const sumHeaders = ['STT', 'Mã NV', 'Họ và tên', 'Chức vụ', 'Tổ trực', 'Số môn', 'Danh sách các môn cần đào tạo / gia hạn'];
+  const s2Rows = [
+    { r: 1, ht: 20, cells: [{ c: 1, s: 2, v: unit }] },
+    { r: 2, ht: 26, cells: [{ c: 1, s: 1, v: `TỔNG HỢP THEO NHÂN SỰ — ${titleLabel} (${byPerson.size} NGƯỜI)` }] },
+    { r: 4, ht: 24, cells: sumHeaders.map((h, i) => ({ c: i + 1, s: 11, v: h })) }
+  ];
+  Array.from(byPerson.values()).forEach((entry, idx) => {
+    const rn = 5 + idx;
+    const zC = idx % 2 === 1 ? 16 : 5;
+    const zL = idx % 2 === 1 ? 15 : 6;
+    const zB = idx % 2 === 1 ? 18 : 17;
+    const listTxt = entry.items.map(it => `• ${it.subject} [${it.ev.label}${it.retrain ? ' - Hạn: ' + it.retrain : ''}]`).join('\n');
+    s2Rows.push({
+      r: rn, ht: Math.max(22, entry.items.length * 16 + 6),
+      cells: [
+        { c: 1, s: zC, v: idx + 1 },
+        { c: 2, s: zC, v: entry.r.mnv || '' },
+        { c: 3, s: zB, v: entry.r.hoTen || '' },
+        { c: 4, s: zL, v: entry.r.chucVu || '' },
+        { c: 5, s: zC, v: entry.teamLabel || '' },
+        { c: 6, s: 7, v: entry.items.length },
+        { c: 7, s: zL, v: listTxt }
+      ]
+    });
+  });
+
+  const blob = await buildStandaloneXlsx([
+    {
+      name: 'Chi tiet theo mon',
+      cols: [
+        { min: 1, max: 1, w: 5.5 }, { min: 2, max: 2, w: 10 }, { min: 3, max: 3, w: 23 },
+        { min: 4, max: 4, w: 20 }, { min: 5, max: 5, w: 11 }, { min: 6, max: 6, w: 34 },
+        { min: 7, max: 7, w: 13 }, { min: 8, max: 8, w: 14 }, { min: 9, max: 9, w: 16 }, { min: 10, max: 10, w: 28 }
+      ],
+      rows: s1Rows,
+      merges: ['A1:D1', 'A2:J2'],
+      freezeRow: 4,
+      repeatRows: 4
+    },
+    {
+      name: 'Tong hop nhan su',
+      cols: [
+        { min: 1, max: 1, w: 5.5 }, { min: 2, max: 2, w: 10 }, { min: 3, max: 3, w: 23 },
+        { min: 4, max: 4, w: 20 }, { min: 5, max: 5, w: 11 }, { min: 6, max: 6, w: 10 }, { min: 7, max: 7, w: 58 }
+      ],
+      rows: s2Rows,
+      merges: ['A1:D1', 'A2:G2'],
+      freezeRow: 4,
+      repeatRows: 4
+    }
+  ]);
+
+  const stamp = new Date().toISOString().slice(0, 10);
+  const outName = `CHKN_DaoTao_${radarState.statusMode}_${stamp}.xlsx`;
+  downloadBlob(blob, outName, 'hrExport');
+  if (typeof showToast === 'function') {
+    showToast(`📥 Đã xuất Excel (${sortedDetail.length} lượt / ${byPerson.size} nhân sự)!`);
+  }
+}
+
+function copyRadarFilteredText() {
+  if (!lastRadarFilteredRows.length) return alert('Chưa có dữ liệu trong bộ lọc để sao chép.');
+  const lines = lastRadarFilteredRows.map((it, i) =>
+    `${i + 1}. ${it.r.hoTen} (${it.r.mnv}${it.teamLabel ? ' - ' + it.teamLabel : ''}) | ${it.subject} | ${it.ev.label}${it.retrain ? ' (Hạn: ' + it.retrain + ')' : ''}`
+  );
+  const text = `DANH SÁCH ĐÀO TẠO CẦN XỬ LÝ (${lastRadarFilteredRows.length} lượt):\n` + lines.join('\n');
+  try { navigator.clipboard.writeText(text); } catch (_) {}
+  if (typeof showToast === 'function') showToast(`📋 Đã copy ${lastRadarFilteredRows.length} dòng để dán vào Zalo/Email!`);
+}
+
+/* ==========================================================================
+   NẠP HÀNG LOẠT ẢNH THẺ 3×4 THEO TÊN NHÂN SỰ / MNV & TỰ KHỚP HỒ SƠ
+   ========================================================================== */
+let pendingBulkAvatars = [];
+
+function cleanAvatarBaseName(fileName) {
+  let base = String(fileName || '').replace(/\.[^.]+$/, '');
+  base = base
+    .replace(/[_\-]+/g, ' ')
+    .replace(/\b(?:anh\s*3\s*x\s*4|3x4|avatar|hinh|the|chan\s*dung|chkn)\b/gi, ' ')
+    .replace(/^(?:stt\s*)?\d{1,3}\s*[.)\-–]?\s+/i, '')
+    .replace(/^(?:t[oôổ]?\s*[1-4]|hc|h[aà]nh\s*ch[ií]nh)\s*[.)\-–:]?\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return base;
+}
+
+function matchAvatarFileToRecord(fileName, staffRecords) {
+  const rawBase = String(fileName || '').replace(/\.[^.]+$/, '').trim();
+  const cleanBase = cleanAvatarBaseName(fileName);
+  const normRaw = norm(rawBase);
+  const normClean = norm(cleanBase);
+  const vnClean = typeof normVN === 'function' ? normVN(cleanBase) : normClean;
+
+  // 1. Khớp MNV (4-6 chữ số)
+  const mnvMatch = rawBase.match(/\b(\d{4,6})\b/);
+  if (mnvMatch) {
+    const cleanM = extractCleanMnv(mnvMatch[1]);
+    const hit = staffRecords.find(r => extractCleanMnv(r.mnv) === cleanM);
+    if (hit) return { record: hit, confidence: '100% (MNV)', score: 100 };
+  }
+
+  // 2. Khớp chính xác họ tên (có dấu ưu tiên trước không dấu)
+  if (vnClean) {
+    const exactVN = staffRecords.filter(r => (typeof normVN === 'function' ? normVN(r.hoTen) : norm(r.hoTen)) === vnClean);
+    if (exactVN.length === 1) return { record: exactVN[0], confidence: '100% (Họ tên)', score: 100 };
+  }
+  if (normClean) {
+    const exactNoAccent = staffRecords.filter(r => norm(r.hoTen) === normClean);
+    if (exactNoAccent.length === 1) return { record: exactNoAccent[0], confidence: '100% (Họ tên)', score: 98 };
+  }
+
+  // 3. Khớp chứa trọn họ tên trong tên file (VD: "05_Nguyen Van A_To1.jpg")
+  const contained = staffRecords.filter(r => {
+    const nr = norm(r.hoTen);
+    return nr.length >= 5 && (normRaw.includes(nr) || normClean.includes(nr));
+  });
+  if (contained.length === 1) return { record: contained[0], confidence: '95% (Khớp tên)', score: 95 };
+
+  // 4. Khớp tập từ trùng nhau (trường hợp đảo tên: "Tung Tran Van Thanh.jpg")
+  const tokens = normClean.split(' ').filter(Boolean).sort().join(' ');
+  if (tokens.length >= 5) {
+    const perm = staffRecords.filter(r => norm(r.hoTen).split(' ').filter(Boolean).sort().join(' ') === tokens);
+    if (perm.length === 1) return { record: perm[0], confidence: '90% (Đảo tên)', score: 90 };
+  }
+
+  // 5. Khớp gần đúng Levenshtein <= 2
+  if (normClean.length >= 5 && typeof levenshtein === 'function') {
+    let best = null, bestDist = 3;
+    for (const r of staffRecords) {
+      const d = levenshtein(normClean, norm(r.hoTen));
+      if (d < bestDist) { bestDist = d; best = r; }
+    }
+    if (best) return { record: best, confidence: 'Gợi ý (kiểm tra lại)', score: 75 };
+  }
+
+  return { record: null, confidence: 'Chưa khớp', score: 0 };
+}
+
+function openBulkAvatarPicker() {
+  if (!records.length) {
+    return alert('Chưa có hồ sơ nhân sự nào trong Tab 5. Hãy nạp danh sách nhân sự trước khi tải ảnh thẻ.');
+  }
+  const inp = document.getElementById('bulkAvatarInput');
+  if (inp) inp.click();
+}
+
+async function handleBulkAvatarFilesSelected(fileList) {
+  const files = Array.from(fileList || []).filter(f => f && /^image\//i.test(f.type || '') || /\.(jpe?g|png|webp|bmp)$/i.test(f.name || ''));
+  if (!files.length) return;
+
+  const modal = document.getElementById('bulkAvatarModal');
+  const body = document.getElementById('bulkAvatarList');
+  const stats = document.getElementById('bulkAvatarStats');
+  if (modal) modal.classList.add('open');
+  if (stats) stats.textContent = `⏳ Đang đọc & nén ${files.length} ảnh thẻ 3×4 và tự động đối khớp tên nhân sự...`;
+  if (body) body.innerHTML = '';
+
+  const readAsDataUrl = file => new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(file);
+  });
+
+  const items = [];
+  for (const f of files) {
+    try {
+      const rawUrl = await readAsDataUrl(f);
+      const dataUrl = typeof compressAvatar === 'function' ? await compressAvatar(rawUrl) : rawUrl;
+      const m = matchAvatarFileToRecord(f.name, records);
+      items.push({
+        fileName: f.name,
+        dataUrl,
+        matchedMnv: m.record ? m.record.mnv : '',
+        confidence: m.confidence,
+        score: m.score,
+        checked: !!m.record
+      });
+    } catch (_) {}
+  }
+
+  // Sắp xếp: chưa khớp hoặc gợi ý lên đầu để dễ rà soát, sau đó là khớp 100%
+  items.sort((a, b) => a.score - b.score || a.fileName.localeCompare(b.fileName, 'vi'));
+  pendingBulkAvatars = items;
+  renderBulkAvatarModal();
+}
+
+function renderBulkAvatarModal() {
+  const body = document.getElementById('bulkAvatarList');
+  const stats = document.getElementById('bulkAvatarStats');
+  const btnCommit = document.getElementById('btnCommitBulkAvatars');
+  if (!body) return;
+
+  const missingCount = records.filter(r => !r.avatar).length;
+  const matchedCount = pendingBulkAvatars.filter(it => it.matchedMnv && it.checked).length;
+  const unmatchedCount = pendingBulkAvatars.filter(it => !it.matchedMnv).length;
+
+  if (stats) {
+    stats.innerHTML = `Đã nạp <b>${pendingBulkAvatars.length}</b> ảnh · Khớp chọn gán: <b style="color:var(--ok)">${matchedCount}</b> · Chưa khớp: <b style="color:var(--warn)">${unmatchedCount}</b> · Hồ sơ đang thiếu ảnh: <b>${missingCount}/${records.length}</b>`;
+  }
+  if (btnCommit) {
+    btnCommit.textContent = `✅ Áp dụng gán ${matchedCount} ảnh vào Hồ sơ`;
+    btnCommit.disabled = matchedCount === 0;
+  }
+
+  // Xếp nhân sự đang THIẾU ảnh lên đầu dropdown để chọn tay cực nhanh
+  const sortedRecs = [...records].sort((a, b) => {
+    const am = a.avatar ? 1 : 0;
+    const bm = b.avatar ? 1 : 0;
+    if (am !== bm) return am - bm;
+    return String(a.hoTen || '').localeCompare(String(b.hoTen || ''), 'vi');
+  });
+
+  body.innerHTML = pendingBulkAvatars.map((it, idx) => {
+    const opts = [
+      `<option value="">— Chọn nhân sự để gán ảnh này —</option>`,
+      ...sortedRecs.map(r => {
+        const tag = r.avatar ? '' : '[Thiếu ảnh] ';
+        return `<option value="${esc(r.mnv)}"${it.matchedMnv === r.mnv ? ' selected' : ''}>${tag}${esc(r.hoTen)} (${esc(r.mnv)})</option>`;
+      })
+    ].join('');
+    const pillCls = it.score >= 90 ? 'valid' : (it.score > 0 ? 'soon' : 'expired');
+    return `<div class="bulk-av-row">
+      <input type="checkbox" ${it.checked ? 'checked' : ''} onchange="toggleBulkAvatarRow(${idx}, this.checked)" style="width:18px;height:18px;accent-color:var(--teal);flex-shrink:0" />
+      <img src="${it.dataUrl}" alt="" class="bulk-av-thumb" />
+      <div class="bulk-av-info">
+        <div class="small" style="font-weight:700;word-break:break-word">${esc(it.fileName)}</div>
+        <div style="margin-top:3px"><span class="pill ${pillCls}">${esc(it.confidence)}</span></div>
+      </div>
+      <select class="bulk-av-sel" onchange="changeBulkAvatarTarget(${idx}, this.value)">${opts}</select>
+    </div>`;
+  }).join('');
+}
+
+function toggleBulkAvatarRow(idx, checked) {
+  if (!pendingBulkAvatars[idx]) return;
+  pendingBulkAvatars[idx].checked = !!checked;
+  renderBulkAvatarModal();
+}
+
+function changeBulkAvatarTarget(idx, mnv) {
+  if (!pendingBulkAvatars[idx]) return;
+  pendingBulkAvatars[idx].matchedMnv = mnv;
+  pendingBulkAvatars[idx].checked = !!mnv;
+  if (mnv && pendingBulkAvatars[idx].score === 0) {
+    pendingBulkAvatars[idx].confidence = 'Chọn thủ công';
+    pendingBulkAvatars[idx].score = 80;
+  }
+  renderBulkAvatarModal();
+}
+
+function closeBulkAvatarModal() {
+  document.getElementById('bulkAvatarModal')?.classList.remove('open');
+}
+
+async function commitBulkAvatarUpload() {
+  const onlyMissing = !!document.getElementById('chkBulkAvatarOnlyMissing')?.checked;
+  const assignMap = new Map();
+  pendingBulkAvatars.forEach(it => {
+    if (it.checked && it.matchedMnv && it.dataUrl) {
+      assignMap.set(extractCleanMnv(it.matchedMnv), it.dataUrl);
+    }
+  });
+  if (!assignMap.size) return alert('Chưa có ảnh nào được chọn để gán.');
+
+  let applied = 0;
+  let skippedExisting = 0;
+  const updated = records.map(r => {
+    const cleanM = extractCleanMnv(r.mnv);
+    const newAv = assignMap.get(cleanM);
+    if (!newAv) return r;
+    if (onlyMissing && r.avatar) {
+      skippedExisting++;
+      return r;
+    }
+    applied++;
+    return { ...r, avatar: newAv, updatedAt: new Date().toISOString() };
+  });
+
+  if (applied > 0) {
+    await saveAllToDB(updated);
+    if (typeof renderStorageTierStats === 'function') renderStorageTierStats();
+    if (typeof renderDashboardTab === 'function') renderDashboardTab();
+  }
+  closeBulkAvatarModal();
+  pendingBulkAvatars = [];
+  if (typeof showToast === 'function') {
+    showToast(`🖼️ Đã gán thành công ${applied} ảnh thẻ 3×4 vào hồ sơ${skippedExisting ? ` (giữ nguyên ${skippedExisting} người đã có ảnh)` : ''}!`);
+  }
 }
 
 function quickCmd(text) {
