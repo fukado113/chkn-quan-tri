@@ -1,5 +1,5 @@
 {
-  "version": "2.2.8",
-  "build": "2026-11-29.14",
-  "notes": "Nhân sự tăng cường tự xếp đúng Trạm 1/2 của người vắng (Web+Excel) và đổi bộ lọc môn Radar hạn sang danh sách xổ xuống kèm nút + thêm môn"
+  "version": "2.2.9",
+  "build": "2026-11-29.15",
+  "notes": "Khắc phục tràn màn hình trên điện thoại, ghi nhớ thiết bị tin cậy (chỉ hỏi mật khẩu khi đổi máy khác) và thêm mở khóa bằng Vân tay / Khuôn mặt (WebAuthn)"
 }

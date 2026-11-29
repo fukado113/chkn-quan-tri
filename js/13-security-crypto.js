@@ -6,6 +6,9 @@
        - Gói Khôi phục Toàn phần (.chknbackup) 4 tầng (Core + Ảnh 3x4 + Mẫu .xlsx)
    ========================================================================== */
 const CHKN_SECURITY_CFG_KEY = 'chkn_security_vault_v1';
+const CHKN_LOCAL_TRUST_KEY = 'chkn_sec_trusted_device_v1';
+const CHKN_LOCAL_BIO_KEY = 'chkn_sec_biometric_v1';
+const CHKN_MANUAL_LOCK_SESS_KEY = 'chkn_sec_manual_locked';
 const CHKN_VAULT_VERIFY_TAG = 'CHKN_VAULT_VERIFY_V1';
 const CHKN_KDF_ITER = 250000;
 
@@ -13,6 +16,8 @@ let secCfg = {
   enabled: false,
   encryptDrive: true,
   idleLockMinutes: 10,
+  trustThisDevice: true,
+  biometricEnabled: false,
   kdfIter: CHKN_KDF_ITER,
   passWrap: null,
   recoveryWrap: null,
@@ -195,6 +200,10 @@ async function setupSecurityVault(passphrase, opts = {}) {
     createdAt: new Date().toISOString()
   };
   activeDekBytes = dekBytes;
+  try { sessionStorage.removeItem(CHKN_MANUAL_LOCK_SESS_KEY); } catch (_) {}
+  if (secCfg.trustThisDevice !== false) {
+    try { await saveLocalDeviceTrustDek(dekBytes, verifyHash); } catch (_) {}
+  }
   persistSecurityConfig();
   startSecurityIdleWatcher();
   return { recoveryKey, verifyHash };
@@ -224,8 +233,17 @@ async function unlockSecurityVault(passphrase, opts = {}) {
       secCfg.recoveryWrap = vault.recoveryWrap || secCfg.recoveryWrap;
       secCfg.verifyHash = vault.verifyHash || vHash;
     }
+    if (opts && typeof opts.trustThisDevice === 'boolean') {
+      secCfg.trustThisDevice = opts.trustThisDevice;
+    }
     secCfg.failCount = 0;
     secCfg.lockUntilTs = 0;
+    try { sessionStorage.removeItem(CHKN_MANUAL_LOCK_SESS_KEY); } catch (_) {}
+    if (secCfg.trustThisDevice !== false) {
+      try { await saveLocalDeviceTrustDek(dekBytes, secCfg.verifyHash || vHash); } catch (_) {}
+    } else {
+      clearLocalDeviceTrustDek();
+    }
     persistSecurityConfig();
     hideSecurityLockOverlay();
     startSecurityIdleWatcher();
@@ -276,6 +294,10 @@ async function recoverSecurityVaultWithKey(recoveryKeyInput, newPassphrase, opts
   secCfg.failCount = 0;
   secCfg.lockUntilTs = 0;
   activeDekBytes = dekBytes;
+  try { sessionStorage.removeItem(CHKN_MANUAL_LOCK_SESS_KEY); } catch (_) {}
+  if (secCfg.trustThisDevice !== false) {
+    try { await saveLocalDeviceTrustDek(dekBytes, secCfg.verifyHash); } catch (_) {}
+  }
   persistSecurityConfig();
   hideSecurityLockOverlay();
   startSecurityIdleWatcher();
@@ -304,12 +326,16 @@ async function disableSecurityVault(currentPassphrase) {
   if (vHash !== secCfg.verifyHash) throw new Error('Mật khẩu hiện tại không đúng.');
   secCfg.enabled = false;
   secCfg.encryptDrive = false;
+  secCfg.biometricEnabled = false;
   secCfg.passWrap = null;
   secCfg.recoveryWrap = null;
   secCfg.verifyHash = '';
   secCfg.failCount = 0;
   secCfg.lockUntilTs = 0;
   activeDekBytes = null;
+  clearLocalDeviceTrustDek();
+  clearBiometricEnrollment();
+  try { sessionStorage.removeItem(CHKN_MANUAL_LOCK_SESS_KEY); } catch (_) {}
   persistSecurityConfig();
   hideSecurityLockOverlay();
   return true;
@@ -424,6 +450,9 @@ function lockAppNow(reason = 'manual') {
     return;
   }
   activeDekBytes = null;
+  if (reason === 'manual') {
+    try { sessionStorage.setItem(CHKN_MANUAL_LOCK_SESS_KEY, '1'); } catch (_) {}
+  }
   showSecurityLockOverlay(reason);
   updateSecurityUi();
 }
@@ -436,13 +465,20 @@ function showSecurityLockOverlay(mode = 'unlock') {
   const inp = document.getElementById('inpSecUnlockPass');
   const recWrap = document.getElementById('secLockRecoveryWrap');
   const wipeBtn = document.getElementById('btnSecLockWipe');
+  const bioBtn = document.getElementById('btnSecBioUnlock');
+  const chkTrust = document.getElementById('chkSecLockTrustDevice');
   if (errEl) { errEl.textContent = ''; errEl.hidden = true; }
   if (inp) inp.value = '';
   if (recWrap) recWrap.hidden = true;
   if (wipeBtn) wipeBtn.hidden = (secCfg.failCount || 0) < 5;
+  if (chkTrust) chkTrust.checked = secCfg.trustThisDevice !== false;
+  const showBio = !secPendingRemoteVault && hasBiometricEnrollment();
+  if (bioBtn) bioBtn.hidden = !showBio;
   if (sub) {
     if (mode === 'remote-decrypt') {
       sub.textContent = 'Dữ liệu trên Google Drive được mã hóa AES-256. Nhập Mật khẩu bảo mật đã đặt trên máy chính để giải mã & tự đồng bộ về thiết bị này.';
+    } else if (showBio) {
+      sub.textContent = 'Chạm nút Vân tay / Khuôn mặt bên dưới để mở khóa nhanh, hoặc nhập Mật khẩu bảo mật.';
     } else if (mode === 'idle') {
       sub.textContent = `Ứng dụng đã tự động khóa sau ${secCfg.idleLockMinutes || 10} phút không thao tác để bảo vệ dữ liệu nhân sự.`;
     } else {
@@ -451,7 +487,7 @@ function showSecurityLockOverlay(mode = 'unlock') {
   }
   overlay.classList.add('open');
   overlay.hidden = false;
-  setTimeout(() => { if (inp) inp.focus(); }, 60);
+  if (!showBio) setTimeout(() => { if (inp) inp.focus(); }, 60);
 }
 
 function hideSecurityLockOverlay() {
@@ -465,15 +501,17 @@ async function handleUnlockSubmit(e) {
   if (e && e.preventDefault) e.preventDefault();
   const inp = document.getElementById('inpSecUnlockPass');
   const errEl = document.getElementById('secLockError');
+  const chkTrust = document.getElementById('chkSecLockTrustDevice');
   const pass = inp ? inp.value : '';
+  const trustThisDevice = chkTrust ? chkTrust.checked : (secCfg.trustThisDevice !== false);
   try {
     if (secPendingRemoteVault) {
-      await unlockSecurityVault(pass, { vault: secPendingRemoteVault, adoptVault: true });
+      await unlockSecurityVault(pass, { vault: secPendingRemoteVault, adoptVault: true, trustThisDevice });
       secPendingRemoteVault = null;
       if (typeof showToast === 'function') showToast('🔓 Đã mở khóa & giải mã dữ liệu thành công!');
       if (typeof syncWithDriveAuto === 'function') await syncWithDriveAuto('startup', { showFeedback: true });
     } else {
-      await unlockSecurityVault(pass);
+      await unlockSecurityVault(pass, { trustThisDevice });
       if (typeof showToast === 'function') showToast('🔓 Đã mở khóa ứng dụng!');
       if (typeof syncWithDriveAuto === 'function' && isDriveBridgeConfigured() && driveCfg.autoSync !== false) {
         await syncWithDriveAuto('unlock');
@@ -878,6 +916,268 @@ function updateSecurityUi() {
   if (activeBox) activeBox.hidden = !enabled;
   if (selIdle) selIdle.value = String(secCfg.idleLockMinutes != null ? secCfg.idleLockMinutes : 10);
   if (chkEnc) chkEnc.checked = secCfg.encryptDrive !== false;
+
+  const chkTrust = document.getElementById('chkSecTrustDevice');
+  if (chkTrust) chkTrust.checked = secCfg.trustThisDevice !== false;
+
+  const bioBtn = document.getElementById('btnSecBioToggle');
+  const bioStatus = document.getElementById('secBioStatusText');
+  const bioEnrolled = hasBiometricEnrollment();
+  const bioAvail = isBiometricSupported();
+  if (bioBtn) {
+    bioBtn.hidden = !enabled || (!bioAvail && !bioEnrolled);
+    bioBtn.textContent = bioEnrolled ? '✅ Đang bật Vân tay (Bấm để tắt)' : '👆 Bật mở khóa Vân tay';
+    bioBtn.classList.toggle('primary', !bioEnrolled);
+    bioBtn.classList.toggle('teal', bioEnrolled);
+  }
+  if (bioStatus) {
+    if (bioEnrolled) {
+      bioStatus.textContent = '👆 Mở khóa Vân tay / Khuôn mặt đang BẬT trên thiết bị này.';
+    } else if (bioAvail) {
+      bioStatus.textContent = 'Thiết bị này hỗ trợ mở khóa bằng Vân tay / Khuôn mặt.';
+    } else {
+      bioStatus.textContent = '';
+    }
+  }
+}
+
+/* ==========================================================================
+   GHI NHỚ THIẾT BỊ TIN CẬY (CỤC BỘ) & MỞ KHÓA VÂN TAY / KHUÔN MẶT (WEBAUTHN)
+   - Khóa cục bộ KHÔNG BAO GIỜ đồng bộ lên Google Drive.
+   - Đổi sang thiết bị khác vẫn BẮT BUỘC nhập Mật khẩu bảo mật để giải mã Drive.
+   ========================================================================== */
+async function wrapDekWithRawKeyBytes(dekBytes, keyBytes) {
+  const subtle = getSubtleCrypto();
+  const iv = getRandomBytes(12);
+  const aesKey = await subtle.importKey('raw', keyBytes, { name: 'AES-GCM' }, false, ['encrypt']);
+  const ctBuf = await subtle.encrypt({ name: 'AES-GCM', iv }, aesKey, dekBytes);
+  return { iv: bytesToBase64(iv), ct: bytesToBase64(new Uint8Array(ctBuf)) };
+}
+
+async function unwrapDekWithRawKeyBytes(wrapObj, keyBytes) {
+  const subtle = getSubtleCrypto();
+  const aesKey = await subtle.importKey('raw', keyBytes, { name: 'AES-GCM' }, false, ['decrypt']);
+  const plainBuf = await subtle.decrypt(
+    { name: 'AES-GCM', iv: base64ToBytes(wrapObj.iv) },
+    aesKey,
+    base64ToBytes(wrapObj.ct)
+  );
+  return new Uint8Array(plainBuf);
+}
+
+async function saveLocalDeviceTrustDek(dekBytes, verifyHash) {
+  if (!dekBytes || typeof localStorage === 'undefined') return;
+  const secretBytes = getRandomBytes(32);
+  const wrappedDek = await wrapDekWithRawKeyBytes(dekBytes, secretBytes);
+  const rec = {
+    v: 1,
+    verifyHash: verifyHash || secCfg.verifyHash || '',
+    secretB64: bytesToBase64(secretBytes),
+    wrappedDek,
+    updatedAt: new Date().toISOString()
+  };
+  try { localStorage.setItem(CHKN_LOCAL_TRUST_KEY, JSON.stringify(rec)); } catch (_) {}
+}
+
+function clearLocalDeviceTrustDek() {
+  try { localStorage.removeItem(CHKN_LOCAL_TRUST_KEY); } catch (_) {}
+}
+
+async function tryAutoUnlockTrustedDevice() {
+  if (!isSecurityVaultEnabled() || secCfg.trustThisDevice === false) return false;
+  try {
+    if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(CHKN_MANUAL_LOCK_SESS_KEY) === '1') {
+      return false;
+    }
+  } catch (_) {}
+  try {
+    const raw = JSON.parse(localStorage.getItem(CHKN_LOCAL_TRUST_KEY) || 'null');
+    if (!raw || !raw.secretB64 || !raw.wrappedDek) return false;
+    if (secCfg.verifyHash && raw.verifyHash && raw.verifyHash !== secCfg.verifyHash) return false;
+    const dekBytes = await unwrapDekWithRawKeyBytes(raw.wrappedDek, base64ToBytes(raw.secretB64));
+    const vHash = await computeDekVerifyHash(dekBytes);
+    if (secCfg.verifyHash && vHash !== secCfg.verifyHash) return false;
+    activeDekBytes = dekBytes;
+    hideSecurityLockOverlay();
+    startSecurityIdleWatcher();
+    updateSecurityUi();
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+async function toggleTrustedDeviceSettingUi(enabled) {
+  secCfg.trustThisDevice = !!enabled;
+  if (secCfg.trustThisDevice && activeDekBytes) {
+    try { await saveLocalDeviceTrustDek(activeDekBytes, secCfg.verifyHash); } catch (_) {}
+  } else if (!secCfg.trustThisDevice) {
+    clearLocalDeviceTrustDek();
+  }
+  persistSecurityConfig();
+  if (typeof showToast === 'function') {
+    showToast(secCfg.trustThisDevice
+      ? '✅ Đã ghi nhớ thiết bị này — chỉ hỏi mật khẩu khi đổi sang máy khác.'
+      : 'Đã tắt ghi nhớ thiết bị này — sẽ hỏi mật khẩu mỗi lần mở lại.');
+  }
+}
+
+function isBiometricSupported() {
+  try {
+    if (typeof window === 'undefined' || !window.PublicKeyCredential) return false;
+    if (!navigator.credentials || !navigator.credentials.create || !navigator.credentials.get) return false;
+    const proto = typeof location !== 'undefined' ? location.protocol : '';
+    const host = typeof location !== 'undefined' ? location.hostname : '';
+    return proto === 'https:' || host === 'localhost' || host === '127.0.0.1';
+  } catch (_) {
+    return false;
+  }
+}
+
+function hasBiometricEnrollment() {
+  if (!isBiometricSupported() || !isSecurityVaultEnabled()) return false;
+  try {
+    const raw = JSON.parse(localStorage.getItem(CHKN_LOCAL_BIO_KEY) || 'null');
+    if (!raw || !raw.credIdB64 || !raw.secretB64 || !raw.wrappedDek) return false;
+    if (secCfg.verifyHash && raw.verifyHash && raw.verifyHash !== secCfg.verifyHash) return false;
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function clearBiometricEnrollment() {
+  try { localStorage.removeItem(CHKN_LOCAL_BIO_KEY); } catch (_) {}
+}
+
+async function enableBiometricUnlockUi() {
+  if (!isBiometricSupported()) {
+    alert('Trình duyệt / thiết bị này chưa hỗ trợ mở khóa Vân tay (cần mở qua HTTPS trên Android/iOS hoặc Windows Hello).');
+    return false;
+  }
+  if (!activeDekBytes) {
+    alert('Vui lòng mở khóa ứng dụng bằng mật khẩu trước khi bật Vân tay.');
+    return false;
+  }
+  try {
+    const challenge = getRandomBytes(32);
+    const userId = getRandomBytes(16);
+    const rpId = (typeof location !== 'undefined' && location.hostname) ? location.hostname : 'localhost';
+    const cred = await navigator.credentials.create({
+      publicKey: {
+        challenge,
+        rp: { name: 'Quản trị Đội CHKN', id: rpId },
+        user: { id: userId, name: 'chkn-admin', displayName: 'Quản trị Đội CHKN' },
+        pubKeyCredParams: [
+          { type: 'public-key', alg: -7 },
+          { type: 'public-key', alg: -257 }
+        ],
+        authenticatorSelection: {
+          authenticatorAttachment: 'platform',
+          userVerification: 'required',
+          residentKey: 'preferred'
+        },
+        timeout: 60000
+      }
+    });
+    if (!cred || !cred.rawId) throw new Error('Không nhận được xác thực sinh trắc học từ thiết bị.');
+    const secretBytes = getRandomBytes(32);
+    const wrappedDek = await wrapDekWithRawKeyBytes(activeDekBytes, secretBytes);
+    const bioRec = {
+      v: 1,
+      credIdB64: bytesToBase64(new Uint8Array(cred.rawId)),
+      verifyHash: secCfg.verifyHash || '',
+      secretB64: bytesToBase64(secretBytes),
+      wrappedDek,
+      createdAt: new Date().toISOString()
+    };
+    localStorage.setItem(CHKN_LOCAL_BIO_KEY, JSON.stringify(bioRec));
+    secCfg.biometricEnabled = true;
+    persistSecurityConfig();
+    if (typeof showToast === 'function') {
+      showToast('👆 Đã bật mở khóa bằng Vân tay / Khuôn mặt cho thiết bị này!');
+    }
+    return true;
+  } catch (err) {
+    if (err && err.name === 'NotAllowedError') {
+      if (typeof showToast === 'function') showToast('Đã hủy xác thực vân tay.', 'warn');
+    } else {
+      alert('Không thể bật Vân tay: ' + (err.message || err));
+    }
+    return false;
+  }
+}
+
+function disableBiometricUnlockUi() {
+  clearBiometricEnrollment();
+  secCfg.biometricEnabled = false;
+  persistSecurityConfig();
+  if (typeof showToast === 'function') showToast('Đã tắt mở khóa Vân tay trên thiết bị này.');
+}
+
+async function toggleBiometricUnlockUi() {
+  if (hasBiometricEnrollment()) {
+    if (confirm('Tắt mở khóa bằng Vân tay / Khuôn mặt trên thiết bị này?')) {
+      disableBiometricUnlockUi();
+    }
+  } else {
+    await enableBiometricUnlockUi();
+  }
+}
+
+async function unlockWithBiometricUi() {
+  const errEl = document.getElementById('secLockError');
+  if (errEl) { errEl.textContent = ''; errEl.hidden = true; }
+  if (!hasBiometricEnrollment()) {
+    if (errEl) { errEl.textContent = 'Thiết bị này chưa đăng ký Vân tay. Vui lòng mở bằng mật khẩu.'; errEl.hidden = false; }
+    return false;
+  }
+  try {
+    const bio = JSON.parse(localStorage.getItem(CHKN_LOCAL_BIO_KEY) || 'null');
+    const challenge = getRandomBytes(32);
+    const rpId = (typeof location !== 'undefined' && location.hostname) ? location.hostname : 'localhost';
+    const assertion = await navigator.credentials.get({
+      publicKey: {
+        challenge,
+        rpId,
+        allowCredentials: [{
+          id: base64ToBytes(bio.credIdB64),
+          type: 'public-key'
+        }],
+        userVerification: 'required',
+        timeout: 60000
+      }
+    });
+    if (!assertion) throw new Error('Xác thực vân tay không thành công.');
+    const dekBytes = await unwrapDekWithRawKeyBytes(bio.wrappedDek, base64ToBytes(bio.secretB64));
+    const vHash = await computeDekVerifyHash(dekBytes);
+    if (secCfg.verifyHash && vHash !== secCfg.verifyHash) {
+      throw new Error('Khóa vân tay đã cũ do đổi mật khẩu. Vui lòng nhập mật khẩu mới và bật lại Vân tay.');
+    }
+    activeDekBytes = dekBytes;
+    secCfg.failCount = 0;
+    secCfg.lockUntilTs = 0;
+    try { sessionStorage.removeItem(CHKN_MANUAL_LOCK_SESS_KEY); } catch (_) {}
+    if (secCfg.trustThisDevice !== false) {
+      try { await saveLocalDeviceTrustDek(dekBytes, secCfg.verifyHash || vHash); } catch (_) {}
+    }
+    persistSecurityConfig();
+    hideSecurityLockOverlay();
+    startSecurityIdleWatcher();
+    if (typeof showToast === 'function') showToast('👆 Đã mở khóa bằng Vân tay thành công!');
+    if (typeof syncWithDriveAuto === 'function' && isDriveBridgeConfigured() && driveCfg.autoSync !== false) {
+      await syncWithDriveAuto('unlock');
+    }
+    return true;
+  } catch (err) {
+    if (err && err.name === 'NotAllowedError') {
+      if (errEl) { errEl.textContent = 'Bạn đã hủy quét vân tay. Chạm lại nút Vân tay hoặc nhập mật khẩu.'; errEl.hidden = false; }
+    } else if (errEl) {
+      errEl.textContent = err.message || String(err);
+      errEl.hidden = false;
+    }
+    return false;
+  }
 }
 
 async function handleEnableSecurityVaultUi() {
@@ -952,10 +1252,23 @@ async function handleDisableSecurityVaultUi() {
   }
 }
 
-function initSecurityBootGuard() {
+async function initSecurityBootGuard() {
   loadSecurityConfig();
-  if (isSecurityVaultEnabled()) {
+  if (!isSecurityVaultEnabled()) return;
+  // Nếu máy này đã bật Vân tay (trên điện thoại): hiện nút Vân tay để mở 1 chạm
+  if (hasBiometricEnrollment()) {
     showSecurityLockOverlay('unlock');
     startSecurityIdleWatcher();
+    return;
   }
+  // Nếu máy này là thiết bị tin cậy (PC/điện thoại đã mở khóa trước đó) & không bị khóa tay: tự mở khóa êm ái
+  const unlocked = await tryAutoUnlockTrustedDevice();
+  if (unlocked) {
+    if (typeof syncWithDriveAuto === 'function' && isDriveBridgeConfigured() && driveCfg.autoSync !== false) {
+      syncWithDriveAuto('startup');
+    }
+    return;
+  }
+  showSecurityLockOverlay('unlock');
+  startSecurityIdleWatcher();
 }

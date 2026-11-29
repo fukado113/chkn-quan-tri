@@ -1847,6 +1847,21 @@ html[data-theme="dark"] .grp-badge.g-NV{background:#334155;color:#cbd5e1}
   .dash-analytics-grid{grid-template-columns:1fr}
 }
 @media (max-width:768px){
+  html,body{max-width:100vw;overflow-x:clip}
+  header.top,.top-in,.top-bar,main,.tab-pane,.card,.panel-band,.toolbar-strip{max-width:100%;min-width:0;box-sizing:border-box}
+  header.top,.top-in{overflow-x:clip;padding-left:10px;padding-right:10px}
+  .top-bar{flex-wrap:wrap!important;gap:6px!important;padding:6px 0!important}
+  .top-bar .top-actions,.top-bar .row,.top-bar .top-right{flex-wrap:wrap!important;gap:5px!important;max-width:100%;justify-content:flex-start}
+  .top-bar .btn,.top-bar .drive-pill{padding:5px 8px;font-size:12px;min-height:34px;max-width:100%}
+  main{padding:10px 10px 84px!important;margin-left:0!important}
+  .card{padding:12px!important}
+  .card-h{flex-direction:column;align-items:stretch;gap:8px}
+  .card-h > .row{flex-wrap:wrap;width:100%}
+  .panel-band .row{flex-wrap:wrap;gap:8px}
+  .panel-band .fld{flex:1 1 100%!important;min-width:0!important;max-width:100%!important}
+  .panel-band select,.panel-band input:not([type="checkbox"]):not([type="radio"]){width:100%!important;min-width:0!important;max-width:100%!important}
+  .toolbar-strip{flex-direction:column;align-items:stretch;gap:8px}
+  .toolbar-strip input,.toolbar-strip select{width:100%!important;min-width:0!important;max-width:100%!important}
   .hr-cards-grid{grid-template-columns:1fr}
   .donut-layout{justify-content:center}
   .ocr-confirm-footer{flex-direction:column;align-items:stretch}
