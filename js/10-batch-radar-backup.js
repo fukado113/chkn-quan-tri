@@ -1140,6 +1140,10 @@ async function importUniversalJsonFile(file) {
   if (!file) return;
   try {
     const data = JSON.parse(await file.text());
+    if (data && (data.__chknEnc || data.type === 'chkn_recovery_kit_v2' || data.type === 'chkn_email_bundle_v1') && typeof importFullRecoveryKitObject === 'function') {
+      await importFullRecoveryKitObject(data);
+      return;
+    }
     const summaryParts = [];
 
     // 1. Khôi phục Hồ sơ nhân sự & Đào tạo (IndexedDB)

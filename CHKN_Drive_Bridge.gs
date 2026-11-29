@@ -21,7 +21,7 @@
 
 const SECRET_PIN = 'CHKN2026'; // <-- ĐỔI MÃ PIN BÍ MẬT CỦA RIÊNG BẠN TẠI ĐÂY
 const ROOT_FOLDER_NAME = 'CHKN_QuanTri_DuLieu';
-const BRIDGE_VERSION = '2.0';
+const BRIDGE_VERSION = '2.1';
 
 const SUBFOLDERS = {
   sync: '01_DongBo_HeThong',
@@ -38,6 +38,7 @@ const TEMPLATE_FILENAME = 'CHKN_Template_Pack.json';
 const INBOX_QUEUE_FILENAME = 'CHKN_Inbox_Queue.json';
 const AUDIT_LOG_FILENAME = 'CHKN_Audit_Log.json';
 const DEVICES_PROP_KEY = 'CHKN_DEVICES_V2';
+const EMAIL_BACKUP_PROP_KEY = 'CHKN_EMAIL_BACKUP_CFG';
 const RATE_FAIL_CACHE_KEY = 'CHKN_AUTH_FAIL_COUNT';
 const RATE_LOCK_CACHE_KEY = 'CHKN_AUTH_LOCKED_UNTIL';
 
@@ -61,6 +62,28 @@ function extractEnvelopeMeta(obj) {
     return Object.assign({ encrypted: true }, obj.meta);
   }
   return obj;
+}
+
+function extractCoreCounts(obj) {
+  if (!obj || typeof obj !== 'object') return { known: false, recCount: 0, staffCount: 0 };
+  if (obj.__chknEnc && obj.meta && typeof obj.meta === 'object') {
+    if (typeof obj.meta.recCount === 'number' || typeof obj.meta.staffCount === 'number') {
+      return {
+        known: true,
+        recCount: Number(obj.meta.recCount || 0),
+        staffCount: Number(obj.meta.staffCount || 0)
+      };
+    }
+    return { known: false, recCount: 0, staffCount: 0 };
+  }
+  const hasRecs = Array.isArray(obj.records);
+  const hasStaff = !!(obj.schedSuite && Array.isArray(obj.schedSuite.staff));
+  if (!hasRecs && !hasStaff) return { known: false, recCount: 0, staffCount: 0 };
+  return {
+    known: true,
+    recCount: hasRecs ? obj.records.length : 0,
+    staffCount: hasStaff ? obj.schedSuite.staff.length : 0
+  };
 }
 
 function loadRegisteredDevices() {
@@ -595,12 +618,26 @@ function doPost(e) {
           }
         }
 
+        const payload = req.payload || {};
+        // Lá chắn chống xóa trắng phía Server: Drive đang có dữ liệu nhưng gói gửi lên bị rỗng -> chặn ngay
+        const curCounts = extractCoreCounts(curCore);
+        const newCounts = extractCoreCounts(payload);
+        if (curCounts.known && (curCounts.recCount > 0 || curCounts.staffCount > 0) &&
+            newCounts.known && newCounts.recCount === 0 && newCounts.staffCount === 0 &&
+            req.allowEmptyOverwrite !== true) {
+          appendAuditLog(dirs, 'anti_wipe_block', 'Đã chặn ghi đè rỗng lên dữ liệu Drive (' + curCounts.recCount + ' hồ sơ, ' + curCounts.staffCount + ' nhân sự)', actorLabel, actorId);
+          return jsonOut({
+            ok: false,
+            code: 'EMPTY_OVERWRITE_BLOCKED',
+            error: 'Lá chắn chống xóa trắng: Google Drive đang có dữ liệu (' + curCounts.recCount + ' hồ sơ, ' + curCounts.staffCount + ' nhân sự) nhưng gói gửi lên bị rỗng. Đã chặn ghi đè để bảo vệ dữ liệu!'
+          });
+        }
+
         // Lưu bản liền trước (CHKN_Core_Prev.json) để luôn có phương án tự lùi phiên bản nếu bản mới gặp sự cố
         if (curRaw && curRaw.length > 20) {
           writeTextFileInPlace(dirs.sync, CORE_PREV_FILENAME, curRaw);
         }
 
-        const payload = req.payload || {};
         const nowIso = new Date().toISOString();
         if (payload.__chknEnc && payload.meta && typeof payload.meta === 'object') {
           payload.meta.updatedAt = nowIso;
@@ -858,8 +895,292 @@ function doPost(e) {
       return jsonOut({ ok: true, remaining: Object.keys(queue.items || {}).length });
     }
 
+    if (action === 'getEmailBackupConfig') {
+      const cfg = loadEmailBackupConfig();
+      let triggerCount = 0;
+      try {
+        triggerCount = ScriptApp.getProjectTriggers().filter(function(t) {
+          return t.getHandlerFunction() === 'emailBackupTrigger';
+        }).length;
+      } catch (_) {}
+      let remainingQuota = -1;
+      try { remainingQuota = MailApp.getRemainingDailyQuota(); } catch (_) {}
+      return jsonOut({
+        ok: true,
+        bridgeVersion: BRIDGE_VERSION,
+        config: cfg,
+        triggerCount: triggerCount,
+        remainingQuota: remainingQuota
+      });
+    }
+
+    if (action === 'setEmailBackupConfig') {
+      const enabled = req.enabled === true;
+      const recipientsList = parseEmailRecipients(req.recipients);
+      if (enabled && !recipientsList.length) {
+        return jsonOut({ ok: false, error: 'Vui lòng nhập ít nhất 1 địa chỉ Email hợp lệ để bật tự động gửi sao lưu.' });
+      }
+      const allowedFreq = ['daily', 'weekly', 'monthly'];
+      const frequency = allowedFreq.indexOf(String(req.frequency || 'weekly')) >= 0 ? String(req.frequency) : 'weekly';
+      const weekday = Math.min(7, Math.max(1, Number(req.weekday) || 7));
+      const hour = Math.min(23, Math.max(0, Number(req.hour) || 20));
+      const includeMedia = req.includeMedia !== false;
+
+      const prev = loadEmailBackupConfig();
+      const nextCfg = {
+        enabled: enabled,
+        recipients: recipientsList.join(', '),
+        frequency: frequency,
+        weekday: weekday,
+        hour: hour,
+        includeMedia: includeMedia,
+        lastSentAt: prev.lastSentAt || '',
+        lastStatus: prev.lastStatus || '',
+        lastSizeKB: prev.lastSizeKB || 0,
+        updatedAt: new Date().toISOString()
+      };
+      saveEmailBackupConfig(nextCfg);
+      const triggerCount = syncEmailBackupTrigger(nextCfg);
+      appendAuditLog(
+        dirs,
+        'email_backup_cfg',
+        (enabled ? ('Bật gửi sao lưu Email (' + frequency + ') tới ' + nextCfg.recipients) : 'Tắt gửi sao lưu Email tự động'),
+        actorLabel,
+        actorId
+      );
+      let remainingQuota = -1;
+      try { remainingQuota = MailApp.getRemainingDailyQuota(); } catch (_) {}
+      return jsonOut({
+        ok: true,
+        bridgeVersion: BRIDGE_VERSION,
+        config: nextCfg,
+        triggerCount: triggerCount,
+        remainingQuota: remainingQuota
+      });
+    }
+
+    if (action === 'sendEmailBackupNow') {
+      const res = sendEmailBackupCore(dirs, 'manual', req.recipients, req.includeMedia, actorLabel, actorId);
+      return jsonOut(res);
+    }
+
     return jsonOut({ ok: false, error: 'Lệnh không hợp lệ: ' + action });
   } catch (err) {
     return jsonOut({ ok: false, error: 'Lỗi Apps Script: ' + (err && err.message ? err.message : String(err)) });
   }
 }
+
+/* ==========================================================================
+   TỰ ĐỘNG GỬI BẢN SAO LƯU QUA EMAIL DỰ PHÒNG (CHỐNG MẤT TÀI KHOẢN DRIVE)
+   ========================================================================== */
+function parseEmailRecipients(raw) {
+  const parts = String(raw || '').split(/[,;\s\n]+/).map(function(s) { return s.trim(); }).filter(Boolean);
+  const valid = [];
+  const rx = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  for (let i = 0; i < parts.length; i++) {
+    const em = parts[i];
+    if (rx.test(em) && valid.indexOf(em.toLowerCase()) < 0) {
+      valid.push(em.toLowerCase());
+    }
+    if (valid.length >= 3) break;
+  }
+  return valid;
+}
+
+function loadEmailBackupConfig() {
+  const def = {
+    enabled: false,
+    recipients: '',
+    frequency: 'weekly',
+    weekday: 7, // Chủ nhật
+    hour: 20,
+    includeMedia: true,
+    lastSentAt: '',
+    lastStatus: '',
+    lastSizeKB: 0,
+    updatedAt: ''
+  };
+  try {
+    const raw = PropertiesService.getScriptProperties().getProperty(EMAIL_BACKUP_PROP_KEY);
+    if (!raw) return def;
+    return Object.assign(def, JSON.parse(raw));
+  } catch (_) {
+    return def;
+  }
+}
+
+function saveEmailBackupConfig(cfg) {
+  PropertiesService.getScriptProperties().setProperty(EMAIL_BACKUP_PROP_KEY, JSON.stringify(cfg));
+}
+
+function syncEmailBackupTrigger(cfg) {
+  const existing = ScriptApp.getProjectTriggers();
+  existing.forEach(function(t) {
+    if (t.getHandlerFunction() === 'emailBackupTrigger') {
+      ScriptApp.deleteTrigger(t);
+    }
+  });
+  if (!cfg || !cfg.enabled) return 0;
+
+  const hour = Math.min(23, Math.max(0, Number(cfg.hour) || 20));
+  if (cfg.frequency === 'daily') {
+    ScriptApp.newTrigger('emailBackupTrigger').timeBased().everyDays(1).atHour(hour).create();
+    return 1;
+  }
+  if (cfg.frequency === 'monthly') {
+    ScriptApp.newTrigger('emailBackupTrigger').timeBased().onMonthDay(1).atHour(hour).create();
+    return 1;
+  }
+  const weekDays = [
+    ScriptApp.WeekDay.MONDAY,
+    ScriptApp.WeekDay.TUESDAY,
+    ScriptApp.WeekDay.WEDNESDAY,
+    ScriptApp.WeekDay.THURSDAY,
+    ScriptApp.WeekDay.FRIDAY,
+    ScriptApp.WeekDay.SATURDAY,
+    ScriptApp.WeekDay.SUNDAY
+  ];
+  const wdIdx = Math.min(7, Math.max(1, Number(cfg.weekday) || 7)) - 1;
+  ScriptApp.newTrigger('emailBackupTrigger').timeBased().onWeekDay(weekDays[wdIdx]).atHour(hour).create();
+  return 1;
+}
+
+function sendEmailBackupCore(dirs, reason, overrideRecipients, overrideIncludeMedia, actorLabel, actorId) {
+  const cfg = loadEmailBackupConfig();
+  const recipients = parseEmailRecipients(overrideRecipients || cfg.recipients);
+  if (!recipients.length) {
+    return { ok: false, error: 'Chưa cấu hình địa chỉ Email nhận sao lưu hợp lệ.' };
+  }
+
+  let coreObj = readJsonFile(dirs.sync, CORE_FILENAME, null);
+  let coreSource = CORE_FILENAME;
+  if (!coreObj) {
+    coreObj = readJsonFile(dirs.sync, CORE_PREV_FILENAME, null);
+    coreSource = CORE_PREV_FILENAME;
+  }
+  if (!coreObj) {
+    return { ok: false, error: 'Chưa có dữ liệu trên Google Drive để gửi sao lưu (hãy bấm Đẩy dữ liệu lên Drive trước).' };
+  }
+
+  const wantMedia = (overrideIncludeMedia !== undefined && overrideIncludeMedia !== null)
+    ? (overrideIncludeMedia === true)
+    : (cfg.includeMedia !== false);
+  const mediaObj = wantMedia ? readJsonFile(dirs.sync, MEDIA_FILENAME, null) : null;
+  const tplObj = readJsonFile(dirs.sync, TEMPLATE_FILENAME, null);
+
+  const tz = Session.getScriptTimeZone() || 'Asia/Ho_Chi_Minh';
+  const now = new Date();
+  const dayStamp = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
+  const vnTime = Utilities.formatDate(now, tz, 'HH:mm dd/MM/yyyy');
+
+  const MAX_EMAIL_BYTES = 16 * 1024 * 1024; // 16 MB an toàn dưới giới hạn 25 MB của Gmail
+  let bundle = {
+    type: 'chkn_email_bundle_v1',
+    bridgeVersion: BRIDGE_VERSION,
+    createdAt: now.toISOString(),
+    source: coreSource,
+    encrypted: !!(coreObj && coreObj.__chknEnc),
+    core: coreObj,
+    media: mediaObj,
+    template: tplObj
+  };
+  let serialized = JSON.stringify(bundle);
+  let mediaSkippedReason = '';
+  if (serialized.length > MAX_EMAIL_BYTES && mediaObj) {
+    bundle.media = null;
+    serialized = JSON.stringify(bundle);
+    mediaSkippedReason = 'Ảnh thẻ 3×4 vượt quá giới hạn 16 MB nên bản email này chỉ đính kèm Dữ liệu lõi + Biểu mẫu Excel.';
+  }
+
+  const fileName = 'CHKN_SaoLuu_' + dayStamp + '.chknbackup';
+  const blob = Utilities.newBlob(serialized, 'application/json', fileName);
+  const sizeKB = Math.max(1, Math.round(blob.getBytes().length / 1024));
+  const counts = extractCoreCounts(coreObj);
+  const countLine = counts.known
+    ? (counts.recCount + ' hồ sơ đào tạo · ' + counts.staffCount + ' nhân sự trực')
+    : 'Dữ liệu đã mã hóa đầu-cuối AES-256-GCM';
+  const encLine = (coreObj && coreObj.__chknEnc)
+    ? '🔐 ĐÃ MÃ HÓA ĐẦU-CUỐI AES-256-GCM (cần Mật khẩu bảo mật hoặc Recovery Key 24 ký tự để mở)'
+    : '📄 Dữ liệu JSON chuẩn (chưa bật mã hóa AES-256)';
+
+  const subject = '[CHKN Quản Trị] Bản sao lưu dữ liệu ' + dayStamp + (reason === 'manual' ? ' (Gửi thủ công)' : ' (Tự động)');
+  const plainBody =
+    'HỆ THỐNG QUẢN TRỊ ĐỘI CHKN — BẢN SAO LƯU DỮ LIỆU ĐỊNH KỲ\n' +
+    '------------------------------------------------------------\n' +
+    '• Thời điểm tạo: ' + vnTime + '\n' +
+    '• Nội dung: ' + countLine + '\n' +
+    '• Kèm Ảnh thẻ 3×4: ' + (bundle.media ? 'Có' : ('Không' + (mediaSkippedReason ? ' (' + mediaSkippedReason + ')' : ''))) + '\n' +
+    '• Kèm Biểu mẫu Excel: ' + (bundle.template ? 'Có' : 'Không') + '\n' +
+    '• Bảo mật: ' + encLine + '\n' +
+    '• Dung lượng tệp đính kèm: ' + sizeKB + ' KB (' + fileName + ')\n\n' +
+    'CÁCH KHÔI PHỤC NẾU DRIVE GẶP SỰ CỐ:\n' +
+    '1. Tải tệp đính kèm "' + fileName + '" về máy tính hoặc điện thoại.\n' +
+    '2. Mở ứng dụng Quản trị Đội CHKN -> vào Tab 9 (Drive & Sao lưu).\n' +
+    '3. Bấm "Khôi phục từ Gói Toàn phần (.chknbackup)" và chọn tệp vừa tải về.\n' +
+    '   (Toàn bộ hồ sơ, lịch trực, chấm công, ảnh thẻ và biểu mẫu sẽ phục hồi 100%).\n';
+
+  const htmlBody =
+    '<div style="font-family:Arial,sans-serif;max-width:600px;line-height:1.55;color:#1e293b">' +
+    '<h2 style="color:#0f766e;margin:0 0 8px">🛡️ Bản sao lưu Hệ thống Quản trị Đội CHKN</h2>' +
+    '<p style="margin:0 0 12px;color:#475569">Bản sao lưu dự phòng độc lập ngoài Google Drive được tạo lúc <b>' + vnTime + '</b>.</p>' +
+    '<table style="width:100%;border-collapse:collapse;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px">' +
+    '<tr><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0"><b>Nội dung</b></td><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0">' + countLine + '</td></tr>' +
+    '<tr><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0"><b>Ảnh thẻ 3×4</b></td><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0">' + (bundle.media ? '✅ Có kèm theo' : ('— Không kèm' + (mediaSkippedReason ? ' (' + mediaSkippedReason + ')' : ''))) + '</td></tr>' +
+    '<tr><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0"><b>Biểu mẫu Excel</b></td><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0">' + (bundle.template ? '✅ Có kèm theo' : '— Không có') + '</td></tr>' +
+    '<tr><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0"><b>Bảo mật</b></td><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0">' + encLine + '</td></tr>' +
+    '<tr><td style="padding:8px 12px"><b>Tệp đính kèm</b></td><td style="padding:8px 12px"><code>' + fileName + '</code> (' + sizeKB + ' KB)</td></tr>' +
+    '</table>' +
+    '<div style="margin-top:14px;padding:10px 12px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px">' +
+    '<b>♻️ Cách khôi phục nhanh 1 chạm:</b><br>' +
+    '1. Tải tệp <code>' + fileName + '</code> về máy.<br>' +
+    '2. Mở App Quản trị CHKN → <b>Tab 9 (Drive &amp; Sao lưu)</b> → bấm <b>Khôi phục từ Gói Toàn phần (.chknbackup)</b> và chọn tệp vừa tải.' +
+    '</div></div>';
+
+  MailApp.sendEmail({
+    to: recipients.join(','),
+    subject: subject,
+    body: plainBody,
+    htmlBody: htmlBody,
+    attachments: [blob]
+  });
+
+  cfg.lastSentAt = now.toISOString();
+  cfg.lastStatus = 'Đã gửi thành công tới ' + recipients.join(', ') + ' (' + sizeKB + ' KB)';
+  cfg.lastSizeKB = sizeKB;
+  saveEmailBackupConfig(cfg);
+  appendAuditLog(
+    dirs,
+    'email_backup_sent',
+    'Gửi sao lưu Email (' + reason + ') tới ' + recipients.join(', ') + ' · ' + sizeKB + ' KB',
+    actorLabel || 'Apps Script Trigger',
+    actorId || 'trigger'
+  );
+
+  let remainingQuota = -1;
+  try { remainingQuota = MailApp.getRemainingDailyQuota(); } catch (_) {}
+  return {
+    ok: true,
+    bridgeVersion: BRIDGE_VERSION,
+    sentAt: cfg.lastSentAt,
+    recipients: recipients,
+    fileName: fileName,
+    sizeKB: sizeKB,
+    includedMedia: !!bundle.media,
+    mediaSkippedReason: mediaSkippedReason,
+    remainingQuota: remainingQuota
+  };
+}
+
+function emailBackupTrigger() {
+  const cfg = loadEmailBackupConfig();
+  if (!cfg.enabled || !parseEmailRecipients(cfg.recipients).length) return;
+  const dirs = ensureFolders();
+  try {
+    sendEmailBackupCore(dirs, 'scheduled', null, null, 'Lịch tự động', 'trigger');
+  } catch (err) {
+    cfg.lastStatus = 'Lỗi gửi tự động: ' + (err && err.message ? err.message : String(err));
+    saveEmailBackupConfig(cfg);
+    appendAuditLog(dirs, 'email_backup_err', cfg.lastStatus, 'Lịch tự động', 'trigger');
+  }
+}
+

@@ -56,6 +56,7 @@ let driveLocalEditSeq = 0;
 let driveSyncVisualState = 'idle'; // unconfigured | idle | syncing | pending | offline | conflict | error
 let driveSyncStatusDetail = '';
 let drivePendingConflict = null;
+let driveAntiWipeAlert = null;
 let driveDeferredRemoteCore = null;
 
 function isApplyingRemoteDriveSync() {
@@ -228,9 +229,11 @@ function updateDriveBadgesUi() {
   const dkpiSub = document.getElementById('dkpiDriveSub');
   const autoStatusEl = document.getElementById('driveAutoSyncStatusText');
   const conflictBanner = document.getElementById('driveConflictBanner');
+  const antiWipeBanner = document.getElementById('driveAntiWipeBanner');
 
   let stateKey = ready ? driveSyncVisualState : 'unconfigured';
-  if (ready && drivePendingConflict) stateKey = 'conflict';
+  if (ready && driveAntiWipeAlert) stateKey = 'anti-wipe';
+  else if (ready && drivePendingConflict) stateKey = 'conflict';
   if (ready && stateKey === 'unconfigured') stateKey = driveCfg.pendingLocalSync ? 'pending' : 'idle';
 
   if (topBtn) {
@@ -238,7 +241,7 @@ function updateDriveBadgesUi() {
     if (stateKey === 'syncing') topBtn.classList.add('sync-busy');
     else if (stateKey === 'pending') topBtn.classList.add('sync-pending');
     else if (stateKey === 'offline' || stateKey === 'error') topBtn.classList.add('sync-offline');
-    else if (stateKey === 'conflict') topBtn.classList.add('sync-conflict');
+    else if (stateKey === 'conflict' || stateKey === 'anti-wipe') topBtn.classList.add('sync-conflict');
   }
 
   let topText = 'Drive';
@@ -250,7 +253,14 @@ function updateDriveBadgesUi() {
 
   if (ready) {
     const syncTime = driveCfg.lastSyncAt ? ` (${driveCfg.lastSyncAt})` : '';
-    if (stateKey === 'syncing') {
+    if (stateKey === 'anti-wipe') {
+      topText = 'Chặn xóa!';
+      topTitle = 'Lá chắn chống xóa trắng đã tạm dừng đồng bộ do Google Drive có dấu hiệu bị xóa/trống — bấm để xử lý';
+      connText = 'Drive: 🛡️ Đã chặn xóa trắng';
+      connCls = 'badge err';
+      kpiText = 'Cảnh báo Drive';
+      kpiSubText = 'Lá chắn chống xóa trắng đang bảo vệ dữ liệu trên máy — bấm để xem';
+    } else if (stateKey === 'syncing') {
       topText = 'Đang đồng bộ…';
       topTitle = driveSyncStatusDetail || 'Đang đồng bộ dữ liệu 2 chiều với Google Drive...';
       connText = 'Drive: Đang đồng bộ…';
@@ -322,6 +332,9 @@ function updateDriveBadgesUi() {
 
   if (conflictBanner) {
     conflictBanner.hidden = !drivePendingConflict;
+  }
+  if (antiWipeBanner) {
+    antiWipeBanner.hidden = !driveAntiWipeAlert;
   }
 }
 
@@ -725,6 +738,7 @@ async function saveAndTestDriveConfig() {
       await registerCurrentDeviceToken();
     }
     refreshDriveBackupList();
+    if (typeof refreshEmailBackupConfigUi === 'function') refreshEmailBackupConfigUi();
     if (typeof refreshPairedDevicesUi === 'function') refreshPairedDevicesUi();
     if (typeof refreshSecurityAuditLogUi === 'function') refreshSecurityAuditLogUi();
     startDriveContinuousSync();
@@ -778,7 +792,9 @@ async function pushAllToDrive(alsoBackup = true, opts = {}) {
     const coreWire = await wrapPayloadForDrive(core, {
       updatedAt: core.updatedAt,
       deviceLabel: core.deviceLabel,
-      coreHash: core.coreHash
+      coreHash: core.coreHash,
+      recCount: Array.isArray(core.records) ? core.records.length : 0,
+      staffCount: (core.schedSuite && Array.isArray(core.schedSuite.staff)) ? core.schedSuite.staff.length : 0
     });
     const res = await callDriveBridge('pushCore', { payload: coreWire, alsoBackup: !!alsoBackup, force: true });
 
@@ -802,6 +818,7 @@ async function pushAllToDrive(alsoBackup = true, opts = {}) {
       driveCfg.pendingLocalEditedAt = '';
     }
     drivePendingConflict = null;
+    driveAntiWipeAlert = null;
     driveDeferredRemoteCore = null;
     persistDriveCfg();
     const encBadge = (typeof isSecurityDriveEncryptionActive === 'function' && isSecurityDriveEncryptionActive()) ? ' · 🔐 AES-256' : '';
@@ -821,6 +838,7 @@ async function pushAllToDrive(alsoBackup = true, opts = {}) {
 
 async function pullAllFromDrive(opts = {}) {
   const silent = !!(opts && opts.silent);
+  const bypassAntiWipe = !!(opts && opts.bypassAntiWipe);
   if (!isDriveBridgeConfigured()) {
     if (!silent) { switchTab('sync'); alert('Hãy cấu hình Web App URL & Mã PIN Google Drive ở Tab 9 trước.'); }
     return false;
@@ -830,9 +848,28 @@ async function pullAllFromDrive(opts = {}) {
     setDriveBanner('⏳ Đang tải dữ liệu mới nhất từ Google Drive...', '');
     const pulled = await pullCoreWithPrevFallback();
     if (!pulled.data) {
+      if (!isLocalDataEmpty() && driveCfg.lastRemoteCoreUpdatedAt) {
+        triggerAntiWipeAlert({
+          kind: 'drive-missing',
+          localRecs: Array.isArray(records) ? records.length : 0,
+          localStaff: (state && Array.isArray(state.staff)) ? state.staff.length : 0
+        });
+        return false;
+      }
       setDriveSyncVisualState('idle', 'Chưa có dữ liệu trên Drive');
       setDriveBanner('⚠️ Chưa có file <code>CHKN_Core_Latest.json</code> trên Drive. Hãy bấm <b>Đẩy dữ liệu lên Drive</b> từ máy chính trước.', 'warn');
       return false;
+    }
+    if (!bypassAntiWipe) {
+      const wipeRisk = detectDangerousRemoteWipe(pulled.data);
+      if (wipeRisk) {
+        triggerAntiWipeAlert({
+          ...wipeRisk,
+          remoteData: pulled.data,
+          remoteUpdatedAt: pulled.data.updatedAt || ''
+        });
+        return false;
+      }
     }
     await applyCoreSyncPayload(pulled.data);
 
@@ -855,6 +892,7 @@ async function pullAllFromDrive(opts = {}) {
     driveCfg.pendingLocalSync = false;
     driveCfg.pendingLocalEditedAt = '';
     drivePendingConflict = null;
+    driveAntiWipeAlert = null;
     driveDeferredRemoteCore = null;
     persistDriveCfg();
     setDriveSyncVisualState('idle', `Đã cập nhật từ Drive lúc ${driveCfg.lastSyncAt}`);
@@ -879,6 +917,12 @@ function quickDriveSyncAction() {
   if (!isDriveBridgeConfigured()) {
     switchTab('sync');
     showToast('Hãy dán Web App URL & Mã PIN để kích hoạt đồng bộ Google Drive', 'warn');
+    return;
+  }
+  if (driveAntiWipeAlert) {
+    switchTab('sync');
+    const b = document.getElementById('driveAntiWipeBanner');
+    if (b) b.scrollIntoView({ behavior: 'smooth', block: 'center' });
     return;
   }
   if (drivePendingConflict) {
@@ -1939,6 +1983,15 @@ async function syncWithDriveAuto(trigger = 'auto', opts = {}) {
     }
     return { ok: false, status: 'offline' };
   }
+  if (driveAntiWipeAlert) {
+    setDriveSyncVisualState('anti-wipe', 'Lá chắn chống xóa trắng đang tạm dừng tự đồng bộ');
+    if (forceManual) {
+      switchTab('sync');
+      const b = document.getElementById('driveAntiWipeBanner');
+      if (b) b.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    return { ok: false, status: 'anti-wipe' };
+  }
   if (drivePendingConflict) {
     setDriveSyncVisualState('conflict', 'Cần chọn bản dữ liệu chuẩn');
     if (forceManual) openDriveConflictModal();
@@ -1965,6 +2018,16 @@ async function syncWithDriveAuto(trigger = 'auto', opts = {}) {
     const remoteMediaHash = meta.mediaHash || '';
     const remoteTemplateHash = meta.templateHash || '';
     const remoteDeviceLabel = meta.deviceLabel || '';
+
+    // 0. Lá chắn chống xóa trắng: Trước đó đã từng đồng bộ với Drive, nay file Core trên Drive bỗng biến mất!
+    if (!remoteUpdatedAt && driveCfg.lastRemoteCoreUpdatedAt && !isLocalDataEmpty()) {
+      triggerAntiWipeAlert({
+        kind: 'drive-missing',
+        localRecs: Array.isArray(records) ? records.length : 0,
+        localStaff: (state && Array.isArray(state.staff)) ? state.staff.length : 0
+      });
+      return { ok: false, status: 'anti-wipe' };
+    }
 
     // 1. Máy đang TRỐNG hoàn toàn -> luôn tự kéo đủ Core + Media + Biểu mẫu đơn vị từ Drive về
     if (isLocalDataEmpty()) {
@@ -2058,6 +2121,19 @@ async function syncWithDriveAuto(trigger = 'auto', opts = {}) {
           return { ok: true, action: 'aligned' };
         }
 
+        // Lá chắn chống xóa trắng: chặn tự kéo nếu bản trên Drive bị rỗng hoặc tụt giảm bất thường >= 50%
+        const wipeRisk = detectDangerousRemoteWipe(pulled.data);
+        if (wipeRisk) {
+          triggerAntiWipeAlert({
+            ...wipeRisk,
+            remoteData: pulled.data,
+            remoteUpdatedAt: pulled.data.updatedAt || remoteUpdatedAt,
+            remoteMediaHash,
+            remoteTemplateHash
+          });
+          return { ok: false, status: 'anti-wipe' };
+        }
+
         // Cả 2 thiết bị cùng có thay đổi -> mở hộp thoại bảo vệ dữ liệu
         if (driveCfg.pendingLocalSync) {
           enterDriveConflictState({
@@ -2142,7 +2218,9 @@ async function syncWithDriveAuto(trigger = 'auto', opts = {}) {
         const coreWire = await wrapPayloadForDrive(core, {
           updatedAt: core.updatedAt,
           deviceLabel: core.deviceLabel,
-          coreHash: core.coreHash
+          coreHash: core.coreHash,
+          recCount: Array.isArray(core.records) ? core.records.length : 0,
+          staffCount: (core.schedSuite && Array.isArray(core.schedSuite.staff)) ? core.schedSuite.staff.length : 0
         });
         pushRes = await callDriveBridge(
           'pushCore',
@@ -2339,6 +2417,269 @@ function startDriveContinuousSync() {
       setDriveSyncVisualState(driveCfg.pendingLocalSync ? 'offline' : 'idle', 'Đang ngoại tuyến');
     });
   }
+  if (isDriveBridgeConfigured() && !emailBackupLoadedOnce) {
+    emailBackupLoadedOnce = true;
+    setTimeout(() => { refreshEmailBackupConfigUi(); }, 1800);
+  }
 }
+
+/* ==========================================================================
+   LÁ CHẮN CHỐNG XÓA TRẮNG KHI GOOGLE DRIVE GẶP SỰ CỐ (ANTI-WIPE GUARD)
+   ========================================================================== */
+function detectDangerousRemoteWipe(remoteData) {
+  if (!remoteData || typeof remoteData !== 'object') return null;
+  const localRecs = Array.isArray(records) ? records.length : 0;
+  const localStaff = (state && Array.isArray(state.staff)) ? state.staff.length : 0;
+  if (localRecs === 0 && localStaff === 0) return null;
+
+  const remoteRecs = Array.isArray(remoteData.records) ? remoteData.records.length : 0;
+  const remoteStaff = (remoteData.schedSuite && Array.isArray(remoteData.schedSuite.staff))
+    ? remoteData.schedSuite.staff.length : 0;
+
+  if (remoteRecs === 0 && remoteStaff === 0) {
+    return { kind: 'remote-empty', localRecs, localStaff, remoteRecs, remoteStaff };
+  }
+  const recDrop = localRecs >= 5 && remoteRecs <= Math.floor(localRecs * 0.5);
+  const staffDrop = localStaff >= 5 && remoteStaff <= Math.floor(localStaff * 0.5);
+  if (recDrop || staffDrop) {
+    return { kind: 'remote-drop', localRecs, localStaff, remoteRecs, remoteStaff };
+  }
+  return null;
+}
+
+function triggerAntiWipeAlert(info) {
+  driveAntiWipeAlert = info || { kind: 'drive-missing' };
+  if (driveAutoPushTimer) { clearTimeout(driveAutoPushTimer); driveAutoPushTimer = null; }
+  setDriveSyncVisualState('anti-wipe', 'Lá chắn chống xóa trắng đã tạm dừng tự đồng bộ để bảo vệ dữ liệu');
+
+  const txtEl = document.getElementById('driveAntiWipeText');
+  const btnAllowPull = document.getElementById('btnAntiWipeAllowPull');
+  const lRec = driveAntiWipeAlert.localRecs ?? (Array.isArray(records) ? records.length : 0);
+  const lStaff = driveAntiWipeAlert.localStaff ?? ((state && Array.isArray(state.staff)) ? state.staff.length : 0);
+  const rRec = driveAntiWipeAlert.remoteRecs ?? 0;
+  const rStaff = driveAntiWipeAlert.remoteStaff ?? 0;
+
+  let msgHtml = '';
+  if (driveAntiWipeAlert.kind === 'drive-missing') {
+    msgHtml =
+      `🚨 <b>Lá chắn chống xóa trắng: Phát hiện tệp dữ liệu trên Google Drive đã bị xóa hoặc biến mất!</b><br>` +
+      `Dữ liệu trên máy này vẫn còn <b>nguyên vẹn (${lRec} hồ sơ đào tạo · ${lStaff} nhân sự trực)</b>. ` +
+      `Hệ thống đã tạm dừng tự đồng bộ để bảo vệ máy bạn — bấm nút bên dưới để phục hồi lại Google Drive ngay (hoặc tải bản <code>.chknbackup</code> về máy).`;
+    if (btnAllowPull) btnAllowPull.hidden = true;
+  } else if (driveAntiWipeAlert.kind === 'remote-empty') {
+    msgHtml =
+      `🚨 <b>Lá chắn chống xóa trắng: Bản dữ liệu trên Google Drive đang bị TRỐNG (0 hồ sơ · 0 nhân sự)!</b><br>` +
+      `Hệ thống đã <b>chặn không kéo bản rỗng về đè lên máy bạn</b> (máy đang có <b>${lRec} hồ sơ · ${lStaff} nhân sự</b>). ` +
+      `Hãy bấm <b>"Phục hồi lại Google Drive từ máy này"</b> để đẩy lại dữ liệu chuẩn lên Drive.`;
+    if (btnAllowPull) btnAllowPull.hidden = true;
+  } else {
+    msgHtml =
+      `⚠️ <b>Lá chắn chống xóa trắng: Dữ liệu trên Google Drive bị tụt giảm bất thường!</b><br>` +
+      `Trên Drive chỉ còn <b>${rRec} hồ sơ · ${rStaff} nhân sự</b>, trong khi máy này đang có <b>${lRec} hồ sơ · ${lStaff} nhân sự</b>. ` +
+      `Hệ thống đã tạm dừng tự đồng bộ để tránh mất dữ liệu — hãy chọn giữ bản trên máy để phục hồi Drive, hoặc chỉ tải bản Drive nếu bạn thực sự chủ động xóa.`;
+    if (btnAllowPull) btnAllowPull.hidden = false;
+  }
+
+  if (txtEl) txtEl.innerHTML = msgHtml;
+  setDriveBanner(msgHtml, 'err');
+  updateDriveBadgesUi();
+  if (typeof showToast === 'function') {
+    showToast('🛡️ Lá chắn chống xóa trắng đã tạm dừng đồng bộ để bảo vệ dữ liệu trên máy bạn! Mở Tab 9 để xử lý.', 'warn');
+  }
+}
+
+async function recoverDriveFromLocalAfterAntiWipe() {
+  if (!confirm(
+    '♻️ Phục hồi lại Google Drive từ toàn bộ dữ liệu đang có trên máy này?\n\n' +
+    `• Hồ sơ đào tạo: ${records.length}\n` +
+    `• Nhân sự trực ca: ${state.staff.length}\n\n` +
+    'Hệ thống sẽ đẩy lại đủ cả Core + Ảnh thẻ 3×4 + Biểu mẫu đơn vị lên Drive và tạo ngay 1 bản sao lưu dự phòng.'
+  )) return;
+
+  driveAntiWipeAlert = null;
+  driveCfg.lastRemoteCoreUpdatedAt = '';
+  driveCfg.lastSyncedCoreHash = '';
+  driveCfg.lastMediaHash = '';
+  driveCfg.lastTemplateHash = '';
+  persistDriveCfg();
+  updateDriveBadgesUi();
+  const ok = await pushAllToDrive(true);
+  if (ok) {
+    refreshDriveBackupList();
+  }
+}
+
+async function forcePullRemoteDespiteAntiWipe() {
+  const a = driveAntiWipeAlert;
+  if (!a) return;
+  if (!confirm(
+    `⚠️ XÁC NHẬN TẢI BẢN TỪ GOOGLE DRIVE?\n\n` +
+    `Bản trên Drive chỉ có ${a.remoteRecs ?? 0} hồ sơ / ${a.remoteStaff ?? 0} nhân sự ` +
+    `(ít hơn nhiều so với máy hiện tại: ${a.localRecs ?? records.length} hồ sơ / ${a.localStaff ?? state.staff.length} nhân sự).\n\n` +
+    'Chỉ bấm OK nếu bạn CHẮC CHẮN mình đã chủ động xóa bớt nhân sự ở thiết bị khác.'
+  )) return;
+  driveAntiWipeAlert = null;
+  updateDriveBadgesUi();
+  await pullAllFromDrive({ bypassAntiWipe: true });
+}
+
+/* ==========================================================================
+   TỰ ĐỘNG GỬI BẢN SAO LƯU QUA EMAIL DỰ PHÒNG (TAB 9 -> BRIDGE v2.1)
+   ========================================================================== */
+let emailBackupLoadedOnce = false;
+
+function updateEmailBackupFormUi() {
+  const freqEl = document.getElementById('selEmailBackupFreq');
+  const wdWrap = document.getElementById('wrapEmailBackupWeekday');
+  if (freqEl && wdWrap) {
+    wdWrap.style.display = freqEl.value === 'weekly' ? '' : 'none';
+  }
+}
+
+function renderEmailBackupStatusUi(res) {
+  const bdg = document.getElementById('emailBackupBadge');
+  const stEl = document.getElementById('emailBackupStatusText');
+  const cfg = (res && res.config) || {};
+  const enabled = !!cfg.enabled;
+  const triggerCount = Number(res && res.triggerCount || 0);
+  const quota = typeof (res && res.remainingQuota) === 'number' ? res.remainingQuota : -1;
+
+  const chkEn = document.getElementById('chkEmailBackupEnabled');
+  const inpRec = document.getElementById('inpEmailBackupRecipients');
+  const selFreq = document.getElementById('selEmailBackupFreq');
+  const selWd = document.getElementById('selEmailBackupWeekday');
+  const selHr = document.getElementById('selEmailBackupHour');
+  const chkMed = document.getElementById('chkEmailBackupIncludeMedia');
+
+  if (chkEn) chkEn.checked = enabled;
+  if (inpRec && cfg.recipients !== undefined) inpRec.value = cfg.recipients || '';
+  if (selFreq && cfg.frequency) selFreq.value = cfg.frequency;
+  if (selWd && cfg.weekday) selWd.value = String(cfg.weekday);
+  if (selHr && cfg.hour !== undefined) selHr.value = String(cfg.hour);
+  if (chkMed) chkMed.checked = cfg.includeMedia !== false;
+  updateEmailBackupFormUi();
+
+  if (bdg) {
+    if (enabled && triggerCount > 0) {
+      bdg.textContent = 'Email: Đang bật tự động';
+      bdg.className = 'badge ok';
+    } else if (enabled) {
+      bdg.textContent = 'Email: Chờ kích hoạt';
+      bdg.className = 'badge warn';
+    } else {
+      bdg.textContent = 'Email: Đang tắt';
+      bdg.className = 'badge';
+    }
+  }
+  if (stEl) {
+    const freqMap = { daily: 'hàng ngày', weekly: 'hàng tuần', monthly: 'hàng tháng (mùng 1)' };
+    const wdMap = { 1: 'Thứ 2', 2: 'Thứ 3', 3: 'Thứ 4', 4: 'Thứ 5', 5: 'Thứ 6', 6: 'Thứ 7', 7: 'Chủ Nhật' };
+    const parts = [];
+    if (enabled) {
+      const when = cfg.frequency === 'weekly'
+        ? `${wdMap[cfg.weekday] || 'Chủ Nhật'} lúc ${pad2(cfg.hour ?? 20)}:00`
+        : `${freqMap[cfg.frequency] || 'định kỳ'} lúc ${pad2(cfg.hour ?? 20)}:00`;
+      parts.push(`✅ Tự động gửi <b>${when}</b> tới <code>${esc(cfg.recipients || '')}</code>`);
+    } else {
+      parts.push('⏸️ Tự động gửi Email đang tắt.');
+    }
+    if (cfg.lastSentAt) {
+      parts.push(`Lần gửi gần nhất: <b>${esc(fmtSyncDateTime(cfg.lastSentAt))}</b>${cfg.lastSizeKB ? ` (${cfg.lastSizeKB} KB)` : ''}`);
+    } else if (cfg.lastStatus) {
+      parts.push(esc(cfg.lastStatus));
+    }
+    if (quota >= 0) parts.push(`Hạn mức Gmail hôm nay còn: <b>${quota}</b> email`);
+    stEl.innerHTML = parts.join(' · ');
+  }
+}
+
+async function refreshEmailBackupConfigUi() {
+  const stEl = document.getElementById('emailBackupStatusText');
+  updateEmailBackupFormUi();
+  if (!isDriveBridgeConfigured()) {
+    if (stEl) stEl.textContent = 'Kết nối Google Drive Bridge v2.1 để cài lịch tự động gửi sao lưu qua Email.';
+    return;
+  }
+  try {
+    const res = await callDriveBridge('getEmailBackupConfig');
+    renderEmailBackupStatusUi(res);
+  } catch (err) {
+    const msg = String(err && err.message || err);
+    if (stEl) {
+      stEl.innerHTML = msg.includes('Lệnh không hợp lệ')
+        ? '⚠️ Cầu nối <code>CHKN_Drive_Bridge.gs</code> trên Google Apps Script đang ở bản cũ — hãy dán mã <b>v2.1</b> mới nhất, Triển khai lại và cấp quyền gửi Email để dùng tính năng này.'
+        : `<span style="color:var(--err)">Không tải được cấu hình Email: ${esc(msg)}</span>`;
+    }
+  }
+}
+
+async function saveEmailBackupConfigUi() {
+  if (!isDriveBridgeConfigured()) return alert('Hãy kết nối Google Drive ở trên trước.');
+  const enabled = !!document.getElementById('chkEmailBackupEnabled')?.checked;
+  const recipients = (document.getElementById('inpEmailBackupRecipients')?.value || '').trim();
+  const frequency = document.getElementById('selEmailBackupFreq')?.value || 'weekly';
+  const weekday = Number(document.getElementById('selEmailBackupWeekday')?.value || 7);
+  const hour = Number(document.getElementById('selEmailBackupHour')?.value || 20);
+  const includeMedia = !!document.getElementById('chkEmailBackupIncludeMedia')?.checked;
+
+  if (enabled && !recipients) {
+    return alert('Vui lòng nhập ít nhất 1 địa chỉ Email nhận sao lưu (VD: gmailphu@gmail.com).');
+  }
+  const btn = document.getElementById('btnSaveEmailBackup');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await callDriveBridge('setEmailBackupConfig', {
+      enabled, recipients, frequency, weekday, hour, includeMedia
+    });
+    renderEmailBackupStatusUi(res);
+    if (typeof showToast === 'function') {
+      showToast(enabled ? '✅ Đã bật lịch tự động gửi sao lưu qua Email!' : 'Đã tắt lịch gửi sao lưu qua Email.');
+    }
+  } catch (err) {
+    const msg = String(err && err.message || err);
+    if (msg.includes('Lệnh không hợp lệ')) {
+      alert('Cầu nối CHKN_Drive_Bridge.gs trên Google Apps Script đang ở bản cũ.\nHãy copy mã CHKN_Drive_Bridge.gs (v2.1) mới nhất, dán vào script.google.com rồi Triển khai (Deploy) lại!');
+    } else if (/permission|quyền|MailApp/i.test(msg)) {
+      alert('Google Apps Script chưa được cấp quyền gửi Email.\nHãy mở script.google.com → chọn hàm emailBackupTrigger → bấm Run (Chạy) 1 lần để cấp quyền gửi Email, rồi lưu lại!');
+    } else {
+      alert('Lỗi lưu lịch gửi Email: ' + msg);
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function sendEmailBackupNowUi() {
+  if (!isDriveBridgeConfigured()) return alert('Hãy kết nối Google Drive ở trên trước.');
+  const recipients = (document.getElementById('inpEmailBackupRecipients')?.value || '').trim();
+  const includeMedia = !!document.getElementById('chkEmailBackupIncludeMedia')?.checked;
+  if (!recipients) {
+    return alert('Vui lòng nhập địa chỉ Email nhận sao lưu trước khi bấm gửi.');
+  }
+  const btn = document.getElementById('btnSendEmailBackupNow');
+  const stEl = document.getElementById('emailBackupStatusText');
+  if (btn) btn.disabled = true;
+  if (stEl) stEl.textContent = '⏳ Đang đóng gói bản sao lưu và gửi qua Email...';
+  try {
+    const res = await callDriveBridge('sendEmailBackupNow', { recipients, includeMedia });
+    if (typeof showToast === 'function') {
+      showToast(`📨 Đã gửi bản sao lưu ${res.fileName} (${res.sizeKB} KB) tới ${(res.recipients || []).join(', ')}!`);
+    }
+    await refreshEmailBackupConfigUi();
+  } catch (err) {
+    const msg = String(err && err.message || err);
+    if (stEl) stEl.innerHTML = `<span style="color:var(--err)">❌ ${esc(msg)}</span>`;
+    if (msg.includes('Lệnh không hợp lệ')) {
+      alert('Cầu nối CHKN_Drive_Bridge.gs trên Google Apps Script đang ở bản cũ (chưa có v2.1). Hãy cập nhật mã Bridge và Triển khai lại!');
+    } else if (/permission|quyền|MailApp/i.test(msg)) {
+      alert('Google Apps Script chưa được cấp quyền gửi Email.\nHãy mở script.google.com → bấm Run hàm emailBackupTrigger 1 lần để bấm "Cho phép" quyền gửi Email!');
+    } else {
+      alert('Lỗi gửi email sao lưu: ' + msg);
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 
 

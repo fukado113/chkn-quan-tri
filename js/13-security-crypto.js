@@ -650,7 +650,7 @@ async function exportFullRecoveryKit(opts = {}) {
 
 async function importFullRecoveryKitObject(rawObj, opts = {}) {
   let kit = rawObj;
-  if (kit && kit.__chknEnc) {
+  const resolveDecOpts = () => {
     let pass = opts && opts.passphrase ? opts.passphrase : '';
     let recKey = opts && opts.recoveryKey ? opts.recoveryKey : '';
     if (!activeDekBytes && !pass && !recKey && typeof prompt === 'function') {
@@ -660,10 +660,29 @@ async function importFullRecoveryKitObject(rawObj, opts = {}) {
         pass = '';
       }
     }
-    kit = await decryptPayloadEnvelope(rawObj, { passphrase: pass, recoveryKey: recKey, adoptToSession: true });
+    return { passphrase: pass, recoveryKey: recKey, adoptToSession: true };
+  };
+
+  if (kit && kit.type === 'chkn_email_bundle_v1' && kit.core) {
+    const unwrapLayer = async (layer) => {
+      if (!layer) return null;
+      if (layer.__chknEnc) return decryptPayloadEnvelope(layer, resolveDecOpts());
+      return layer;
+    };
+    kit = {
+      type: 'chkn_recovery_kit_v2',
+      core: await unwrapLayer(kit.core),
+      media: await unwrapLayer(kit.media),
+      template: await unwrapLayer(kit.template)
+    };
+  } else if (kit && kit.__chknEnc) {
+    kit = await decryptPayloadEnvelope(rawObj, resolveDecOpts());
   }
-  if (!kit || kit.type !== 'chkn_recovery_kit_v2' || !kit.core) {
+  if (!kit || (kit.type !== 'chkn_recovery_kit_v2' && kit.type !== 'chkn_core_sync_v1') || (!kit.core && !Array.isArray(kit.records))) {
     throw new Error('Tệp không phải Gói Khôi phục Toàn phần CHKN hợp lệ.');
+  }
+  if (kit.type === 'chkn_core_sync_v1') {
+    kit = { type: 'chkn_recovery_kit_v2', core: kit, media: null, template: null };
   }
   await applyCoreSyncPayload(kit.core);
   let mediaCount = 0;

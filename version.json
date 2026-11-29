@@ -1,5 +1,5 @@
 {
-  "version": "2.2.9",
-  "build": "2026-11-29.15",
-  "notes": "Khắc phục tràn màn hình trên điện thoại, ghi nhớ thiết bị tin cậy (chỉ hỏi mật khẩu khi đổi máy khác) và thêm mở khóa bằng Vân tay / Khuôn mặt (WebAuthn)"
+  "version": "2.3.0",
+  "build": "2026-11-29.16",
+  "notes": "Tự động gửi sao lưu qua Email dự phòng & Lá chắn chống xóa trắng khi Drive gặp sự cố"
 }
