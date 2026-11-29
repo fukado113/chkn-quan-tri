@@ -1,5 +1,5 @@
 {
-  "version": "2.0.0",
-  "build": "2026-11-28.11",
-  "notes": "Nâng cấp toàn diện giao diện chuẩn Appllama HIG (Light/Dark, SVG Icons, Segmented Controls, Mobile Sheet)"
+  "version": "2.0.1",
+  "build": "2026-11-29.1",
+  "notes": "Khắc phục lỗi tràn bảng đè nút Xác nhận & Lịch sử trong Hộp thư Quyết định trên PC"
 }

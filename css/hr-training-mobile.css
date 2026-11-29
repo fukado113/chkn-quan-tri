@@ -131,24 +131,24 @@
   color:var(--tx);
   line-height:1.5;
 }
-.hr-mod .table-wrap, .hr-modal .table-wrap{
-  overflow-x:auto;
+.table-wrap, .hr-mod .table-wrap, .hr-modal .table-wrap, .cmd-modal-box .table-wrap{
+  overflow:auto;
   background:var(--sf);
   border:1px solid var(--ln);
   border-radius:var(--radius-md);
 }
-.hr-mod td.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:nowrap}
+td.mono, .hr-mod td.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:nowrap}
 .pill.expired{background:var(--bad-soft);color:var(--bad)}
 .pill.soon{background:var(--warn-soft);color:var(--warn)}
 .pill.valid{background:var(--ok-soft);color:var(--ok)}
 .pill.new-tag{background:var(--acs);color:var(--ac)}
 .pill.none{background:var(--sf-3);color:var(--mu)}
-.hr-mod .grid-2, .hr-modal .grid-2{
+.hr-mod .grid-2, .hr-modal .grid-2, .cmd-modal-box .grid-2{
   display:grid;
   grid-template-columns:repeat(auto-fit,minmax(240px,1fr));
   gap:10px 12px;
 }
-.hr-mod .field label, .hr-modal .field label{
+.hr-mod .field label, .hr-modal .field label, .cmd-modal-box .field label{
   display:block;
   font-size:12px;
   font-weight:600;
@@ -156,7 +156,8 @@
   margin-bottom:4px;
 }
 .hr-mod .field input, .hr-mod .field select, .hr-mod .field textarea,
-.hr-modal .field input, .hr-modal .field select, .hr-modal .field textarea{width:100%}
+.hr-modal .field input, .hr-modal .field select, .hr-modal .field textarea,
+.cmd-modal-box .field input, .cmd-modal-box .field select, .cmd-modal-box .field textarea{width:100%}
 .hr-mod .progress-wrap{
   margin-top:10px;
   background:var(--sf-2);
@@ -513,17 +514,17 @@ tr.hr-row-selected td{background:rgba(220,38,38,.06) !important}
   position:fixed;inset:0;z-index:120;background:rgba(15,23,42,.52);
   backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);
   display:none;align-items:flex-start;justify-content:center;
-  padding:52px 14px 20px;overflow-y:auto;
+  padding:28px 16px 20px;overflow-y:auto;
 }
 .cmd-modal-bd.open{display:flex}
 .cmd-modal-box{
   width:100%;max-width:740px;background:var(--sf);border:1px solid var(--ln);
   border-radius:var(--radius-lg);box-shadow:var(--shadow-lg);
-  overflow:hidden;display:flex;flex-direction:column;max-height:86vh;
+  overflow:hidden;display:flex;flex-direction:column;max-height:90vh;
   animation:modalIn var(--dur-med) var(--ease);
 }
 .cmd-modal-hd{
-  padding:14px 18px;border-bottom:1px solid var(--ln);display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:14px 18px;border-bottom:1px solid var(--ln);display:flex;align-items:center;justify-content:space-between;gap:12px;
 }
 .cmd-modal-body{padding:16px 18px;overflow-y:auto;flex:1}
 .qs-input{
@@ -544,8 +545,25 @@ tr.hr-row-selected td{background:rgba(220,38,38,.06) !important}
 
 /* Inbox decision cards (Locked single accent — zero rogue purple) */
 .inbox-item-card{
-  border:1px solid var(--ln);border-radius:var(--radius-md);padding:13px 14px;
-  background:var(--sf-2);margin-bottom:12px;display:flex;flex-direction:column;gap:10px;
+  border:1px solid var(--ln);border-radius:var(--radius-lg);padding:16px;
+  background:var(--sf-2);margin-bottom:14px;display:flex;flex-direction:column;gap:12px;
+}
+.inbox-matches-wrap{
+  max-height:min(44vh, 360px);
+  overflow:auto;
+  position:relative;
+}
+.inbox-code-inp{
+  background:var(--sf) !important;
+  border:1px solid var(--ln) !important;
+  border-radius:var(--radius-xs) !important;
+  padding:5px 8px !important;
+  min-height:32px !important;
+  width:100%;
+}
+.inbox-code-inp:focus{
+  border-color:var(--teal) !important;
+  box-shadow:0 0 0 3px var(--teal-soft);
 }
 .inbox-new-badge{
   display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:var(--radius-pill);

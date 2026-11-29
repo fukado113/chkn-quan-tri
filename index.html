@@ -115,7 +115,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.0.0</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.0.1</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -1379,21 +1379,21 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
 
 <!-- MODAL HỘP THƯ QUYẾT ĐỊNH ĐÀO TẠO TỰ ĐỘNG (05_HopThu_QuyetDinh_DaoTao) -->
 <div class="cmd-modal-bd" id="inboxModal" onclick="if(event.target===this) closeInboxModal()">
-  <div class="cmd-modal-box" style="max-width:860px" role="dialog" aria-modal="true" aria-label="Hộp thư Quyết định đào tạo tự động">
+  <div class="cmd-modal-box" style="max-width:960px" role="dialog" aria-modal="true" aria-label="Hộp thư Quyết định đào tạo tự động">
     <div class="cmd-modal-hd">
-      <div>
+      <div style="min-width:0;flex:1">
         <strong style="display:inline-flex;align-items:center;gap:8px"><svg class="ico" aria-hidden="true"><use href="#i-inbox"/></svg>Hộp thư Quyết định Đào tạo Tự động</strong>
         <div class="small muted">Thả PDF / Ảnh chụp / Word / Excel vào <code>05_HopThu_QuyetDinh_DaoTao</code> trên Google Drive — tự đọc, đối chiếu nhân sự &amp; tự tạo môn mới.</div>
       </div>
-      <div class="row center" style="gap:6px;flex-wrap:wrap">
-        <label class="btn sm teal" title="Tải ngay file Quyết định từ máy/điện thoại vào thư mục 05_HopThu_QuyetDinh_DaoTao">
+      <div class="row center" style="gap:6px;flex-wrap:wrap;flex-shrink:0">
+        <label class="btn sm" title="Tải ngay file Quyết định từ máy/điện thoại vào thư mục 05_HopThu_QuyetDinh_DaoTao">
           <svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>Thả file QĐ
           <input type="file" id="inpInboxDirectUpload" accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.xls" hidden />
         </label>
         <button type="button" class="btn sm primary" onclick="scanDriveInboxNow({ openModalOnFound: false })" title="Quét ngay các file vừa tải lên Google Drive"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg>Quét ngay</button>
         <button type="button" class="btn sm" onclick="scanDriveInboxNow({ openModalOnFound: false, forceRescan: true })" title="Chạy OCR lại toàn bộ file đang chờ trong thư mục Drive"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>OCR lại</button>
         <button type="button" class="btn sm" onclick="openDriveScanSettingsFromInbox()" title="Cài chu kỳ hoặc khung giờ tự động quét Drive"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-clock"/></svg>Cài giờ</button>
-        <button type="button" class="btn sm ghost" onclick="closeInboxModal()">✕</button>
+        <button type="button" class="btn sm ghost" onclick="closeInboxModal()" aria-label="Đóng">✕</button>
       </div>
     </div>
     <div class="cmd-modal-body">
@@ -1559,7 +1559,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();openTrainingHistoryModal()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-clock"/></svg></span><span><span class="qa-t">Lịch sử cập nhật ĐT (<span class="tr-hist-count-badge">0</span>)</span><span class="qa-s">Xem ai vừa cập nhật &amp; xóa nhanh</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('radar')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-alert"/></svg></span><span><span class="qa-t">8. Radar hết hạn</span><span class="qa-s">Theo dõi quá hạn/sắp hạn</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('sync')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-cloud"/></svg></span><span><span class="qa-t">9. Drive &amp; Sao lưu</span><span class="qa-s">Đồng bộ &amp; cấu hình PIN</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.0.0</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.0.1</span></span></button>
       </div>
     </div>
   </div>
