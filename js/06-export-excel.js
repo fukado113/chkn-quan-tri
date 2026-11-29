@@ -260,16 +260,18 @@ function buildScheduleSheetsForExport(){
     return out;
   };
 
+  const roleLbl = p => (typeof formatStaffRoleBadge === 'function' ? formatStaffRoleBadge(p) : (GROUP_SHORT[p.group] || p.group || 'NV'));
+
   const fmtShiftLines = (d, sIdx) => {
     const eff = getEffectiveShiftRoster(d, sIdx);
     const mainIds = new Set(eff.mainMembers.map(p => p.id));
     const merged = sortStaffByRank([...eff.mainMembers, ...eff.subPersons.filter(p => !mainIds.has(p.id))]);
     return groupByStationLines(merged, p => p.station || '', p => {
       if (!mainIds.has(p.id)){
-        return { t: `+ ${staffDisplayName(p)} (${GROUP_SHORT[p.group]}${p.atv ? '·ATV' : ''}, TC)`, red: true };
+        return { t: `+ ${staffDisplayName(p)} (${roleLbl(p)}${p.atv ? '·ATV' : ''}, TC)`, red: true };
       }
       const absCode = eff.absentMap.get(p.id);
-      return { t: `- ${staffDisplayName(p)} (${GROUP_SHORT[p.group]}${p.atv ? '·ATV' : ''})${absCode ? ` [Vắng: ${absCode}]` : ''}` };
+      return { t: `- ${staffDisplayName(p)} (${roleLbl(p)}${p.atv ? '·ATV' : ''})${absCode ? ` [Vắng: ${absCode}]` : ''}` };
     });
   };
 
@@ -277,7 +279,7 @@ function buildScheduleSheetsForExport(){
     const info = getRestTeamRoster(d, (d.teams?.[teamIdx] ?? teamIdx) + 1);
     return groupByStationLines(info.items, it => it.person.station || '', ({ person: p, leaveCode, tcShifts }) => {
       const status = tcShifts.length ? ` [→ TC Ca ${tcShifts.join('+')}]` : (leaveCode ? ` [${leaveCode}]` : '');
-      return { t: `- ${staffDisplayName(p)} (${GROUP_SHORT[p.group]}${p.atv ? '·ATV' : ''})${status}` };
+      return { t: `- ${staffDisplayName(p)} (${roleLbl(p)}${p.atv ? '·ATV' : ''})${status}` };
     });
   };
   const toRich = lines => lines.map((ln, i) => ({ t: ln.t + (i < lines.length - 1 ? '\n' : ''), red: !!ln.red }));

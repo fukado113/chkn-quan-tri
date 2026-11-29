@@ -1,5 +1,5 @@
 {
-  "version": "2.2.6",
-  "build": "2026-11-29.12",
-  "notes": "Bỏ chế độ xem 'Tất cả' ở Tab 1, hiển thị rộng rãi từng Tổ 1–4 với 2 cột Trạm 1 / Trạm 2 kéo thả mượt"
+  "version": "2.2.7",
+  "build": "2026-11-29.13",
+  "notes": "Gắn chuyên môn Tổ trưởng (TT·NV / TT·LX) và bắt buộc tăng cường cùng chức danh (ưu tiên Tổ trưởng cùng chức danh, không có thì lấy NV/LX cùng chức danh)"
 }

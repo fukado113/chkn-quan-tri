@@ -129,11 +129,36 @@ function getRestTeamRoster(dayObj, teamNum){
   return { teamNum, members, items, totalCount: members.length, restingCount, tcOutCount, leaveCount };
 }
 
+/* Chức danh chuyên môn thực tế khi chia tăng cường:
+ * - CB: Cán bộ cấp đội (chỉ thay bằng CB)
+ * - LX / NV: đúng chức danh LX hoặc NV
+ * - TT (Tổ trưởng): gắn thêm chuyên môn p.ttRole ('LX' hoặc 'NV') để tăng cường đúng chức danh */
+function getEffectiveDutyRole(p){
+  if (!p) return '';
+  if (p.group === 'CB') return 'CB';
+  if (p.group === 'LX') return 'LX';
+  if (p.group === 'NV') return 'NV';
+  if (p.group === 'TT'){
+    const tr = String(p.ttRole || '').toUpperCase();
+    if (tr === 'LX' || tr === 'NV') return tr;
+    return '';
+  }
+  return '';
+}
+
+function formatStaffRoleBadge(p){
+  if (!p) return '';
+  const base = (typeof GROUP_SHORT !== 'undefined' && GROUP_SHORT[p.group]) ? GROUP_SHORT[p.group] : (p.group || 'NV');
+  if (p.group === 'TT'){
+    const tr = String(p.ttRole || '').toUpperCase();
+    if (tr === 'LX' || tr === 'NV') return `TT·${tr}`;
+  }
+  return base;
+}
+
 function planSingleShift(main, pool, iso, shiftIdx, load, lastSubDate, blocked24hSet, minH, cfg){
   const absent = main.filter(p => getLeaveOnDate(p.id, iso));
   const used = new Set(), subs = [], handledAbsent = new Set();
-  const presentMain = main.filter(p => !getLeaveOnDate(p.id, iso));
-  let presentAtvCount = presentMain.filter(p => p.atv).length;
 
   const sortCands = arr => arr.sort((x, y) =>
     (load[x.id] || 0) - (load[y.id] || 0) ||
@@ -142,43 +167,56 @@ function planSingleShift(main, pool, iso, shiftIdx, load, lastSubDate, blocked24
   );
 
   const pickCandidate = (absentPerson, why, allowRelaxAtv) => {
-    const filterPool = ({ matchGroup = true, requireAtv = false, avoidAtv = false, strict24h = true }) => sortCands(pool.filter(p => {
+    const baseFilter = ({ predicate, requireAtv = false, avoidAtv = false, strict24h = true }) => sortCands(pool.filter(p => {
       if (used.has(p.id) || getLeaveOnDate(p.id, iso)) return false;
       if (strict24h && blocked24hSet && blocked24hSet.has(p.id)) return false;
-      if (matchGroup && p.group !== absentPerson.group) return false;
+      if (predicate && !predicate(p)) return false;
       if (requireAtv && !p.atv) return false;
       if (avoidAtv && p.atv) return false;
       return true;
     }));
 
-    const isLeader = absentPerson.group === 'CB' || absentPerson.group === 'TT';
     const wantAtv = !!(absentPerson.atv && cfg.forceATV);
-    let cands = [];
-
-    if (wantAtv){
-      // Bước 1: đúng nhóm + có ATVSV
-      cands = filterPool({ matchGroup: true, requireAtv: true, avoidAtv: false, strict24h: cfg.no24h });
-      // Bước 2: nếu người vắng là CB/TT kiêm ATVSV mà tổ nguồn không có CB/TT kiêm ATVSV → vẫn lấy CB/TT cùng nhóm (không bỏ trống chỉ huy/Tổ trưởng!)
-      if (!cands.length && isLeader){
-        cands = filterPool({ matchGroup: true, requireAtv: false, avoidAtv: false, strict24h: cfg.no24h });
-      }
-      // Bước 3: nếu là LX/NV kiêm ATVSV mà tổ nguồn không có ATVSV cùng nhóm:
-      // - nếu ca vẫn còn ATVSV khác đang trực → lấy người cùng nhóm;
-      // - nếu ca mất hết ATVSV → ưu tiên lấy ATVSV ở nhóm khác (NV/LX) để giữ ATVSV cho ca.
-      if (!cands.length && !isLeader){
-        if (presentAtvCount > 0){
-          cands = filterPool({ matchGroup: true, requireAtv: false, avoidAtv: false, strict24h: cfg.no24h });
-        } else {
-          cands = filterPool({ matchGroup: false, requireAtv: true, avoidAtv: false, strict24h: cfg.no24h });
-          if (!cands.length) cands = filterPool({ matchGroup: true, requireAtv: false, avoidAtv: false, strict24h: cfg.no24h });
+    const tryPredicate = (predicate, allowAtvFallbackForNormal) => {
+      if (wantAtv){
+        let res = baseFilter({ predicate, requireAtv: true, avoidAtv: false, strict24h: cfg.no24h });
+        if (!res.length){
+          res = baseFilter({ predicate, requireAtv: false, avoidAtv: false, strict24h: cfg.no24h });
         }
+        return res;
+      }
+      let res = baseFilter({ predicate, requireAtv: false, avoidAtv: true, strict24h: cfg.no24h });
+      if (!res.length && allowAtvFallbackForNormal){
+        res = baseFilter({ predicate, requireAtv: false, avoidAtv: false, strict24h: cfg.no24h });
+      }
+      return res;
+    };
+
+    let cands = [];
+    if (absentPerson.group === 'CB'){
+      // Ngoại lệ Cán bộ cấp đội: luôn thay bằng CB
+      cands = tryPredicate(p => p.group === 'CB', true);
+    } else if (absentPerson.group === 'TT'){
+      const ttDuty = getEffectiveDutyRole(absentPerson); // 'LX' | 'NV' | ''
+      if (ttDuty){
+        // Ưu tiên 1: Tổ trưởng của tổ nguồn có CÙNG chuyên môn (TT·LX thay TT·LX, TT·NV thay TT·NV)
+        cands = tryPredicate(p => p.group === 'TT' && getEffectiveDutyRole(p) === ttDuty, true);
+        // Ưu tiên 2: Nhân sự (LX hoặc NV) có CÙNG chuyên môn (bắt buộc cùng chức danh)
+        if (!cands.length){
+          cands = tryPredicate(p => p.group === ttDuty, allowRelaxAtv && cfg.flexATV);
+        }
+      } else {
+        // Trường hợp Tổ trưởng chưa gắn chuyên môn LX/NV: fallback giữ logic lấy TT
+        cands = tryPredicate(p => p.group === 'TT', true);
       }
     } else {
-      // Bước 1: chuẩn (đúng nhóm, tránh dùng ATVSV nếu bù người thường, chống thông 24h)
-      cands = filterPool({ matchGroup: true, requireAtv: false, avoidAtv: true, strict24h: cfg.no24h });
-      // Bước 2: nếu bật cho phép ATVSV bù quân số thường (hoặc là CB/TT) khi hết người thường cùng nhóm
-      if (!cands.length && (allowRelaxAtv || isLeader) && (cfg.flexATV || isLeader)){
-        cands = filterPool({ matchGroup: true, requireAtv: false, avoidAtv: false, strict24h: cfg.no24h });
+      // LX hoặc NV: BẮT BUỘC tăng cường người CÙNG chức danh (LX thay LX, NV thay NV)
+      const targetRole = absentPerson.group; // 'LX' | 'NV'
+      // Ưu tiên 1: nhân sự cùng nhóm (LX/NV)
+      cands = tryPredicate(p => p.group === targetRole, allowRelaxAtv && cfg.flexATV);
+      // Ưu tiên 2 (dự phòng): Tổ trưởng có cùng chuyên môn nếu hết nhân viên cùng nhóm
+      if (!cands.length){
+        cands = tryPredicate(p => p.group === 'TT' && getEffectiveDutyRole(p) === targetRole, true);
       }
     }
 
@@ -187,7 +225,6 @@ function planSingleShift(main, pool, iso, shiftIdx, load, lastSubDate, blocked24
       used.add(chosen.id);
       load[chosen.id] = (load[chosen.id] || 0) + 1;
       lastSubDate[chosen.id] = iso;
-      if (chosen.atv) presentAtvCount++;
     }
     subs.push({ aPid: absentPerson.id, rPid: chosen ? chosen.id : null, why, manual: false });
     return !!chosen;
@@ -197,7 +234,9 @@ function planSingleShift(main, pool, iso, shiftIdx, load, lastSubDate, blocked24
   absent.forEach(a => {
     if ((a.group === 'CB' && cfg.forceCB) || a.group === 'TT' || (a.atv && cfg.forceATV)){
       handledAbsent.add(a.id);
-      const why = (a.group === 'CB' && cfg.forceCB) ? 'Cán bộ' : (a.group === 'TT' ? 'Tổ trưởng' : 'ATVSV');
+      const why = (a.group === 'CB' && cfg.forceCB)
+        ? 'Cán bộ'
+        : (a.group === 'TT' ? (getEffectiveDutyRole(a) ? `Tổ trưởng (${getEffectiveDutyRole(a)})` : 'Tổ trưởng') : 'ATVSV');
       pickCandidate(a, why, true);
     }
   });

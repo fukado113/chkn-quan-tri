@@ -808,7 +808,9 @@ function renderTeamBoard(shown, leaveDaysOf){
     const renderMemberRow = (p, idx, showStationPill = false) => {
       const lvD = leaveDaysOf(p.id);
       const grp = GROUP_SHORT[p.group] || 'NV';
+      const roleDisp = typeof formatStaffRoleBadge === 'function' ? formatStaffRoleBadge(p) : grp;
       const st = p.station || '';
+      const ttR = String(p.ttRole || '').toUpperCase();
       return `<div class="tm-row ${p.active ? '' : 'inactive'}" data-pid="${p.id}" draggable="true">
         <div class="tm-main">
           <span class="tm-drag-grip" title="Kéo thả để chuyển Trạm 1 / Trạm 2 hoặc sang Tổ khác" aria-hidden="true">⋮⋮</span>
@@ -816,7 +818,7 @@ function renderTeamBoard(shown, leaveDaysOf){
           <div class="tm-info">
             <div class="tm-name-line">
               <span class="tm-name" data-editstaff="${p.id}" title="Bấm để chỉnh sửa thông tin">${esc(p.name)}</span>
-              <span class="grp-badge g-${esc(grp)}">${esc(grp)}</span>
+              <span class="grp-badge g-${esc(grp)}">${esc(roleDisp)}</span>
               ${p.atv ? '<span class="tm-atv">ATVSV</span>' : ''}
               ${showStationPill && st ? `<span class="pill">${esc(st)}</span>` : ''}
               ${lvD ? `<span class="pill warn">Vắng ${lvD} ngày</span>` : ''}
@@ -829,6 +831,10 @@ function renderTeamBoard(shown, leaveDaysOf){
           </div>
         </div>
         <div class="tm-actions">
+          ${p.group === 'TT' ? `<span class="st-quick-btns" role="group" aria-label="Chuyên môn Tổ trưởng" title="Gắn chuyên môn Tổ trưởng (NV hoặc LX) để chia tăng cường đúng chức danh">
+            <button type="button" class="st-qbtn q1${ttR === 'NV' ? ' active' : ''}" data-quickttrole="${p.id}:NV" title="Tổ trưởng chuyên môn Nhân viên (NV)">NV</button>
+            <button type="button" class="st-qbtn q2${ttR === 'LX' ? ' active' : ''}" data-quickttrole="${p.id}:LX" title="Tổ trưởng chuyên môn Lái xe (LX)">LX</button>
+          </span>` : ''}
           ${t >= 1 && t <= 4 ? `<span class="st-quick-btns" role="group" aria-label="Chọn nhanh trạm">
             <button type="button" class="st-qbtn q1${st === 'Trạm 1' ? ' active' : ''}" data-quickstation="${p.id}:Trạm 1" title="Gán vào Trạm 1">T1</button>
             <button type="button" class="st-qbtn q2${st === 'Trạm 2' ? ' active' : ''}" data-quickstation="${p.id}:Trạm 2" title="Gán vào Trạm 2">T2</button>
@@ -1241,6 +1247,8 @@ function renderScheduleTab(){
     </div>`).join('');
   };
 
+  const roleBadgeTxt = p => (typeof formatStaffRoleBadge === 'function' ? formatStaffRoleBadge(p) : (GROUP_SHORT[p.group] || p.group || 'NV'));
+
   const renderShiftCell = (d, sIdx) => {
     const sh = d.shifts[sIdx];
     const eff = getEffectiveShiftRoster(d, sIdx);
@@ -1249,7 +1257,8 @@ function renderScheduleTab(){
 
     const formatMemberLine = (p, isAbs, absCode, isSub) => {
       const cls = (isAbs ? 'abs' : (isSub ? 'sub sub-red' : '')) + hlCls(p);
-      const role = isSub ? `– ${GROUP_SHORT[p.group]} (TC)` : `– ${GROUP_SHORT[p.group]}`;
+      const rb = roleBadgeTxt(p);
+      const role = isSub ? `– ${rb} (TC)` : `– ${rb}`;
       return `<li class="${cls.trim()}">${isSub ? '+ ' : ''}${esc(staffDisplayName(p))} <span class="m-role">${role}</span>${fmtBadges(p)}${isAbs ? `<span class="m-code">${esc(absCode)}</span>` : ''}</li>`;
     };
 
@@ -1298,13 +1307,14 @@ function renderScheduleTab(){
       it => it.person.station || '',
       ({ person: p, leaveCode, tcShifts }) => {
         const hCls = hlCls(p);
+        const rb = roleBadgeTxt(p);
         if (tcShifts.length){
-          return `<li class="${('tc-out' + hCls).trim()}">${esc(staffDisplayName(p))} <span class="m-role">– ${GROUP_SHORT[p.group]}</span>${fmtBadges(p)}<span class="m-tc">→ TC Ca ${esc(tcShifts.join('+'))}</span></li>`;
+          return `<li class="${('tc-out' + hCls).trim()}">${esc(staffDisplayName(p))} <span class="m-role">– ${rb}</span>${fmtBadges(p)}<span class="m-tc">→ TC Ca ${esc(tcShifts.join('+'))}</span></li>`;
         }
         if (leaveCode){
-          return `<li class="${('abs' + hCls).trim()}">${esc(staffDisplayName(p))} <span class="m-role">– ${GROUP_SHORT[p.group]}</span>${fmtBadges(p)}<span class="m-code">${esc(leaveCode)}</span></li>`;
+          return `<li class="${('abs' + hCls).trim()}">${esc(staffDisplayName(p))} <span class="m-role">– ${rb}</span>${fmtBadges(p)}<span class="m-code">${esc(leaveCode)}</span></li>`;
         }
-        return `<li class="${hCls.trim()}">${esc(staffDisplayName(p))} <span class="m-role">– ${GROUP_SHORT[p.group]}</span>${fmtBadges(p)}</li>`;
+        return `<li class="${hCls.trim()}">${esc(staffDisplayName(p))} <span class="m-role">– ${rb}</span>${fmtBadges(p)}</li>`;
       }
     );
 
@@ -1914,6 +1924,10 @@ function removeStaffById(pid){
   return true;
 }
 
+function syncEsTtRoleVisibility(){
+  const wrap = $('#esTtRoleWrap');
+  if (wrap) wrap.hidden = ($('#esGroup')?.value !== 'TT');
+}
 let esGroupManual = false;
 function openStaffEditModal(pid = null, defaultTeam = null){
   const modal = $('#staffEditModal');
@@ -1927,6 +1941,7 @@ function openStaffEditModal(pid = null, defaultTeam = null){
     $('#esCode').value = p.code || '';
     $('#esTitle').value = p.title || '';
     $('#esGroup').value = p.group || 'NV';
+    if ($('#esTtRole')) $('#esTtRole').value = p.ttRole || '';
     $('#esTeam').value = String(Number(p.team) || 0);
     $('#esStation').value = p.station || '';
     $('#esAtv').checked = !!p.atv;
@@ -1944,12 +1959,14 @@ function openStaffEditModal(pid = null, defaultTeam = null){
     $('#esCode').value = '';
     $('#esTitle').value = 'NV Khẩn nguy cứu hỏa';
     $('#esGroup').value = 'NV';
+    if ($('#esTtRole')) $('#esTtRole').value = '';
     $('#esTeam').value = String(Number(t) || 0);
     $('#esStation').value = '';
     $('#esAtv').checked = false;
     $('#esActive').checked = true;
     $('#btnEsDelete').hidden = true;
   }
+  syncEsTtRoleVisibility();
   $('#esSyncRecord').checked = true;
   modal.classList.add('open');
   setTimeout(() => $('#esName')?.focus(), 40);
@@ -1960,9 +1977,10 @@ function closeStaffEditModal(){
 $('#esTitle')?.addEventListener('input', e => {
   if (!esGroupManual) {
     $('#esGroup').value = classifyRole(e.target.value);
+    syncEsTtRoleVisibility();
   }
 });
-$('#esGroup')?.addEventListener('change', () => { esGroupManual = true; });
+$('#esGroup')?.addEventListener('change', () => { esGroupManual = true; syncEsTtRoleVisibility(); });
 
 function saveStaffEditModal(e){
   if (e) e.preventDefault();
@@ -1972,6 +1990,7 @@ function saveStaffEditModal(e){
   const code = ($('#esCode').value || '').trim();
   const title = ($('#esTitle').value || '').trim();
   const group = $('#esGroup').value || classifyRole(title);
+  const ttRole = group === 'TT' ? ($('#esTtRole')?.value || '') : '';
   const team = Number($('#esTeam').value) || 0;
   const station = $('#esStation').value || '';
   const atv = $('#esAtv').checked;
@@ -1986,13 +2005,14 @@ function saveStaffEditModal(e){
       target.code = code;
       target.title = title;
       target.group = group;
+      target.ttRole = ttRole;
       target.team = team;
       target.station = station;
       target.atv = atv;
       target.active = active;
     }
   } else {
-    target = { id: uid(), code, name, title, group, team, station, atv, active, codes: [], phase: -1, hist: [] };
+    target = { id: uid(), code, name, title, group, ttRole, team, station, atv, active, codes: [], phase: -1, hist: [] };
     state.staff.push(target);
   }
 
@@ -2381,6 +2401,18 @@ $('#hrStats').addEventListener('click', e => {
   renderHrTab();
 });
 $('#hrTeamBoard')?.addEventListener('click', e => {
+  const ttBtn = e.target.closest('[data-quickttrole]');
+  if (ttBtn) {
+    const [pidStr, roleVal] = String(ttBtn.dataset.quickttrole || '').split(':');
+    const p = state.staff.find(x => x.id === Number(pidStr));
+    if (!p) return;
+    const nextRole = (p.ttRole === roleVal) ? '' : roleVal;
+    p.ttRole = nextRole;
+    saveState();
+    renderAll();
+    showToast(`Đã gắn chuyên môn Tổ trưởng ${p.name}: ${nextRole ? 'TT·' + nextRole : 'Chưa gán'}`);
+    return;
+  }
   const qsBtn = e.target.closest('[data-quickstation]');
   if (qsBtn) {
     const [pidStr, stVal] = String(qsBtn.dataset.quickstation || '').split(':');
