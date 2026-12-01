@@ -638,10 +638,10 @@ table.grid.att-team-colored tbody tr td.sticky-col{
   .modal-f{border-radius:0;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
   .toast-wrap{left:14px;right:14px;bottom:calc(72px + env(safe-area-inset-bottom,0px));align-items:center}
   .toast{max-width:100%}
-  .cal-day{min-height:74px;padding:4px}
-  .cal-shift-pill{font-size:10px;padding:2px 4px}
-  .cal-shift-pill .cal-sh-lbl{display:none}
-  .cal-mini-tag{font-size:9px;padding:1px 3px}
+  .sched-cal-grid{min-width:600px}
+  .cal-day{min-height:84px;padding:5px}
+  .cal-shift-pill{font-size:10.5px;padding:2px 5px}
+  .cal-mini-tag{font-size:9.5px;padding:1px 4px}
 }
 
 

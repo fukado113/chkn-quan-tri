@@ -115,7 +115,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.5.1</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.6.0</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -556,7 +556,8 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
       <div class="toolbar-strip no-print">
         <div class="row center" style="gap:10px;flex-wrap:wrap">
           <div class="seg" role="group" aria-label="Chế độ xem lịch trực">
-            <button type="button" id="btnSchedViewTable" aria-pressed="true" onclick="setSchedViewMode('table')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-list"/></svg>Bảng chi tiết</button>
+            <button type="button" id="btnSchedViewTable" aria-pressed="true" onclick="setSchedViewMode('table')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-list"/></svg>Bảng đầy đủ</button>
+            <button type="button" id="btnSchedViewCards" aria-pressed="false" onclick="setSchedViewMode('cards')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-grid"/></svg>Thẻ dọc</button>
             <button type="button" id="btnSchedViewCal" aria-pressed="false" onclick="setSchedViewMode('calendar')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-calendar"/></svg>Lịch tháng</button>
           </div>
           <label class="chk small"><input type="checkbox" id="chkShowRoster" checked> Hiển thị đầy đủ nhân sự</label>
@@ -1990,7 +1991,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();openTrainingHistoryModal()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-clock"/></svg></span><span><span class="qa-t">Lịch sử cập nhật ĐT (<span class="tr-hist-count-badge">0</span>)</span><span class="qa-s">Xem ai vừa cập nhật &amp; hoàn tác</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('radar')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-alert"/></svg></span><span><span class="qa-t">8. Theo dõi hạn chứng chỉ</span><span class="qa-s">Lọc quá hạn / sắp hết hạn</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('sync')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-cloud"/></svg></span><span><span class="qa-t">9. Lưu trữ &amp; Bảo mật</span><span class="qa-s">Drive, Email sao lưu &amp; Khóa</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.5.1</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.6.0</span></span></button>
       </div>
     </div>
   </div>

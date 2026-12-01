@@ -675,7 +675,13 @@ function openImportScheduleModal(opts = {}){
 function switchTab(tabId){
   const cleanId = String(tabId || '').replace(/^tab-/, '');
   state.activeTab = cleanId;
-  $$('nav.tabs button[role="tab"]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === cleanId)));
+  $$('nav.tabs button[role="tab"]').forEach(b => {
+    const sel = b.dataset.tab === cleanId;
+    b.setAttribute('aria-selected', String(sel));
+    if (sel && typeof window !== 'undefined' && window.innerWidth <= 768 && b.scrollIntoView) {
+      try { b.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); } catch (_) {}
+    }
+  });
   const primaryMobile = new Set(['dash', 'sched', 'att', 'search']);
   $$('#mobileBottomNav button[data-mtab]').forEach(b => {
     const mt = b.dataset.mtab;
@@ -1458,11 +1464,15 @@ function renderScheduleTab(){
 let schedViewMode = 'table';
 
 function setSchedViewMode(mode) {
-  schedViewMode = mode === 'calendar' ? 'calendar' : 'table';
+  schedViewMode = (mode === 'calendar' || mode === 'cards') ? mode : 'table';
   const bT = document.getElementById('btnSchedViewTable');
+  const bD = document.getElementById('btnSchedViewCards');
   const bC = document.getElementById('btnSchedViewCal');
   if (bT) bT.setAttribute('aria-pressed', String(schedViewMode === 'table'));
+  if (bD) bD.setAttribute('aria-pressed', String(schedViewMode === 'cards'));
   if (bC) bC.setAttribute('aria-pressed', String(schedViewMode === 'calendar'));
+  const tbl = document.getElementById('tblSched');
+  if (tbl) tbl.classList.toggle('mobile-cards-mode', schedViewMode === 'cards');
   renderScheduleTab();
 }
 

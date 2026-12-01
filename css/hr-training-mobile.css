@@ -739,19 +739,45 @@ tr.hr-row-selected td{background:rgba(220,38,38,.06) !important}
   .dash-grid{grid-template-columns:1fr}
   .drive-cfg-grid{grid-template-columns:1fr}
 }
+@media (min-width:769px){
+  #btnSchedViewCards{display:none}
+}
 @media (max-width:768px){
-  body{padding-bottom:calc(76px + env(safe-area-inset-bottom, 0px))}
-  .top-in,main{padding-left:12px;padding-right:12px}
+  body{padding-bottom:calc(72px + env(safe-area-inset-bottom, 0px))}
+  .top-in,main{padding-left:8px;padding-right:8px}
   .brand-text p{display:none}
   .brand-text h1{font-size:15px}
-  .qs-trigger{min-width:44px;min-height:44px;padding:0 11px;justify-content:center}
+  .qs-trigger{min-width:40px;min-height:40px;padding:0 10px;justify-content:center}
   .qs-trigger .qs-txt,.qs-trigger .qs-kbd{display:none}
-  nav.tabs{display:none !important}
-  .mobile-bnav{display:flex;height:calc(62px + env(safe-area-inset-bottom, 0px))}
-  .mobile-bnav button{min-height:52px;font-size:11px;gap:3px}
-  .card{padding:14px;gap:12px}
+
+  /* Hiển thị ĐẦY ĐỦ tất cả 10 phân hệ trên điện thoại dạng dải vuốt ngang mượt */
+  nav.tabs{
+    display:flex !important;
+    flex-wrap:nowrap !important;
+    overflow-x:auto !important;
+    -webkit-overflow-scrolling:touch;
+    gap:4px !important;
+    padding:6px 0 8px !important;
+    scrollbar-width:none;
+    border-top:1px solid var(--ln);
+    margin-top:6px;
+  }
+  nav.tabs::-webkit-scrollbar{display:none}
+  nav.tabs .nav-group{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:4px;flex-shrink:0}
+  nav.tabs .nav-group-label,nav.tabs .nav-divider{display:none !important}
+  nav.tabs button[role="tab"]{
+    flex:0 0 auto;
+    white-space:nowrap;
+    padding:6px 10px !important;
+    min-height:36px !important;
+    font-size:12.5px !important;
+  }
+
+  .mobile-bnav{display:flex;height:calc(60px + env(safe-area-inset-bottom, 0px))}
+  .mobile-bnav button{min-height:50px;font-size:11px;gap:3px}
+  .card{padding:11px 10px;gap:10px}
   .seg{flex-wrap:wrap;width:100%}
-  .seg button{flex:1;min-height:40px;text-align:center}
+  .seg button{flex:1;min-height:38px;text-align:center;font-size:12.5px}
   .duty-today-grid,.quick-act-grid,.ocr-dropzone-grid{grid-template-columns:1fr}
   .cmd-modal-bd,.hr-modal-backdrop{padding:0;align-items:flex-end}
   .cmd-modal-box,.hr-modal{
@@ -773,15 +799,22 @@ tr.hr-row-selected td{background:rgba(220,38,38,.06) !important}
     flex-shrink:0;
   }
 
-  /* Chuẩn vùng chạm tối thiểu 44px cho thao tác ngón cái chuẩn HIG */
-  button,.btn,.file-btn,.f-pill{min-height:44px}
-  .btn.sm{min-height:38px;padding:6px 11px}
-  .btn.icon-btn{width:44px;height:44px}
-  input:not([type=checkbox]):not([type=radio]),select{min-height:44px;font-size:15px}
+  /* Chuẩn vùng chạm thoải mái, không làm phình nút quá cỡ */
+  button,.btn,.file-btn,.f-pill{min-height:40px}
+  .btn.sm{min-height:36px;padding:5px 10px;font-size:12.5px}
+  .btn.icon-btn{width:40px;height:40px}
+  input:not([type=checkbox]):not([type=radio]),select{min-height:42px;font-size:15px}
 
-  /* Bảng Chấm công (Tab 3): Thu gọn cột tên cố định để thấy nhiều ngày hơn */
+  /* Mọi khung bảng trên điện thoại đều cuộn ngang mượt để thấy 100% cột & không mất hàng */
+  .sc,.table-wrap,#attGridWrap,#schedCalendarWrap{
+    overflow-x:auto !important;
+    -webkit-overflow-scrolling:touch;
+    max-width:100%;
+  }
+
+  /* Bảng Chấm công (Tab 3): Cố định cột tên gọn gàng để xem nhiều ngày hơn */
   table.grid th.sticky-col,table.grid td.sticky-col{
-    min-width:126px !important;
+    min-width:124px !important;
     max-width:136px !important;
     padding:5px 7px !important;
     overflow:hidden;
@@ -789,23 +822,65 @@ tr.hr-row-selected td{background:rgba(220,38,38,.06) !important}
     font-size:11.5px;
   }
 
-  /* Bảng Lịch trực 4 Tổ (Tab 2): Chuyển từng ngày thành Thẻ trực 2 cột trên điện thoại */
-  #tab-sched .sc{border:0;background:transparent;overflow:visible}
-  table.sched-tbl,table.sched-tbl tbody{display:block;width:100%}
-  table.sched-tbl thead{display:none}
-  table.sched-tbl tbody tr{
+  /* Bảng Lịch trực 4 Tổ (Tab 2): MẶC ĐỊNH HIỂN THỊ FULL BẢNG CHUẨN PC (vuốt ngang mượt + cố định cột Ngày) */
+  #tab-sched .sc{
+    border:1px solid var(--ln);
+    border-radius:var(--radius-md);
+    background:var(--sf);
+    overflow-x:auto !important;
+  }
+  table.sched-tbl:not(.mobile-cards-mode){
+    width:max-content;
+    min-width:100%;
+    border-collapse:separate;
+    border-spacing:0;
+  }
+  table.sched-tbl:not(.mobile-cards-mode) th:first-child,
+  table.sched-tbl:not(.mobile-cards-mode) td:first-child{
+    position:sticky;
+    left:0;
+    z-index:3;
+    background:var(--sf);
+    min-width:74px;
+    max-width:86px;
+    box-shadow:2px 0 6px rgba(15,23,42,.08);
+  }
+  table.sched-tbl:not(.mobile-cards-mode) thead th:first-child{
+    z-index:4;
+    background:var(--sf-2);
+  }
+  table.sched-tbl:not(.mobile-cards-mode) th:nth-child(2),
+  table.sched-tbl:not(.mobile-cards-mode) th:nth-child(3),
+  table.sched-tbl:not(.mobile-cards-mode) th:nth-child(4),
+  table.sched-tbl:not(.mobile-cards-mode) th:nth-child(5),
+  table.sched-tbl:not(.mobile-cards-mode) td:nth-child(2),
+  table.sched-tbl:not(.mobile-cards-mode) td:nth-child(3),
+  table.sched-tbl:not(.mobile-cards-mode) td:nth-child(4),
+  table.sched-tbl:not(.mobile-cards-mode) td:nth-child(5){
+    min-width:215px;
+  }
+  table.sched-tbl:not(.mobile-cards-mode) td.note-cell,
+  table.sched-tbl:not(.mobile-cards-mode) th:nth-child(6){
+    min-width:200px;
+  }
+
+  /* Chế độ Thẻ dọc 1 cột (khi người dùng chủ động bấm nút "Thẻ dọc" ở Tab 2) */
+  table.sched-tbl.mobile-cards-mode,
+  table.sched-tbl.mobile-cards-mode tbody{display:block;width:100%}
+  table.sched-tbl.mobile-cards-mode thead{display:none}
+  table.sched-tbl.mobile-cards-mode tbody tr{
     display:grid;
-    grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-template-columns:1fr;
     gap:8px;
     background:var(--sf);
     border:1px solid var(--ln);
     border-radius:var(--radius-md);
-    padding:12px;
+    padding:10px;
     margin-bottom:10px;
     box-shadow:var(--shadow-xs);
   }
-  table.sched-tbl tbody tr.locked-row{border-color:var(--teal);background:var(--teal-soft)}
-  table.sched-tbl tbody td{
+  table.sched-tbl.mobile-cards-mode tbody tr.locked-row{border-color:var(--teal);background:var(--teal-soft)}
+  table.sched-tbl.mobile-cards-mode tbody td{
     display:block;
     border:0 !important;
     padding:8px 10px !important;
@@ -813,94 +888,66 @@ tr.hr-row-selected td{background:rgba(220,38,38,.06) !important}
     border-radius:var(--radius-sm);
     min-width:0 !important;
   }
-  table.sched-tbl tbody td:first-child,
-  table.sched-tbl tbody td.note-cell{
-    grid-column:1 / -1;
+  table.sched-tbl.mobile-cards-mode tbody td:first-child,
+  table.sched-tbl.mobile-cards-mode tbody td.note-cell{
     background:transparent;
     padding:2px 0 !important;
   }
-  table.sched-tbl tbody td:nth-child(2)::before,
-  table.sched-tbl tbody td:nth-child(3)::before,
-  table.sched-tbl tbody td:nth-child(4)::before,
-  table.sched-tbl tbody td:nth-child(5)::before{
+  table.sched-tbl.mobile-cards-mode tbody td:nth-child(2)::before,
+  table.sched-tbl.mobile-cards-mode tbody td:nth-child(3)::before,
+  table.sched-tbl.mobile-cards-mode tbody td:nth-child(4)::before,
+  table.sched-tbl.mobile-cards-mode tbody td:nth-child(5)::before{
     display:block;
-    font-size:10.5px;
+    font-size:11px;
     font-weight:800;
     text-transform:uppercase;
     margin-bottom:5px;
     letter-spacing:.04em;
   }
-  table.sched-tbl tbody td:nth-child(2)::before{content:"Ca Ngày · 06h–18h";color:var(--d-fg)}
-  table.sched-tbl tbody td:nth-child(3)::before{content:"Ca Đêm · 18h–06h";color:var(--n-fg)}
-  table.sched-tbl tbody td:nth-child(4)::before{content:"Ra ca · 06h";color:var(--r-fg)}
-  table.sched-tbl tbody td:nth-child(5)::before{content:"Ngày nghỉ · NB";color:var(--f-fg)}
-  .shift-box,.rest-box{min-width:0 !important}
+  table.sched-tbl.mobile-cards-mode tbody td:nth-child(2)::before{content:"Ca Ngày · 06h–18h";color:var(--d-fg)}
+  table.sched-tbl.mobile-cards-mode tbody td:nth-child(3)::before{content:"Ca Đêm · 18h–06h";color:var(--n-fg)}
+  table.sched-tbl.mobile-cards-mode tbody td:nth-child(4)::before{content:"Ra ca · 06h";color:var(--r-fg)}
+  table.sched-tbl.mobile-cards-mode tbody td:nth-child(5)::before{content:"Ngày nghỉ · NB";color:var(--f-fg)}
 
-  /* Responsive Card View cho bảng Hồ sơ Tab 5 */
-  #tab-search .table-wrap table{min-width:0 !important;width:100% !important}
-  #tab-search .table-wrap thead{display:none}
-  #tab-search .table-wrap tbody tr:not(.group-hdr-row){
-    display:grid;grid-template-columns:34px 1fr;gap:4px 8px;
-    padding:12px;margin-bottom:8px;border:1px solid var(--ln);
-    border-radius:var(--radius-md);background:var(--sf);
-  }
-  #tab-search .table-wrap tbody tr:not(.group-hdr-row) td{
-    border:0 !important;padding:2px 0 !important;grid-column:2;
-  }
-  #tab-search .table-wrap tbody tr:not(.group-hdr-row) td.hr-chk-col{
-    grid-column:1;grid-row:1 / span 6;padding-top:4px !important;
-  }
-  #tab-search .table-wrap tbody tr:not(.group-hdr-row) td.hr-col-stt{display:none}
-  #tab-search .table-wrap tbody tr.group-hdr-row td{display:block;width:100%}
-
-  /* Responsive Card View cho bảng đối chiếu kết quả OCR Tab 6 */
-  #ocrReviewSection .table-wrap{border:0;background:transparent}
-  #ocrReviewSection .table-wrap table{min-width:0 !important;width:100% !important}
-  #ocrReviewSection .table-wrap thead{display:none}
-  #ocrReviewSection .table-wrap tbody tr{
-    display:grid;
-    grid-template-columns:36px 1fr auto;
-    gap:6px 8px;
-    align-items:center;
-    padding:12px;
-    margin-bottom:10px;
-    background:var(--sf);
+  /* Tab 5 (Hồ sơ nhân sự A–Z): Hiển thị FULL bảng chuẩn đầy đủ cột + cố định cột Họ tên */
+  #tab-search .table-wrap{
     border:1px solid var(--ln);
     border-radius:var(--radius-md);
-    box-shadow:var(--shadow-xs);
+    background:var(--sf);
+    overflow-x:auto !important;
   }
-  #ocrReviewSection .table-wrap tbody td{
-    border:0 !important;
-    padding:2px 0 !important;
+  #tab-search .table-wrap table{
+    width:max-content !important;
+    min-width:780px !important;
   }
-  #ocrReviewSection .table-wrap tbody td:nth-child(1){grid-column:1;grid-row:1}
-  #ocrReviewSection .table-wrap tbody td:nth-child(4){grid-column:2;grid-row:1;font-weight:700}
-  #ocrReviewSection .table-wrap tbody td:nth-child(2){grid-column:3;grid-row:1;text-align:right}
-  #ocrReviewSection .table-wrap tbody td:nth-child(3){grid-column:2;grid-row:2;font-size:12px;color:var(--mu)}
-  #ocrReviewSection .table-wrap tbody td:nth-child(5){grid-column:3;grid-row:2;text-align:right}
-  #ocrReviewSection .table-wrap tbody td:nth-child(6){
-    grid-column:1 / -1;
-    grid-row:3;
-    margin-top:4px;
+  #tab-search .table-wrap thead{display:table-header-group !important}
+  #tab-search .table-wrap tbody tr:not(.group-hdr-row) td.hr-col-stt{display:table-cell !important}
+  #tab-search .table-wrap tbody td:nth-child(3),
+  #tab-search .table-wrap thead th:nth-child(3){
+    position:sticky;
+    left:0;
+    z-index:2;
+    background:var(--sf);
+    min-width:148px;
+    box-shadow:2px 0 6px rgba(15,23,42,.08);
   }
-  #ocrReviewSection .table-wrap tbody td:nth-child(6)::before{
-    content:"Mã khóa học riêng (sửa nếu OCR nhầm):";
-    display:block;
-    font-size:11px;
-    font-weight:600;
-    color:var(--mu);
-    margin-bottom:3px;
-  }
-  #ocrReviewSection .table-wrap tbody td:nth-child(7){
-    grid-column:1 / -1;
-    grid-row:4;
-    font-size:11.5px;
-    color:var(--tx-2);
+  #tab-search .table-wrap thead th:nth-child(3){
+    z-index:3;
     background:var(--sf-2);
-    padding:6px 8px !important;
-    border-radius:var(--radius-sm);
   }
 
+  /* Tab 6 (Đọc Quyết định đào tạo): Hiển thị FULL bảng đối chiếu có tiêu đề, cuộn ngang mượt */
+  #ocrReviewSection .table-wrap{
+    border:1px solid var(--ln);
+    border-radius:var(--radius-md);
+    background:var(--sf);
+    overflow-x:auto !important;
+  }
+  #ocrReviewSection .table-wrap table{
+    width:max-content !important;
+    min-width:680px !important;
+  }
+  #ocrReviewSection .table-wrap thead{display:table-header-group !important}
   .ocr-rotate-btns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
 }
 
