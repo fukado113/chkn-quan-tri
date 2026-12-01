@@ -1,5 +1,5 @@
 {
-  "version": "2.3.2",
-  "build": "2026-12-01.2",
-  "notes": "Xuất Excel Lịch trực: tô màu in đậm Trạm 1 / Trạm 2 và bỏ số lượng trực mỗi trạm"
+  "version": "2.4.0",
+  "build": "2026-12-01.3",
+  "notes": "Thêm phân khu Thông tin Tổng hợp (A–Z) trong Tab 5: nạp mọi file Excel/Word/PDF/Ảnh vào hồ sơ cá nhân & Xuất File Thông tin Cá nhân (Excel tick cột, Word .docx kèm ảnh 3×4, In A4/PDF)"
 }

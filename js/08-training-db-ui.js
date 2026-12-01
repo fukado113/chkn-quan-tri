@@ -1045,6 +1045,7 @@ function renderHrCardItem(rawRec) {
 }
 
 function renderMainTable() {
+  if (typeof renderInfoHubStats === 'function') renderInfoHubStats();
   const tbody = document.getElementById('tableBody');
   const tblWrap = document.getElementById('hrTableWrap');
   const cardsGrid = document.getElementById('hrCardsGrid');
