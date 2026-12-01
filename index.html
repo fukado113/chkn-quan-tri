@@ -73,17 +73,13 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="btn sb-toggle-btn" id="btnToggleSidebar" onclick="toggleDesktopSidebar()" title="Thu gọn / Mở rộng thanh điều hướng trái" aria-label="Thu gọn hoặc mở rộng menu trái">
           <svg class="ico" aria-hidden="true"><use href="#i-menu"/></svg>
         </button>
-        <div class="brand" style="cursor:pointer" onclick="switchTab('dash')" title="Về màn hình Tổng quan">
-          <div class="brand-mark" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 2L4 5v6c0 5.25 3.4 9.74 8 11 4.6-1.26 8-5.75 8-11V5l-8-3z"/>
-              <path d="M12 8v5"/>
-              <path d="M9.5 11.5L12 14l2.5-2.5"/>
-            </svg>
+        <div class="brand" style="cursor:pointer" onclick="switchTab('dash')" title="Về Bảng điều hành">
+          <div class="brand-mark" aria-hidden="true" style="padding:0;overflow:hidden;background:transparent">
+            <img src="./icons/icon-192.png" alt="Logo Đội CHKN" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block" />
           </div>
           <div class="brand-text">
             <h1>Quản trị Đội CHKN</h1>
-            <p>Lịch trực 4 tổ · Chấm công Mẫu 1·2·3 · Hồ sơ Đào tạo · Đồng bộ Google Drive</p>
+            <p>Lịch trực 4 tổ · Bảng chấm công · Hồ sơ nhân sự (A–Z) · Lưu trữ &amp; Bảo mật</p>
           </div>
         </div>
       </div>
@@ -119,7 +115,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.5.0</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.5.1</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -1994,7 +1990,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();openTrainingHistoryModal()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-clock"/></svg></span><span><span class="qa-t">Lịch sử cập nhật ĐT (<span class="tr-hist-count-badge">0</span>)</span><span class="qa-s">Xem ai vừa cập nhật &amp; hoàn tác</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('radar')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-alert"/></svg></span><span><span class="qa-t">8. Theo dõi hạn chứng chỉ</span><span class="qa-s">Lọc quá hạn / sắp hết hạn</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('sync')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-cloud"/></svg></span><span><span class="qa-t">9. Lưu trữ &amp; Bảo mật</span><span class="qa-s">Drive, Email sao lưu &amp; Khóa</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.5.0</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.5.1</span></span></button>
       </div>
     </div>
   </div>

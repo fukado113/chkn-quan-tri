@@ -40,14 +40,14 @@
       "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
     },
     {
-      "name": "Hồ sơ Nhân sự & Đào tạo",
-      "short_name": "Hồ sơ ĐT",
+      "name": "Hồ sơ nhân sự (A–Z)",
+      "short_name": "Hồ sơ A–Z",
       "url": "./index.html#search",
       "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
     },
     {
-      "name": "Đồng bộ Drive & Bảo mật",
-      "short_name": "Drive & Bảo mật",
+      "name": "Lưu trữ & Bảo mật",
+      "short_name": "Lưu trữ",
       "url": "./index.html#sync",
       "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
     }
