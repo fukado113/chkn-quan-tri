@@ -1,0 +1,556 @@
+/* ==========================================================================
+   15. KÉT LƯU TRỮ AN TOÀN 3 TẦNG (CHỐNG MẤT DỮ LIỆU)
+       - Tầng 1: Bản sao IndexedDB bền vững (chkn_safety_vault_db) + Persistent Storage
+                 + Tự phục hồi nếu localStorage bị xóa/đầy 5MB
+       - Tầng 2: Tự động ghi file sao lưu xoay vòng 30 ngày ra thư mục thật trên Windows
+                 (File System Access API trên Chrome/Edge hoặc window.CHKN_NATIVE trên App .exe/.apk)
+       - Tầng 3: Liên kết trạng thái với đồng bộ Google Drive hiện có
+       * Không thay đổi định dạng dữ liệu cũ · Không chạm 11 tệp nghiệp vụ lõi.
+   ========================================================================== */
+'use strict';
+
+const SAFETY_VAULT_DB = 'chkn_safety_vault_db';
+const SAFETY_VAULT_VER = 1;
+const SAFETY_STORE_MIRROR = 'state_mirror';
+const SAFETY_STORE_HANDLES = 'fs_handles';
+const SAFETY_STORE_DAILY = 'daily_snapshots';
+const SAFETY_VAULT_MAX_DAYS = 30;
+const SAFETY_FOLDER_DEBOUNCE_MS = 2500;
+
+const safetyVaultState = {
+  dbReady: false,
+  persisted: null,
+  quotaUsedMB: 0,
+  quotaTotalMB: 0,
+  lastIdbMirrorAt: '',
+  lastQuotaError: false,
+  folderHandle: null,
+  folderName: '',
+  folderPermission: 'none', // none | prompt | granted | native
+  lastFolderBackupAt: '',
+  lastFolderError: '',
+  nativeMode: false,
+  folderDebounceTimer: null
+};
+
+function svNowLabel() {
+  try {
+    return new Date().toLocaleString('vi-VN', {
+      hour: '2-digit', minute: '2-digit', second: '2-digit',
+      day: '2-digit', month: '2-digit', year: 'numeric'
+    });
+  } catch (_) {
+    return new Date().toISOString();
+  }
+}
+
+function svDateKey(d = new Date()) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function openSafetyVaultDb() {
+  return new Promise(resolve => {
+    if (typeof indexedDB === 'undefined') return resolve(null);
+    try {
+      const req = indexedDB.open(SAFETY_VAULT_DB, SAFETY_VAULT_VER);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(SAFETY_STORE_MIRROR)) db.createObjectStore(SAFETY_STORE_MIRROR);
+        if (!db.objectStoreNames.contains(SAFETY_STORE_HANDLES)) db.createObjectStore(SAFETY_STORE_HANDLES);
+        if (!db.objectStoreNames.contains(SAFETY_STORE_DAILY)) db.createObjectStore(SAFETY_STORE_DAILY);
+      };
+      req.onsuccess = () => {
+        safetyVaultState.dbReady = true;
+        resolve(req.result);
+      };
+      req.onerror = () => resolve(null);
+    } catch (_) {
+      resolve(null);
+    }
+  });
+}
+
+function svIdbGet(db, storeName, key) {
+  return new Promise(resolve => {
+    if (!db) return resolve(null);
+    try {
+      const tx = db.transaction(storeName, 'readonly');
+      const req = tx.objectStore(storeName).get(key);
+      req.onsuccess = () => resolve(req.result ?? null);
+      req.onerror = () => resolve(null);
+    } catch (_) {
+      resolve(null);
+    }
+  });
+}
+
+function svIdbPut(db, storeName, key, val) {
+  return new Promise(resolve => {
+    if (!db) return resolve(false);
+    try {
+      const tx = db.transaction(storeName, 'readwrite');
+      tx.objectStore(storeName).put(val, key);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch (_) {
+      resolve(false);
+    }
+  });
+}
+
+function svIdbKeys(db, storeName) {
+  return new Promise(resolve => {
+    if (!db) return resolve([]);
+    try {
+      const tx = db.transaction(storeName, 'readonly');
+      const req = tx.objectStore(storeName).getAllKeys();
+      req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+      req.onerror = () => resolve([]);
+    } catch (_) {
+      resolve([]);
+    }
+  });
+}
+
+function svIdbDelete(db, storeName, key) {
+  return new Promise(resolve => {
+    if (!db) return resolve(false);
+    try {
+      const tx = db.transaction(storeName, 'readwrite');
+      tx.objectStore(storeName).delete(key);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch (_) {
+      resolve(false);
+    }
+  });
+}
+
+function buildSafetyBackupBundle(statePayload = null) {
+  const coreState = statePayload || (() => {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch (_) { return null; }
+  })();
+  const hrRecords = (typeof records !== 'undefined' && Array.isArray(records)) ? records : [];
+  const hrSubjects = (typeof subjects !== 'undefined' && Array.isArray(subjects)) ? subjects : [];
+  return {
+    schema: 'chkn-safety-vault-v1',
+    savedAt: new Date().toISOString(),
+    appVersion: (typeof APP_VERSION !== 'undefined' ? APP_VERSION : ''),
+    state: coreState,
+    training: {
+      recordsCount: hrRecords.length,
+      records: hrRecords,
+      subjects: hrSubjects
+    }
+  };
+}
+
+async function pruneOldDailySnapshotsInIdb(db) {
+  const keys = (await svIdbKeys(db, SAFETY_STORE_DAILY))
+    .map(k => String(k))
+    .filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k))
+    .sort();
+  while (keys.length > SAFETY_VAULT_MAX_DAYS) {
+    const oldest = keys.shift();
+    if (oldest) await svIdbDelete(db, SAFETY_STORE_DAILY, oldest);
+  }
+}
+
+async function mirrorStateToSafetyVault(payload, meta = {}) {
+  if (!payload || typeof payload !== 'object') return;
+  if (meta && meta.quotaError) {
+    safetyVaultState.lastQuotaError = true;
+  }
+  const db = await openSafetyVaultDb();
+  if (db) {
+    const nowIso = new Date().toISOString();
+    const ok = await svIdbPut(db, SAFETY_STORE_MIRROR, 'latest_state', {
+      savedAt: nowIso,
+      payload
+    });
+    if (ok) {
+      safetyVaultState.lastIdbMirrorAt = svNowLabel();
+      await svIdbPut(db, SAFETY_STORE_DAILY, svDateKey(), {
+        savedAt: nowIso,
+        payload
+      });
+      await pruneOldDailySnapshotsInIdb(db);
+    }
+  }
+  if (meta && meta.quotaError && typeof showToast === 'function') {
+    showToast('⚠️ Bộ nhớ localStorage (5MB) đã đầy — dữ liệu đã được lưu an toàn vào Két IndexedDB!', 'warn');
+  }
+  scheduleFolderBackupWrite();
+  renderStorageVaultStatusUi();
+}
+
+function scheduleFolderBackupWrite() {
+  const hasNative = !!(typeof window !== 'undefined' && window.CHKN_NATIVE && typeof window.CHKN_NATIVE.writeBackup === 'function');
+  const hasHandle = !!(safetyVaultState.folderHandle && safetyVaultState.folderPermission === 'granted');
+  if (!hasNative && !hasHandle) return;
+  clearTimeout(safetyVaultState.folderDebounceTimer);
+  safetyVaultState.folderDebounceTimer = setTimeout(() => {
+    syncWindowsFolderBackupNow(false).catch(() => {});
+  }, SAFETY_FOLDER_DEBOUNCE_MS);
+}
+
+async function verifyFolderHandlePermission(handle, askUser = false) {
+  if (!handle || typeof handle.queryPermission !== 'function') return 'none';
+  try {
+    const opts = { mode: 'readwrite' };
+    let perm = await handle.queryPermission(opts);
+    if (perm === 'granted') return 'granted';
+    if (askUser && typeof handle.requestPermission === 'function') {
+      perm = await handle.requestPermission(opts);
+      return perm;
+    }
+    return perm || 'prompt';
+  } catch (_) {
+    return 'none';
+  }
+}
+
+async function writeTextToDirFile(dirHandle, fileName, text) {
+  const fh = await dirHandle.getFileHandle(fileName, { create: true });
+  const writable = await fh.createWritable();
+  await writable.write(text);
+  await writable.close();
+}
+
+async function pruneOldDailyBackupFilesInFolder(dirHandle) {
+  if (!dirHandle || typeof dirHandle.entries !== 'function') return;
+  const dailyFiles = [];
+  try {
+    for await (const [name, handle] of dirHandle.entries()) {
+      if (handle && handle.kind === 'file' && /^CHKN_Backup_\d{4}-\d{2}-\d{2}\.json$/.test(name)) {
+        dailyFiles.push(name);
+      }
+    }
+    dailyFiles.sort();
+    while (dailyFiles.length > SAFETY_VAULT_MAX_DAYS) {
+      const oldest = dailyFiles.shift();
+      if (oldest && typeof dirHandle.removeEntry === 'function') {
+        await dirHandle.removeEntry(oldest).catch(() => {});
+      }
+    }
+  } catch (_) {}
+}
+
+async function pickWindowsBackupFolder() {
+  if (typeof window !== 'undefined' && window.CHKN_NATIVE && typeof window.CHKN_NATIVE.pickBackupFolder === 'function') {
+    try {
+      const res = await window.CHKN_NATIVE.pickBackupFolder();
+      if (res && res.folderName) {
+        safetyVaultState.nativeMode = true;
+        safetyVaultState.folderName = res.folderName;
+        safetyVaultState.folderPermission = 'native';
+        await syncWindowsFolderBackupNow(true);
+      }
+    } catch (err) {
+      if (typeof showToast === 'function') showToast('Không thể chọn thư mục: ' + (err.message || err), 'err');
+    }
+    renderStorageVaultStatusUi();
+    return;
+  }
+
+  if (typeof window === 'undefined' || typeof window.showDirectoryPicker !== 'function') {
+    if (typeof showToast === 'function') {
+      showToast('Trình duyệt này không hỗ trợ ghi trực tiếp thư mục (hỗ trợ Chrome/Edge trên Windows hoặc App Windows .exe). Dữ liệu vẫn đang được bảo vệ bằng IndexedDB + Google Drive.', 'warn');
+    }
+    return;
+  }
+
+  try {
+    const dirHandle = await window.showDirectoryPicker({ id: 'chkn-backup-folder', mode: 'readwrite' });
+    safetyVaultState.folderHandle = dirHandle;
+    safetyVaultState.folderName = dirHandle.name || 'Thư mục Windows';
+    safetyVaultState.folderPermission = 'granted';
+    safetyVaultState.lastFolderError = '';
+    const db = await openSafetyVaultDb();
+    if (db) await svIdbPut(db, SAFETY_STORE_HANDLES, 'win_backup_dir', dirHandle);
+    await syncWindowsFolderBackupNow(true);
+  } catch (err) {
+    if (err && err.name !== 'AbortError') {
+      safetyVaultState.lastFolderError = err.message || String(err);
+      if (typeof showToast === 'function') showToast('Lỗi chọn thư mục sao lưu: ' + safetyVaultState.lastFolderError, 'err');
+    }
+  }
+  renderStorageVaultStatusUi();
+}
+
+async function syncWindowsFolderBackupNow(manual = false) {
+  const bundle = buildSafetyBackupBundle();
+  const jsonText = JSON.stringify(bundle, null, 2);
+  const dailyName = `CHKN_Backup_${svDateKey()}.json`;
+
+  // 1. Ưu tiên cầu nối Native (App Windows Tauri .exe / App Android Capacitor .apk)
+  if (typeof window !== 'undefined' && window.CHKN_NATIVE && typeof window.CHKN_NATIVE.writeBackup === 'function') {
+    try {
+      const res = await window.CHKN_NATIVE.writeBackup({
+        latestFileName: 'CHKN_AutoBackup_Latest.json',
+        dailyFileName: dailyName,
+        content: jsonText,
+        maxDays: SAFETY_VAULT_MAX_DAYS
+      });
+      safetyVaultState.nativeMode = true;
+      safetyVaultState.folderPermission = 'native';
+      if (res && res.folderName) safetyVaultState.folderName = res.folderName;
+      safetyVaultState.lastFolderBackupAt = svNowLabel();
+      safetyVaultState.lastFolderError = '';
+      if (manual && typeof showToast === 'function') {
+        showToast(`✅ Đã ghi sao lưu an toàn vào bộ nhớ máy (${dailyName})`);
+      }
+      renderStorageVaultStatusUi();
+      return true;
+    } catch (err) {
+      safetyVaultState.lastFolderError = err.message || String(err);
+      if (manual && typeof showToast === 'function') showToast('Lỗi ghi sao lưu máy: ' + safetyVaultState.lastFolderError, 'err');
+      renderStorageVaultStatusUi();
+      return false;
+    }
+  }
+
+  // 2. Chế độ Chrome/Edge Windows (File System Access API)
+  if (!safetyVaultState.folderHandle) {
+    if (manual) await pickWindowsBackupFolder();
+    return false;
+  }
+
+  const perm = await verifyFolderHandlePermission(safetyVaultState.folderHandle, manual);
+  safetyVaultState.folderPermission = perm;
+  if (perm !== 'granted') {
+    if (manual && typeof showToast === 'function') {
+      showToast('Hãy bấm "Cho phép" khi trình duyệt hỏi quyền ghi vào thư mục sao lưu.', 'warn');
+    }
+    renderStorageVaultStatusUi();
+    return false;
+  }
+
+  try {
+    await writeTextToDirFile(safetyVaultState.folderHandle, 'CHKN_AutoBackup_Latest.json', jsonText);
+    await writeTextToDirFile(safetyVaultState.folderHandle, dailyName, jsonText);
+    await pruneOldDailyBackupFilesInFolder(safetyVaultState.folderHandle);
+    safetyVaultState.lastFolderBackupAt = svNowLabel();
+    safetyVaultState.lastFolderError = '';
+    if (manual && typeof showToast === 'function') {
+      showToast(`✅ Đã ghi file sao lưu vào thư mục "${safetyVaultState.folderName}" (${dailyName})`);
+    }
+    renderStorageVaultStatusUi();
+    return true;
+  } catch (err) {
+    safetyVaultState.lastFolderError = err.message || String(err);
+    if (manual && typeof showToast === 'function') {
+      showToast('Lỗi ghi file vào thư mục Windows: ' + safetyVaultState.lastFolderError, 'err');
+    }
+    renderStorageVaultStatusUi();
+    return false;
+  }
+}
+
+async function applySafetyBackupBundle(bundle) {
+  if (!bundle || typeof bundle !== 'object' || !bundle.state) {
+    throw new Error('Tệp sao lưu không hợp lệ hoặc thiếu dữ liệu lõi.');
+  }
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(bundle.state));
+  } catch (_) {}
+  if (typeof loadState === 'function') loadState();
+  if (bundle.training && Array.isArray(bundle.training.records) && typeof records !== 'undefined') {
+    records.length = 0;
+    bundle.training.records.forEach(r => records.push(r));
+    if (Array.isArray(bundle.training.subjects) && typeof subjects !== 'undefined') {
+      subjects.length = 0;
+      bundle.training.subjects.forEach(s => subjects.push(s));
+    }
+    if (typeof saveAllToDB === 'function') await saveAllToDB();
+  }
+  await mirrorStateToSafetyVault(bundle.state);
+  if (typeof renderAll === 'function') renderAll();
+  if (typeof renderDashboardTab === 'function') renderDashboardTab();
+}
+
+async function restoreFromWindowsBackupFolder() {
+  if (typeof window !== 'undefined' && window.CHKN_NATIVE && typeof window.CHKN_NATIVE.readLatestBackup === 'function') {
+    try {
+      const txt = await window.CHKN_NATIVE.readLatestBackup();
+      if (!txt) {
+        if (typeof showToast === 'function') showToast('Chưa có file sao lưu trong thư mục máy.', 'warn');
+        return;
+      }
+      if (!confirm('Khôi phục toàn bộ dữ liệu từ bản sao lưu mới nhất trên máy? Dữ liệu hiện tại trên màn hình sẽ được thay bằng bản sao lưu này.')) return;
+      await applySafetyBackupBundle(JSON.parse(txt));
+      if (typeof showToast === 'function') showToast('✅ Đã khôi phục dữ liệu thành công từ ổ đĩa!');
+    } catch (err) {
+      if (typeof showToast === 'function') showToast('Lỗi khôi phục: ' + (err.message || err), 'err');
+    }
+    return;
+  }
+
+  if (!safetyVaultState.folderHandle) {
+    if (typeof showToast === 'function') showToast('Hãy bấm "Chọn thư mục sao lưu Windows" trước.', 'warn');
+    return;
+  }
+  const perm = await verifyFolderHandlePermission(safetyVaultState.folderHandle, true);
+  safetyVaultState.folderPermission = perm;
+  if (perm !== 'granted') return;
+
+  try {
+    const fh = await safetyVaultState.folderHandle.getFileHandle('CHKN_AutoBackup_Latest.json');
+    const file = await fh.getFile();
+    const txt = await file.text();
+    const parsed = JSON.parse(txt);
+    if (!confirm(`Khôi phục dữ liệu từ "${safetyVaultState.folderName}/CHKN_AutoBackup_Latest.json" (lưu lúc ${parsed.savedAt || 'không rõ'})?`)) return;
+    await applySafetyBackupBundle(parsed);
+    if (typeof showToast === 'function') showToast('✅ Đã khôi phục toàn bộ dữ liệu từ thư mục ổ đĩa Windows!');
+  } catch (err) {
+    if (typeof showToast === 'function') showToast('Không đọc được bản sao lưu trong thư mục: ' + (err.message || err), 'err');
+  }
+  renderStorageVaultStatusUi();
+}
+
+async function restoreStateFromVaultIfMissing() {
+  let hasLocal = false;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw && raw.length > 10) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && (Array.isArray(parsed.staff) || parsed.schedDays)) {
+        hasLocal = true;
+      }
+    }
+  } catch (_) {}
+  if (hasLocal) return false;
+
+  const db = await openSafetyVaultDb();
+  if (!db) return false;
+  const mirrored = await svIdbGet(db, SAFETY_STORE_MIRROR, 'latest_state');
+  if (mirrored && mirrored.payload && typeof mirrored.payload === 'object') {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(mirrored.payload)); } catch (_) {}
+    if (typeof loadState === 'function') loadState();
+    if (typeof renderAll === 'function') renderAll();
+    if (typeof showToast === 'function') {
+      showToast('🛡️ Đã tự động phục hồi dữ liệu từ Két IndexedDB bền vững!', 'ok');
+    }
+    return true;
+  }
+  return false;
+}
+
+function renderStorageVaultStatusUi() {
+  const elT1 = document.getElementById('svTier1Text');
+  const elT2 = document.getElementById('svTier2Text');
+  const elT3 = document.getElementById('svTier3Text');
+  const elBadge = document.getElementById('svOverallBadge');
+  if (!elT1 && !elT2 && !elT3 && !elBadge) return;
+
+  if (elT1) {
+    const persTxt = safetyVaultState.persisted === true
+      ? 'Đã khóa bền vững (Persistent)'
+      : (safetyVaultState.persisted === false ? 'Chế độ chuẩn' : 'Đang kiểm tra');
+    const qTxt = safetyVaultState.quotaTotalMB > 0
+      ? ` · Dùng ${safetyVaultState.quotaUsedMB.toFixed(1)}/${Math.round(safetyVaultState.quotaTotalMB)} MB`
+      : '';
+    const lastTxt = safetyVaultState.lastIdbMirrorAt ? ` · Lưu lúc ${safetyVaultState.lastIdbMirrorAt}` : '';
+    elT1.textContent = `${persTxt}${qTxt}${lastTxt}`;
+  }
+
+  if (elT2) {
+    if (safetyVaultState.nativeMode) {
+      elT2.textContent = `App máy (${safetyVaultState.folderName || 'Bộ nhớ cục bộ'})${safetyVaultState.lastFolderBackupAt ? ' · Ghi lúc ' + safetyVaultState.lastFolderBackupAt : ''}`;
+    } else if (safetyVaultState.folderHandle) {
+      const permLbl = safetyVaultState.folderPermission === 'granted'
+        ? 'Đang tự động ghi 30 ngày'
+        : 'Bấm "Ghi ngay" để cấp quyền lại cho phiên này';
+      elT2.textContent = `Thư mục "${safetyVaultState.folderName}" · ${permLbl}${safetyVaultState.lastFolderBackupAt ? ' · ' + safetyVaultState.lastFolderBackupAt : ''}`;
+    } else if (typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function') {
+      elT2.textContent = 'Chưa chọn thư mục ổ đĩa Windows (bấm nút bên dưới để bật tự sao lưu 30 ngày)';
+    } else {
+      elT2.textContent = 'Khả dụng trên Chrome/Edge Windows hoặc App Windows/Android riêng';
+    }
+  }
+
+  if (elT3) {
+    const driveOk = typeof isDriveBridgeConfigured === 'function' && isDriveBridgeConfigured();
+    const lastDrive = (typeof driveCfg !== 'undefined' && driveCfg && driveCfg.lastSyncAt) ? driveCfg.lastSyncAt : '';
+    elT3.textContent = driveOk
+      ? `Đã kết nối Google Drive${lastDrive ? ' · Đồng bộ gần nhất: ' + lastDrive : ''}`
+      : 'Chưa cấu hình cầu nối Google Drive ở khung bên dưới';
+  }
+
+  if (elBadge) {
+    const tierCount = (safetyVaultState.dbReady ? 1 : 0)
+      + ((safetyVaultState.folderPermission === 'granted' || safetyVaultState.folderPermission === 'native') ? 1 : 0)
+      + ((typeof isDriveBridgeConfigured === 'function' && isDriveBridgeConfigured()) ? 1 : 0);
+    elBadge.textContent = `Đang bảo vệ ${tierCount}/3 tầng`;
+    elBadge.className = tierCount >= 2 ? 'badge ok' : 'badge warn';
+  }
+}
+
+async function initStorageVault() {
+  if (typeof window !== 'undefined' && window.CHKN_NATIVE && typeof window.CHKN_NATIVE.getBackupInfo === 'function') {
+    try {
+      const info = await window.CHKN_NATIVE.getBackupInfo();
+      if (info) {
+        safetyVaultState.nativeMode = true;
+        safetyVaultState.folderName = info.folderName || 'Thư mục App';
+        safetyVaultState.folderPermission = 'native';
+      }
+    } catch (_) {}
+  }
+
+  if (typeof navigator !== 'undefined' && navigator.storage) {
+    try {
+      if (typeof navigator.storage.persisted === 'function') {
+        let isPersisted = await navigator.storage.persisted();
+        if (!isPersisted && typeof navigator.storage.persist === 'function') {
+          isPersisted = await navigator.storage.persist();
+        }
+        safetyVaultState.persisted = !!isPersisted;
+      }
+      if (typeof navigator.storage.estimate === 'function') {
+        const est = await navigator.storage.estimate();
+        if (est && est.quota) {
+          safetyVaultState.quotaUsedMB = (est.usage || 0) / (1024 * 1024);
+          safetyVaultState.quotaTotalMB = est.quota / (1024 * 1024);
+        }
+      }
+    } catch (_) {}
+  }
+
+  const db = await openSafetyVaultDb();
+  if (db) {
+    await restoreStateFromVaultIfMissing();
+    const savedHandle = await svIdbGet(db, SAFETY_STORE_HANDLES, 'win_backup_dir');
+    if (savedHandle) {
+      safetyVaultState.folderHandle = savedHandle;
+      safetyVaultState.folderName = savedHandle.name || 'Thư mục Windows';
+      safetyVaultState.folderPermission = await verifyFolderHandlePermission(savedHandle, false);
+    }
+    const existingMirror = await svIdbGet(db, SAFETY_STORE_MIRROR, 'latest_state');
+    if (existingMirror && existingMirror.savedAt) {
+      safetyVaultState.lastIdbMirrorAt = svNowLabel();
+    } else {
+      try {
+        const curRaw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+        if (curRaw && typeof curRaw === 'object') {
+          await svIdbPut(db, SAFETY_STORE_MIRROR, 'latest_state', {
+            savedAt: new Date().toISOString(),
+            payload: curRaw
+          });
+          safetyVaultState.lastIdbMirrorAt = svNowLabel();
+        }
+      } catch (_) {}
+    }
+  }
+
+  renderStorageVaultStatusUi();
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('DOMContentLoaded', () => {
+    setTimeout(() => { initStorageVault().catch(() => {}); }, 250);
+  });
+}

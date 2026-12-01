@@ -180,24 +180,34 @@ let saveTimer = null;
 let saveTimerSilent = false;
 function writeStateToLocalStorage(silentSync = false){
   const pill = $('#savePill'), lbl = $('#saveLabel');
+  const payload = {
+    nextUid: state.nextUid,
+    staff: state.staff,
+    leaves: state.leaves,
+    config: state.config,
+    schedDays: state.schedDays,
+    cellOverrides: state.cellOverrides,
+    noteEdited: state.noteEdited,
+    noteText: state.noteText,
+    noteMonthKey: state.noteMonthKey
+  };
+  let quotaError = false;
   try {
-    const payload = {
-      nextUid: state.nextUid,
-      staff: state.staff,
-      leaves: state.leaves,
-      config: state.config,
-      schedDays: state.schedDays,
-      cellOverrides: state.cellOverrides,
-      noteEdited: state.noteEdited,
-      noteText: state.noteText,
-      noteMonthKey: state.noteMonthKey
-    };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     if (pill){ pill.classList.remove('saving'); if (lbl) lbl.textContent = 'Đã lưu tự động'; }
-    if (!silentSync && typeof notifyLocalDataChanged === 'function') {
-      notifyLocalDataChanged('state');
+  } catch (e) {
+    quotaError = true;
+    if (pill){ pill.classList.remove('saving'); if (lbl) lbl.textContent = 'Lưu qua Két IDB'; }
+    if (typeof mirrorStateToSafetyVault !== 'function' && typeof showToast === 'function') {
+      showToast('⚠️ Bộ nhớ trình duyệt đầy — hãy xuất sao lưu JSON ngay!', 'err');
     }
-  } catch (e) {}
+  }
+  if (typeof mirrorStateToSafetyVault === 'function') {
+    mirrorStateToSafetyVault(payload, { quotaError }).catch(() => {});
+  }
+  if (!silentSync && typeof notifyLocalDataChanged === 'function') {
+    notifyLocalDataChanged('state');
+  }
 }
 
 function flushSaveStateNow(){

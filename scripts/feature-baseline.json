@@ -1,0 +1,24 @@
+{
+  "generatedAt": "2026-12-01T15:02:17.712Z",
+  "frozenBusinessFiles": {
+    "js/02-zip-openxml.js": "7be32b6b2532cc199b628a75bec02b7397737bfbb757afbe34ba14e95d88e589",
+    "js/03-hr-teams.js": "e4b067332fc282cc4a740b1833432df10f955ecfb545c8593187a40ad1d22a6b",
+    "js/04-schedule-engine.js": "4069f1b9795176a9c069d0a84c50ff6d47d2a54ee58f45a06177af5badad7745",
+    "js/05-attendance-engine.js": "7bd8df2e49b2399cc0feaa867129dfab917d0bc0bf9e1950e62bfd39e6652543",
+    "js/06-export-excel.js": "a8a0f8f010074a45f5622e8d13c9011b6f64849d2905f959e13bbcfe104b1d2d",
+    "js/07-sched-ui-modals.js": "5a6c4c1c7c8f98c863772e4121704db705a2c6a0813db01fc0565e2b4305f0ab",
+    "js/08-training-db-ui.js": "7967d74ab52b95608a75f89616de32bf46d0247a9a372f180b73bee9d0cb20d7",
+    "js/09-ocr-import-export.js": "b1f58ed05317dd269e4046181765652ebf6d93a738a055ea6b11e504216a75d0",
+    "js/10-batch-radar-backup.js": "8f6072810320d79bce6380c050b9976cbba8a806bb1b60b1f5b24c64bc055d13",
+    "js/13-security-crypto.js": "3caef5e0e3258eb5c43cf6a7818534cf50c586fc33414619187c4f8817bcbc11",
+    "js/14-personal-info-hub.js": "b4485a4bb9ee864ae783bf93482261972553074023c48fee196a677b7c492caa"
+  },
+  "goldenSnapshot": {
+    "staffCount": 37,
+    "schedDayCount": 30,
+    "attRowCount": 37,
+    "staffSha256": "6e6248f602deaf1833a6710b738e2556603ff3751885739e932c38fba72336ab",
+    "schedSha256": "d7df4ded5b7dd1d3a818e68949a5c832def62100ad15aab052a2ad3e97e43b12",
+    "attSha256": "a1d008fc7e96acd4221d1f8ba4376153fe0042f7e2ad6dc579e637eefec1f1ce"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "chkn-quan-tri-windows",
+  "private": true,
+  "version": "2.6.6",
+  "description": "App Windows (.exe) Quản trị Đội CHKN — bọc bằng Tauri v2",
+  "scripts": {
+    "sync": "node ../../scripts/sync-native-assets.mjs",
+    "dev": "npm run sync && tauri dev",
+    "build": "npm run sync && tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.2.0"
+  }
+}

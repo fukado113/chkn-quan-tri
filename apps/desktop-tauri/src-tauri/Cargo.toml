@@ -1,0 +1,18 @@
+[package]
+name = "chkn-quan-tri"
+version = "2.6.6"
+description = "Hệ thống Quản trị Đội CHKN (Windows Desktop)"
+authors = ["Đội CHKN"]
+edition = "2021"
+
+[lib]
+name = "chkn_quan_tri_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

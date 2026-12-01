@@ -1,5 +1,5 @@
 {
-  "version": "2.6.6",
-  "build": "2026-12-01.12",
-  "notes": "Tự động chuyển Excel serial date (44908, 45655...) sang DD/MM/YYYY cho Ngày cấp CCCD/Ngày sinh & phát hiện thông tin trùng lặp khi nạp A–Z, tự động bỏ qua và thông báo xác nhận không lưu"
+  "version": "2.7.0",
+  "build": "2026-12-01.13",
+  "notes": "Két lưu trữ 3 tầng chống mất dữ liệu, giao diện Android vừa khít màn hình & khung đóng gói App Windows/Android"
 }

@@ -24,6 +24,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
 <link rel="stylesheet" href="./css/core.css">
 <link rel="stylesheet" href="./css/schedule-att.css">
 <link rel="stylesheet" href="./css/hr-training-mobile.css">
+<link rel="stylesheet" href="./css/mobile-fit.css">
 </head>
 <body>
 
@@ -115,7 +116,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.6.6</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.7.0</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -1223,6 +1224,39 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
 
   <!-- TAB 9: ĐỒNG BỘ GOOGLE DRIVE, SAO LƯU & PHÂN LOẠI LƯU TRỮ -->
   <div id="tab-sync" class="tab-pane hr-mod" hidden>
+    <div class="card" id="storageSafetyVaultCard">
+      <div class="card-h">
+        <div class="card-title-group">
+          <h2>🛡️ Két Lưu trữ An toàn 3 Tầng (Chống mất dữ liệu)</h2>
+          <p class="muted small">Bảo vệ song song dữ liệu trên <b>IndexedDB bền vững</b>, <b>thư mục thật trên ổ đĩa Windows (xoay vòng 30 ngày)</b> và <b>Google Drive</b> — hoàn toàn không thay đổi mật khẩu hay cấu trúc dữ liệu hiện có.</p>
+        </div>
+        <div class="row center">
+          <span class="badge" id="svOverallBadge">Đang kiểm tra…</span>
+        </div>
+      </div>
+
+      <div class="panel-band sv-tier-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:8px">
+        <div>
+          <div class="small" style="font-weight:700">Tầng 1 · Bộ nhớ bền vững trên máy (IndexedDB)</div>
+          <div class="small muted" id="svTier1Text">Đang khởi tạo…</div>
+        </div>
+        <div>
+          <div class="small" style="font-weight:700">Tầng 2 · Thư mục ổ cứng Windows / App máy (30 ngày)</div>
+          <div class="small muted" id="svTier2Text">Chưa chọn thư mục sao lưu…</div>
+        </div>
+        <div>
+          <div class="small" style="font-weight:700">Tầng 3 · Đám mây Google Drive</div>
+          <div class="small muted" id="svTier3Text">Đang kiểm tra…</div>
+        </div>
+      </div>
+
+      <div class="row center" style="gap:8px;margin-top:10px;flex-wrap:wrap">
+        <button type="button" class="btn sm teal" onclick="pickWindowsBackupFolder()">📁 Chọn thư mục sao lưu Windows</button>
+        <button type="button" class="btn sm" onclick="syncWindowsFolderBackupNow(true)">💾 Ghi bản sao lưu ổ đĩa ngay</button>
+        <button type="button" class="btn sm" onclick="restoreFromWindowsBackupFolder()">♻️ Khôi phục từ thư mục ổ đĩa</button>
+      </div>
+    </div>
+
     <div class="card">
       <div class="card-h">
         <div class="card-title-group">
@@ -1993,7 +2027,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();openTrainingHistoryModal()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-clock"/></svg></span><span><span class="qa-t">Lịch sử cập nhật ĐT (<span class="tr-hist-count-badge">0</span>)</span><span class="qa-s">Xem ai vừa cập nhật &amp; hoàn tác</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('radar')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-alert"/></svg></span><span><span class="qa-t">8. Theo dõi hạn chứng chỉ</span><span class="qa-s">Lọc quá hạn / sắp hết hạn</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('sync')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-cloud"/></svg></span><span><span class="qa-t">9. Lưu trữ &amp; Bảo mật</span><span class="qa-s">Drive, Email sao lưu &amp; Khóa</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.6.6</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.7.0</span></span></button>
       </div>
     </div>
   </div>
@@ -2066,6 +2100,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
 <script src="./js/11-drive-sync-inbox.js"></script>
 <script src="./js/13-security-crypto.js"></script>
 <script src="./js/14-personal-info-hub.js"></script>
+<script src="./js/15-storage-vault.js"></script>
 <script src="./js/12-dashboard-pwa.js"></script>
 </body>
 </html>

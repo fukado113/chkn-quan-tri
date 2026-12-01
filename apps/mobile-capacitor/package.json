@@ -1,0 +1,21 @@
+{
+  "name": "chkn-quan-tri-android",
+  "private": true,
+  "version": "2.6.6",
+  "description": "App Android (.apk) Quản trị Đội CHKN — bọc bằng Capacitor",
+  "scripts": {
+    "sync": "node ../../scripts/sync-native-assets.mjs && npx cap sync android",
+    "add:android": "node ../../scripts/sync-native-assets.mjs && npx cap add android",
+    "open:android": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/app": "^6.0.2",
+    "@capacitor/core": "^6.2.0",
+    "@capacitor/filesystem": "^6.0.2",
+    "@capacitor/share": "^6.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.0"
+  }
+}
