@@ -171,9 +171,10 @@ function buildWorksheetXml({ cols, rows, merges, landscape = true, freezeRow = 0
       }
       if (Array.isArray(c.rich) && c.rich.length){
         const runs = c.rich.map(run => {
-          const rPr = run.red
-            ? '<rPr><rFont val="Times New Roman"/><b/><color rgb="FFC00000"/><sz val="10"/></rPr>'
-            : '<rPr><rFont val="Times New Roman"/><sz val="10"/></rPr>';
+          const boldXml = (run.red || run.bold) ? '<b/>' : '';
+          const colorHex = run.red ? 'FFC00000' : (run.color || '');
+          const colorXml = colorHex ? `<color rgb="${colorHex}"/>` : '';
+          const rPr = `<rPr><rFont val="Times New Roman"/>${boldXml}${colorXml}<sz val="10"/></rPr>`;
           return `<r>${rPr}<t xml:space="preserve">${xmlEsc(run.t)}</t></r>`;
         }).join('');
         return `<c r="${ref}"${st} t="inlineStr"><is>${runs}</is></c>`;
@@ -248,13 +249,13 @@ function buildScheduleSheetsForExport(){
   const groupByStationLines = (items, getSt, toLine) => {
     if (!showSt) return items.map(toLine);
     const buckets = [
-      { label: '▸ TRẠM 1:', list: items.filter(it => getSt(it) === 'Trạm 1') },
-      { label: '▸ TRẠM 2:', list: items.filter(it => getSt(it) === 'Trạm 2') },
-      { label: '▸ CHUNG:', list: items.filter(it => getSt(it) !== 'Trạm 1' && getSt(it) !== 'Trạm 2') }
+      { label: '▸ TRẠM 1', color: 'FF0F766E', list: items.filter(it => getSt(it) === 'Trạm 1') },
+      { label: '▸ TRẠM 2', color: 'FFB45309', list: items.filter(it => getSt(it) === 'Trạm 2') },
+      { label: '▸ CHUNG', color: 'FF475569', list: items.filter(it => getSt(it) !== 'Trạm 1' && getSt(it) !== 'Trạm 2') }
     ].filter(b => b.list.length > 0);
     const out = [];
     buckets.forEach(b => {
-      out.push({ t: `${b.label} (${b.list.length})` });
+      out.push({ t: b.label, bold: true, color: b.color });
       b.list.forEach(it => out.push(toLine(it)));
     });
     return out;
@@ -285,9 +286,14 @@ function buildScheduleSheetsForExport(){
       return { t: `- ${staffDisplayName(p)} (${roleLbl(p)}${p.atv ? '·ATV' : ''})${status}` };
     });
   };
-  const toRich = lines => lines.map((ln, i) => ({ t: ln.t + (i < lines.length - 1 ? '\n' : ''), red: !!ln.red }));
+  const toRich = lines => lines.map((ln, i) => ({
+    t: ln.t + (i < lines.length - 1 ? '\n' : ''),
+    red: !!ln.red,
+    bold: !!ln.bold,
+    color: ln.color || ''
+  }));
   const toText = lines => lines.map(ln => ln.t).join('\n');
-  const richCell = (c, s, lines) => lines.some(ln => ln.red) ? { c, s, v: toText(lines), rich: toRich(lines) } : { c, s, v: toText(lines) };
+  const richCell = (c, s, lines) => lines.some(ln => ln.red || ln.bold || ln.color) ? { c, s, v: toText(lines), rich: toRich(lines) } : { c, s, v: toText(lines) };
 
   // Sheet 1: Lịch trực chi tiết đầy đủ nhân sự 4 cột (Ca Ngày, Ca Đêm, Ra ca, Ngày nghỉ) + Ghi chú
   const detailRows = [

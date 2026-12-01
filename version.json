@@ -1,5 +1,5 @@
 {
-  "version": "2.3.1",
-  "build": "2026-12-01.1",
-  "notes": "Đơn giản hóa tự đồng bộ 1 người dùng, sửa lỗi báo cập nhật giả, viết hoa chữ cái đầu tên lịch trực & đổi NB Chủ Nhật thành NT"
+  "version": "2.3.2",
+  "build": "2026-12-01.2",
+  "notes": "Xuất Excel Lịch trực: tô màu in đậm Trạm 1 / Trạm 2 và bỏ số lượng trực mỗi trạm"
 }
