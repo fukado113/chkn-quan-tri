@@ -685,9 +685,9 @@ function renderStorageTierStats() {
   const mediaBytes = new Blob([JSON.stringify(mediaObj)]).size;
   const ocrBytes = lastScannedPages.length ? new Blob([JSON.stringify(lastScannedPages)]).size : 0;
   box.innerHTML = [
-    `<span class="pill teal">⚡ Tầng 1 Core: <b>${fmtBytesKB(coreBytes)}</b> (${records.length} hồ sơ · ${state.staff.length} đội trực · ${Object.keys(state.schedDays || {}).length} ngày lịch)</span>`,
-    `<span class="pill">🖼️ Tầng 2 Media: <b>${fmtBytesKB(mediaBytes)}</b> (${mediaObj.avatarCount} ảnh thẻ 3×4)</span>`,
-    `<span class="pill none">📷 OCR tạm cục bộ: <b>${fmtBytesKB(ocrBytes)}</b> (${lastScannedPages.length} trang)</span>`
+    `<span class="pill teal">⚡ Dữ liệu hồ sơ &amp; lịch: <b>${fmtBytesKB(coreBytes)}</b> (${records.length} hồ sơ · ${state.staff.length} đội trực · ${Object.keys(state.schedDays || {}).length} ngày lịch)</span>`,
+    `<span class="pill">🖼️ Kho ảnh thẻ 3×4: <b>${fmtBytesKB(mediaBytes)}</b> (${mediaObj.avatarCount} ảnh thẻ)</span>`,
+    `<span class="pill none">📄 Dữ liệu đọc PDF tạm: <b>${fmtBytesKB(ocrBytes)}</b> (${lastScannedPages.length} trang)</span>`
   ].join('');
 }
 

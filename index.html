@@ -119,7 +119,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.4.0</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.5.0</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -137,17 +137,18 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
 
     <nav class="tabs nav-groups" role="tablist" aria-label="Các phân hệ quản trị">
       <div class="nav-group">
-        <button type="button" role="tab" data-tab="dash" aria-selected="true" title="Tổng quan nhanh & Biểu đồ">
+        <span class="nav-group-label">Điều hành</span>
+        <button type="button" role="tab" data-tab="dash" aria-selected="true" title="Bảng điều hành nhanh & Biểu đồ">
           <span class="step-num nav-home-ico"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-home"/></svg></span>
-          <span class="nav-txt">Tổng quan</span>
+          <span class="nav-txt">Bảng điều hành</span>
         </button>
       </div>
       <span class="nav-divider" aria-hidden="true"></span>
       <div class="nav-group">
-        <span class="nav-group-label">Lịch trực &amp; Công</span>
-        <button type="button" role="tab" data-tab="hr" aria-selected="false" title="Bước 1: Nhân sự & Nghỉ phép">
+        <span class="nav-group-label">Trực ca &amp; Chấm công</span>
+        <button type="button" role="tab" data-tab="hr" aria-selected="false" title="Bước 1: Tổ trực & Nghỉ phép">
           <span class="step-num">1</span>
-          <span class="nav-txt">Nhân sự &amp; Phép</span>
+          <span class="nav-txt">Tổ trực &amp; Nghỉ phép</span>
           <span class="tab-badge" id="bdgHr">0</span>
         </button>
         <button type="button" role="tab" data-tab="sched" aria-selected="false" title="Bước 2: Lịch trực 4 Tổ">
@@ -155,40 +156,44 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
           <span class="nav-txt">Lịch trực 4 Tổ</span>
           <span class="tab-badge" id="bdgSched">0 ngày</span>
         </button>
-        <button type="button" role="tab" data-tab="att" aria-selected="false" title="Bước 3: Chấm công Mẫu 1·2·3">
+        <button type="button" role="tab" data-tab="att" aria-selected="false" title="Bước 3: Bảng chấm công Mẫu 1·2·3">
           <span class="step-num">3</span>
-          <span class="nav-txt">Chấm công</span>
+          <span class="nav-txt">Bảng chấm công</span>
           <span class="tab-badge" id="bdgAtt">0</span>
         </button>
-        <button type="button" role="tab" data-tab="exp" aria-selected="false" title="Bước 4: Xuất công & Lịch trực">
+        <button type="button" role="tab" data-tab="exp" aria-selected="false" title="Bước 4: Xuất biểu mẫu công & Lịch trực">
           <span class="step-num">4</span>
-          <span class="nav-txt">Xuất công</span>
+          <span class="nav-txt">Xuất biểu mẫu công</span>
         </button>
       </div>
       <span class="nav-divider" aria-hidden="true"></span>
       <div class="nav-group">
         <span class="nav-group-label">Hồ sơ &amp; Đào tạo</span>
-        <button type="button" role="tab" data-tab="search" aria-selected="false" title="Bước 5: Hồ sơ nhân sự & Lệnh tra cứu">
+        <button type="button" role="tab" data-tab="search" aria-selected="false" title="Bước 5: Hồ sơ nhân sự tổng hợp (A–Z) & Tra cứu">
           <span class="step-num">5</span>
-          <span class="nav-txt">Hồ sơ &amp; Lệnh</span>
+          <span class="nav-txt">Hồ sơ nhân sự (A–Z)</span>
           <span class="tab-badge" id="countBadge">0 hồ sơ</span>
         </button>
-        <button type="button" role="tab" data-tab="ocr" aria-selected="false" title="Bước 6: Quét văn bản Scan OCR">
+        <button type="button" role="tab" data-tab="ocr" aria-selected="false" title="Bước 6: Đọc Quyết định đào tạo (PDF/Ảnh)">
           <span class="step-num">6</span>
-          <span class="nav-txt">Quét OCR</span>
+          <span class="nav-txt">Đọc Quyết định ĐT</span>
         </button>
         <button type="button" role="tab" data-tab="batch" aria-selected="false" title="Bước 7: Cập nhật đào tạo hàng loạt">
           <span class="step-num">7</span>
-          <span class="nav-txt">Cập nhật ĐT</span>
+          <span class="nav-txt">Cập nhật đào tạo loạt</span>
         </button>
-        <button type="button" role="tab" data-tab="radar" aria-selected="false" title="Bước 8: Radar cảnh báo hết hạn đào tạo">
+        <button type="button" role="tab" data-tab="radar" aria-selected="false" title="Bước 8: Theo dõi hạn chứng chỉ đào tạo">
           <span class="step-num">8</span>
-          <span class="nav-txt">Radar hạn</span>
+          <span class="nav-txt">Theo dõi hạn chứng chỉ</span>
           <span class="tab-badge" id="bdgRadar">Ổn</span>
         </button>
-        <button type="button" role="tab" data-tab="sync" aria-selected="false" title="Bước 9: Đồng bộ Google Drive & Sao lưu">
+      </div>
+      <span class="nav-divider" aria-hidden="true"></span>
+      <div class="nav-group">
+        <span class="nav-group-label">Dữ liệu &amp; Bảo mật</span>
+        <button type="button" role="tab" data-tab="sync" aria-selected="false" title="Bước 9: Lưu trữ đám mây, Sao lưu Email & Bảo mật">
           <span class="step-num">9</span>
-          <span class="nav-txt">Drive &amp; Sao lưu</span>
+          <span class="nav-txt">Lưu trữ &amp; Bảo mật</span>
         </button>
       </div>
     </nav>
@@ -268,11 +273,11 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
             </button>
             <button type="button" class="quick-act-btn" onclick="switchTab('search')">
               <span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-folder"/></svg></span>
-              <span><span class="qa-t">Nạp DS Word / Excel</span><span class="qa-s">Quét &amp; phân tầng thông minh</span></span>
+              <span><span class="qa-t">Hồ sơ nhân sự (A–Z)</span><span class="qa-s">Nạp tệp thông tin &amp; xuất lý lịch</span></span>
             </button>
             <button type="button" class="quick-act-btn" onclick="quickDriveSyncAction()">
               <span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-cloud"/></svg></span>
-              <span><span class="qa-t">Đồng bộ Drive ngay</span><span class="qa-s">Đẩy/Kéo dữ liệu PC ↔ Di động</span></span>
+              <span><span class="qa-t">Đồng bộ dữ liệu ngay</span><span class="qa-s">Lưu &amp; cập nhật từ Google Drive</span></span>
             </button>
             <button type="button" class="quick-act-btn" onclick="exportScheduleOnlyXlsx()">
               <span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-calendar"/></svg></span>
@@ -289,9 +294,9 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
           <div class="card-h">
             <div class="card-title-group">
               <h2>Tình hình đào tạo toàn Đội</h2>
-              <p class="muted small">Bấm vào từng môn để lọc danh sách ngay tại Tab 5.</p>
+              <p class="muted small">Bấm vào từng môn để lọc danh sách ngay tại mục Hồ sơ nhân sự (A–Z).</p>
             </div>
-            <button type="button" class="btn sm" onclick="switchTab('radar')">Radar hạn →</button>
+            <button type="button" class="btn sm" onclick="switchTab('radar')">Theo dõi hạn →</button>
           </div>
           <div id="dashTrainingSummary" class="layer-pills"></div>
         </section>
@@ -304,7 +309,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <div class="card-h">
           <div class="card-title-group">
             <h2>Tỷ lệ Tuân thủ Đào tạo Toàn Đội</h2>
-            <p class="muted small">Bấm vào từng trạng thái để mở thẳng danh sách lọc tại Tab 5.</p>
+            <p class="muted small">Bấm vào từng trạng thái để mở thẳng danh sách lọc tại mục Hồ sơ nhân sự.</p>
           </div>
         </div>
         <div id="dashDonutBox"></div>
@@ -316,7 +321,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
             <h2>So sánh 4 Tổ trực &amp; Hành chính</h2>
             <p class="muted small">Quân số hiện diện · Tỷ lệ hoàn thành đào tạo · Số ca tăng cường trong kỳ.</p>
           </div>
-          <button type="button" class="btn sm" onclick="switchTab('hr')">Quản lý Tổ →</button>
+          <button type="button" class="btn sm" onclick="switchTab('hr')">Tổ trực &amp; Phép →</button>
         </div>
         <div id="dashTeamBarsBox"></div>
       </section>
@@ -739,49 +744,44 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
 
   <!-- ==================== PHÂN HỆ HỒ SƠ NHÂN SỰ, ĐÀO TẠO & QUÉT OCR (TABS 5–9) ==================== -->
   <div id="tab-search" class="tab-pane hr-mod" hidden>
-    <div class="card">
-      <div class="card-h">
-        <div class="card-title-group">
-          <h2>Nạp &amp; Phân tầng Danh sách Nhân sự Đội (Word / Excel Thông minh)</h2>
-          <p class="muted small">Tự động quét toàn bộ sheet / bảng / tiêu đề mục trong file <b>Word (<code>.docx</code>)</b> hoặc <b>Excel (<code>.xlsx</code>, <code>.xls</code>)</b>, nhận diện mọi cột thông tin kể cả cột mở rộng và <b>tự động phân tầng bố cục nhân sự</b> theo đúng cấu trúc file nạp lên.</p>
-        </div>
-        <div class="toolbar">
-          <label class="file-btn primary" title="Chọn 1 hoặc nhiều file Excel / Word danh sách đội hoặc hồ sơ đào tạo">
-            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>Nạp danh sách Word / Excel (.docx, .xlsx)
-            <input type="file" id="smartRosterInput" accept=".xlsx,.xls,.csv,.docx" multiple />
-          </label>
-          <button type="button" class="btn teal" onclick="openBulkAvatarPicker()" title="Chọn nhiều file ảnh thẻ 3×4 đã đặt tên theo Họ tên hoặc MNV để tự khớp vào hồ sơ nhân sự"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-image"/></svg>Nạp ảnh thẻ hàng loạt</button>
-          <input type="file" id="bulkAvatarInput" accept="image/*" multiple hidden onchange="if(this.files && this.files.length){handleBulkAvatarFilesSelected(this.files);this.value='';}" />
-          <button type="button" class="btn" onclick="openHrExportCenterModal('auto')" title="Xuất file quản trị Excel 4 sheet, Word 3×4 hoặc JSON cho 1 người, 1 nhóm hoặc cả 37 người"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>Xuất Hồ sơ (1 người / Nhóm / Cả đội)</button>
-          <button type="button" onclick="openEditModal()">+ Thêm nhân sự</button>
-          <button type="button" onclick="syncRecordsToScheduleStaff()" title="Đồng bộ danh sách nhân sự (kèm Tổ/Trạm nếu nhận diện được) sang Tab 1–3"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>Đồng bộ sang Lịch trực</button>
-        </div>
-      </div>
-      <div id="smartImportReport" class="import-report-box"></div>
-    </div>
-
-    <!-- PHÂN KHU THÔNG TIN TỔNG HỢP (A–Z) & XUẤT THÔNG TIN CÁ NHÂN -->
     <div class="card" id="personalInfoHubCard">
       <div class="card-h">
         <div class="card-title-group">
-          <h2>🗂️ Thông tin Tổng hợp (A–Z) &amp; Xuất Thông tin Cá nhân</h2>
-          <p class="muted small">Tải lên <b>bất kỳ tệp thông tin nào</b> (Excel, CSV, Word, PDF, Ảnh chụp, TXT — như lý lịch, bằng lái, BHXH, đoàn/đảng, tài khoản, cỡ quân phục, khen thưởng…). Ứng dụng tự bắt khớp nhân sự, gom mọi thông tin mới vào hồ sơ cá nhân và cho phép <b>xuất riêng File Thông tin cá nhân A–Z</b> (Excel có tick chọn cột, Word <code>.docx</code> kèm ảnh 3×4, hoặc In A4/PDF).</p>
-        </div>
-        <div class="toolbar">
-          <label class="file-btn primary" title="Chọn 1 hoặc nhiều file bất kỳ (Excel, CSV, Word, PDF, Ảnh, TXT) chứa thông tin nhân sự">
-            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>Tải mọi file thông tin A–Z
-            <input type="file" id="infoHubFileInput" accept=".xlsx,.xls,.csv,.docx,.pdf,.txt,image/*" multiple onchange="if(this.files && this.files.length){handleInfoHubFilesSelected(this.files);this.value='';}" />
-          </label>
-          <button type="button" class="btn teal" onclick="openPersonalInfoExportModal('xlsx')" title="Xuất bảng Excel tổng hợp thông tin cá nhân A–Z (có tick chọn từng trường muốn xuất)"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>Xuất Excel Thông tin cá nhân</button>
-          <button type="button" class="btn" onclick="openPersonalInfoExportModal('docx')" title="Xuất Phiếu Lý lịch / Thông tin cá nhân A–Z (Word .docx kèm ảnh thẻ 3×4 hoặc In A4/PDF)"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>Xuất Phiếu Cá nhân (Word / A4)</button>
+          <h2>Hồ sơ Nhân sự Tổng hợp (A–Z) &amp; Xuất Lý lịch</h2>
+          <p class="muted small">Tải lên danh sách đội hoặc <b>bất kỳ tệp thông tin nào</b> (Excel, Word, PDF, Ảnh chụp, TXT) — ứng dụng tự khớp nhân sự, gom toàn bộ dữ kiện vào hồ sơ cá nhân và cho phép xuất riêng <b>Thông tin cá nhân A–Z</b> hoặc <b>Hồ sơ đào tạo</b>.</p>
         </div>
       </div>
-      <div id="infoHubStatsBar" class="small"></div>
+
+      <div class="row center" style="gap:8px;flex-wrap:wrap;margin-top:6px">
+        <span class="small muted" style="font-weight:700;min-width:92px">📥 Nạp dữ liệu:</span>
+        <label class="file-btn primary" title="Chọn 1 hoặc nhiều file Excel / Word danh sách đội hoặc hồ sơ đào tạo">
+          <svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>Tải danh sách Word / Excel
+          <input type="file" id="smartRosterInput" accept=".xlsx,.xls,.csv,.docx" multiple />
+        </label>
+        <label class="file-btn teal" title="Chọn 1 hoặc nhiều file bất kỳ (Excel, CSV, Word, PDF, Ảnh, TXT) chứa thông tin nhân sự A–Z">
+          <svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>Tải mọi tệp thông tin A–Z
+          <input type="file" id="infoHubFileInput" accept=".xlsx,.xls,.csv,.docx,.pdf,.txt,image/*" multiple onchange="if(this.files && this.files.length){handleInfoHubFilesSelected(this.files);this.value='';}" />
+        </label>
+        <button type="button" class="btn" onclick="openBulkAvatarPicker()" title="Chọn nhiều file ảnh thẻ 3×4 đã đặt tên theo Họ tên hoặc MNV để tự khớp vào hồ sơ nhân sự"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-image"/></svg>Nạp ảnh thẻ 3×4 loạt</button>
+        <input type="file" id="bulkAvatarInput" accept="image/*" multiple hidden onchange="if(this.files && this.files.length){handleBulkAvatarFilesSelected(this.files);this.value='';}" />
+        <button type="button" class="btn" onclick="openEditModal()">+ Thêm nhân sự</button>
+      </div>
+
+      <div class="row center" style="gap:8px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px dashed var(--ln)">
+        <span class="small muted" style="font-weight:700;min-width:92px">📤 Xuất báo cáo:</span>
+        <button type="button" class="btn teal" onclick="openPersonalInfoExportModal('xlsx')" title="Xuất bảng Excel tổng hợp thông tin cá nhân A–Z (có tick chọn từng trường muốn xuất)"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>Xuất Excel Thông tin cá nhân (A–Z)</button>
+        <button type="button" class="btn" onclick="openPersonalInfoExportModal('docx')" title="Xuất Phiếu Lý lịch / Thông tin cá nhân A–Z (Word .docx kèm ảnh thẻ 3×4 hoặc In A4/PDF)"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>Xuất Phiếu Lý lịch (Word / A4)</button>
+        <button type="button" class="btn" onclick="openHrExportCenterModal('auto')" title="Xuất file quản trị đào tạo Excel 4 sheet, Word 3×4 hoặc JSON cho 1 người, 1 nhóm hoặc cả đội"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>Xuất Hồ sơ Đào tạo</button>
+        <button type="button" class="btn ghost" onclick="syncRecordsToScheduleStaff()" title="Đồng bộ danh sách nhân sự (kèm Tổ/Trạm nếu nhận diện được) sang phân hệ Lịch trực"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>Đồng bộ sang Lịch trực</button>
+      </div>
+
+      <div id="infoHubStatsBar" class="small" style="margin-top:10px"></div>
+      <div id="smartImportReport" class="import-report-box"></div>
       <div id="infoHubPreviewBox" hidden></div>
     </div>
 
     <details class="smart-fold">
-      <summary>Trích xuất nhanh bằng câu lệnh Offline (CCCD, Đào tạo, Hết hạn)</summary>
+      <summary>Tra cứu nhanh bằng câu lệnh ngoại tuyến (CCCD, Đào tạo, Hết hạn)</summary>
       <div class="card" style="border:0;padding:0;background:transparent;box-shadow:none">
         <div class="cmd-row">
           <input type="text" id="cmdInput" class="cmd-input"
@@ -897,7 +897,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
     <div class="card">
       <div class="card-h">
         <div class="card-title-group">
-          <h2>Đọc Văn Bản Scan Tiếng Việt (300 DPI) &amp; Tự Tạo Khóa Học</h2>
+          <h2>Đọc Quyết định Đào tạo Tự động (PDF / Ảnh) &amp; Tạo Khóa Học</h2>
           <p class="muted small">Tự phát hiện &amp; xoay trang bảng điểm khổ ngang bị scan dọc (±90°/180°), khử dấu mộc đỏ, xóa đường kẻ ô bảng và đối chiếu tự động cho 37 CBCNV Đội CHKN.</p>
         </div>
         <button type="button" class="btn sm tr-hist-open-btn" onclick="openTrainingHistoryModal()" title="Xem lịch sử đã cập nhật những ai & xóa nhanh nếu nhầm"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-clock"/></svg>Lịch sử cập nhật (<span class="tr-hist-count-badge">0</span>)</button>
@@ -1166,7 +1166,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
     <div class="card">
       <div class="card-h">
         <div class="card-title-group">
-          <h2>Radar Hết Hạn &amp; Truy Xuất Đào Tạo Theo Môn / Nhóm</h2>
+          <h2>Theo dõi Hạn Chứng chỉ &amp; Truy Xuất Đào Tạo Theo Môn / Nhóm</h2>
           <p class="muted small">Chọn <b>1 môn, nhiều môn cùng lúc</b> hoặc <b>nhóm trạng thái / Tổ trực</b> để xem danh sách nhân sự quá hạn, sắp hết hạn hoặc chưa đào tạo — xuất ngay file <b>Excel 2 sheet</b> (Chi tiết theo môn &amp; Tổng hợp theo nhân sự).</p>
         </div>
         <div class="row center" style="gap:6px;flex-wrap:wrap">
@@ -1227,7 +1227,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
     <div class="card">
       <div class="card-h">
         <div class="card-title-group">
-          <h2>Trung tâm Đồng bộ Google Drive &amp; Hộp thư Quyết định Tự động</h2>
+          <h2>Lưu trữ Đám mây (Google Drive) &amp; Hộp thư Quyết định Tự động</h2>
           <p class="muted small">Kết nối trực tiếp với Google Drive cá nhân qua <b>Google Apps Script Bridge (<code>CHKN_Drive_Bridge.gs</code>)</b>. Toàn bộ dữ liệu chỉ nằm trên Google Drive riêng của bạn và được bảo vệ bằng Mã PIN bí mật.</p>
         </div>
         <div class="row center">
@@ -1333,8 +1333,8 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
     <div class="card">
       <div class="card-h">
         <div class="card-title-group">
-          <h2>Phân loại Lưu trữ 3 tầng &amp; Bản sao lưu trên Google Drive</h2>
-          <p class="muted small">Tách riêng <b>Tầng 1 Core nhẹ (~100 KB)</b> để đồng bộ 4G dưới 1 giây, <b>Tầng 2 Ảnh thẻ 3×4 &amp; Mẫu Excel</b> chỉ đồng bộ khi đổi, và <b>Tầng 3 Sao lưu theo ngày</b> trên Drive.</p>
+          <h2>Sao lưu Dự phòng 3 tầng &amp; Gửi Email Tự động</h2>
+          <p class="muted small">Tách riêng <b>Dữ liệu hồ sơ &amp; lịch (~100 KB)</b> để đồng bộ 4G dưới 1 giây, <b>Kho ảnh thẻ 3×4 &amp; Biểu mẫu Excel</b> chỉ đồng bộ khi đổi, và <b>Bản sao lưu theo ngày</b> trên Drive + Email dự phòng.</p>
         </div>
         <div class="row center" style="gap:6px">
           <button type="button" class="btn sm teal" onclick="createDriveSnapshotBackup()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-cloud"/></svg>Tạo bản sao lưu ngay</button>
@@ -1412,8 +1412,8 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
     <div class="card" id="securityCenterCard">
       <div class="card-h">
         <div class="card-title-group">
-          <h2>🔐 Trung tâm Bảo mật 4 lớp, Mã hóa AES-256 &amp; Khôi phục Đa Thiết Bị</h2>
-          <p class="muted small">Bảo vệ dữ liệu CCCD, hồ sơ &amp; chấm công bằng <b>Khóa ứng dụng</b>, <b>Mã hóa đầu-cuối AES-256-GCM</b> trên Google Drive, <b>Thu hồi thiết bị từ xa</b> khi mất điện thoại và <b>Gói Khôi phục Toàn phần (.chknbackup)</b> đủ 4 tầng (Core + Ảnh 3×4 + Biểu mẫu đơn vị).</p>
+          <h2>🔐 Khóa Ứng dụng &amp; Bảo mật Dữ liệu (Mã hóa AES-256 · Khôi phục Đa Thiết bị)</h2>
+          <p class="muted small">Bảo vệ dữ liệu CCCD, hồ sơ &amp; chấm công bằng <b>Khóa ứng dụng (Mật khẩu / Vân tay / Face ID)</b>, <b>Mã hóa đầu-cuối AES-256</b> trên Google Drive, <b>Thu hồi thiết bị từ xa</b> khi mất máy và <b>Gói sao lưu toàn phần (.chknbackup)</b> đủ dữ liệu, ảnh 3×4 &amp; biểu mẫu.</p>
         </div>
         <div class="row center">
           <span class="badge" id="secVaultBadge">Bảo mật: Chưa bật</span>
@@ -1987,14 +1987,14 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
     </div>
     <div class="cmd-modal-body">
       <div class="quick-act-grid" style="margin-top:0">
-        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('hr')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-users"/></svg></span><span><span class="qa-t">1. Nhân sự từng Tổ</span><span class="qa-s">Sửa tổ, chuyển tổ &amp; phép</span></span></button>
-        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('exp')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-upload"/></svg></span><span><span class="qa-t">4. Xuất công Mẫu 1·2·3</span><span class="qa-s">Xuất Excel / Mẫu đơn vị</span></span></button>
-        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('ocr')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-scan"/></svg></span><span><span class="qa-t">6. Quét Scan OCR</span><span class="qa-s">Đọc QĐ PDF/Ảnh offline</span></span></button>
-        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('batch')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-edit"/></svg></span><span><span class="qa-t">7. Cập nhật ĐT loạt</span><span class="qa-s">Cập nhật nhiều người</span></span></button>
-        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();openTrainingHistoryModal()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-clock"/></svg></span><span><span class="qa-t">Lịch sử cập nhật ĐT (<span class="tr-hist-count-badge">0</span>)</span><span class="qa-s">Xem ai vừa cập nhật &amp; xóa nhanh</span></span></button>
-        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('radar')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-alert"/></svg></span><span><span class="qa-t">8. Radar hết hạn</span><span class="qa-s">Theo dõi quá hạn/sắp hạn</span></span></button>
-        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('sync')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-cloud"/></svg></span><span><span class="qa-t">9. Drive &amp; Sao lưu</span><span class="qa-s">Đồng bộ &amp; cấu hình PIN</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.4.0</span></span></button>
+        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('hr')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-users"/></svg></span><span><span class="qa-t">1. Tổ trực &amp; Nghỉ phép</span><span class="qa-s">Phân tổ, chuyển tổ &amp; phép</span></span></button>
+        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('exp')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-upload"/></svg></span><span><span class="qa-t">4. Xuất biểu mẫu công</span><span class="qa-s">Xuất Excel / Mẫu đơn vị</span></span></button>
+        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('ocr')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-scan"/></svg></span><span><span class="qa-t">6. Đọc Quyết định ĐT</span><span class="qa-s">Đọc QĐ PDF/Ảnh tự động</span></span></button>
+        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('batch')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-edit"/></svg></span><span><span class="qa-t">7. Cập nhật đào tạo loạt</span><span class="qa-s">Cập nhật nhiều nhân sự</span></span></button>
+        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();openTrainingHistoryModal()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-clock"/></svg></span><span><span class="qa-t">Lịch sử cập nhật ĐT (<span class="tr-hist-count-badge">0</span>)</span><span class="qa-s">Xem ai vừa cập nhật &amp; hoàn tác</span></span></button>
+        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('radar')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-alert"/></svg></span><span><span class="qa-t">8. Theo dõi hạn chứng chỉ</span><span class="qa-s">Lọc quá hạn / sắp hết hạn</span></span></button>
+        <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('sync')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-cloud"/></svg></span><span><span class="qa-t">9. Lưu trữ &amp; Bảo mật</span><span class="qa-s">Drive, Email sao lưu &amp; Khóa</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.5.0</span></span></button>
       </div>
     </div>
   </div>
@@ -2002,10 +2002,10 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
 
 <!-- THANH ĐIỀU HƯỚNG ĐÁY CHO ĐIỆN THOẠI (< 768px) -->
 <nav class="mobile-bnav" id="mobileBottomNav" aria-label="Điều hướng di động">
-  <button type="button" data-mtab="dash" aria-selected="true" onclick="switchTab('dash')"><span class="mb-ico"><svg class="ico" aria-hidden="true"><use href="#i-home"/></svg></span>Tổng quan</button>
+  <button type="button" data-mtab="dash" aria-selected="true" onclick="switchTab('dash')"><span class="mb-ico"><svg class="ico" aria-hidden="true"><use href="#i-home"/></svg></span>Điều hành</button>
   <button type="button" data-mtab="sched" aria-selected="false" onclick="switchTab('sched')"><span class="mb-ico"><svg class="ico" aria-hidden="true"><use href="#i-calendar"/></svg></span>Lịch trực</button>
   <button type="button" data-mtab="att" aria-selected="false" onclick="switchTab('att')"><span class="mb-ico"><svg class="ico" aria-hidden="true"><use href="#i-chart"/></svg></span>Chấm công</button>
-  <button type="button" data-mtab="search" aria-selected="false" onclick="switchTab('search')"><span class="mb-ico"><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg></span>Hồ sơ ĐT</button>
+  <button type="button" data-mtab="search" aria-selected="false" onclick="switchTab('search')"><span class="mb-ico"><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg></span>Hồ sơ</button>
   <button type="button" data-mtab="more" aria-selected="false" onclick="openMobileMoreSheet()"><span class="mb-ico"><svg class="ico" aria-hidden="true"><use href="#i-menu"/></svg></span>Thêm</button>
 </nav>
 

@@ -1,5 +1,5 @@
 {
-  "version": "2.4.0",
-  "build": "2026-12-01.3",
-  "notes": "Thêm phân khu Thông tin Tổng hợp (A–Z) trong Tab 5: nạp mọi file Excel/Word/PDF/Ảnh vào hồ sơ cá nhân & Xuất File Thông tin Cá nhân (Excel tick cột, Word .docx kèm ảnh 3×4, In A4/PDF)"
+  "version": "2.5.0",
+  "build": "2026-12-01.4",
+  "notes": "Tái cấu trúc 4 phân hệ quản trị thuần Việt, gộp gọn Trung tâm Hồ sơ nhân sự (A–Z) ở Tab 5 & đồng bộ giao diện PC/Điện thoại"
 }
