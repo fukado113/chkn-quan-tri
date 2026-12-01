@@ -115,7 +115,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.6.3</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.6.4</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -124,8 +124,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
               <svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg>Khôi phục từ file JSON
               <input type="file" id="headerJsonInput" accept=".json" hidden />
             </label>
-            <button type="button" onclick="closeMoreMenu();downloadSelfHtml()"><svg class="ico" aria-hidden="true"><use href="#i-file"/></svg>Tải bản HTML độc lập</button>
-            <button type="button" onclick="closeMoreMenu();switchTab('sync')"><svg class="ico" aria-hidden="true"><use href="#i-settings"/></svg>Cấu hình Google Drive &amp; PIN</button>
+            <button type="button" onclick="closeMoreMenu();switchTab('sync')"><svg class="ico" aria-hidden="true"><use href="#i-settings"/></svg>Lưu trữ &amp; Bảo mật</button>
           </div>
         </div>
       </div>
@@ -363,9 +362,6 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
           <button class="btn" type="button" id="btnSwapStaff" title="Đổi chéo tổ cho 2 nhân sự giữa hai tổ khác nhau">⇄ Đổi chéo Tổ</button>
           <button class="btn" type="button" id="btnPickRoster"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>Nạp từ Excel</button>
           <input type="file" id="inpRosterFile" accept=".xlsx,.xls,.csv" hidden>
-          <button class="btn" type="button" onclick="syncRecordsToScheduleStaff()" title="Lấy danh sách nhân sự từ phân hệ Hồ sơ & Đào tạo (Tab 5–9)"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>Lấy từ Hồ sơ ĐT</button>
-          <button class="btn" type="button" id="btnLoadSample">Nạp đội mẫu (37 người)</button>
-          <button class="btn ghost" type="button" id="btnClearStaff">Xóa hết</button>
         </div>
       </div>
 
@@ -724,23 +720,6 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         </div>
       </section>
     </div>
-
-    <details class="smart-fold" style="margin-top:10px">
-      <summary>Sao lưu &amp; Khôi phục nhanh tệp JSON cục bộ (không cần Drive)</summary>
-      <section class="card" style="margin-top:8px">
-        <div class="card-h">
-          <div class="card-title-group">
-            <h2>Sao lưu &amp; Khôi phục toàn bộ dữ liệu quản trị (.json)</h2>
-            <p class="muted small">Toàn bộ danh bạ nhân sự, cờ ATVSV, lịch sử nghỉ phép và lịch trực đã tùy biến được lưu tự động trên máy này. Xuất file <code>.json</code> để sao lưu định kỳ hoặc chuyển sang máy tính khác.</p>
-          </div>
-          <div class="row center">
-            <button class="btn" type="button" id="btnBackupJson"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-download"/></svg>Xuất sao lưu (.json)</button>
-            <button class="btn" type="button" id="btnRestoreJson"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>Khôi phục (.json)</button>
-            <input type="file" id="inpRestoreJson" accept=".json" hidden>
-          </div>
-        </div>
-      </section>
-    </details>
   </div>
 
   <!-- ==================== PHÂN HỆ HỒ SƠ NHÂN SỰ, ĐÀO TẠO & QUÉT OCR (TABS 5–9) ==================== -->
@@ -761,17 +740,16 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
       <div id="hrDrawerImport" class="panel-band" hidden style="margin-top:8px">
         <div class="small" style="font-weight:700;color:var(--teal);margin-bottom:8px">📥 Nạp dữ liệu vào Hồ sơ nhân sự (A–Z)</div>
         <div class="row center" style="gap:8px;flex-wrap:wrap">
-          <label class="file-btn primary" title="Chọn 1 hoặc nhiều file Excel / Word danh sách đội hoặc hồ sơ đào tạo">
-            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>Tải danh sách Word / Excel
+          <label class="file-btn primary" title="Nạp bảng danh sách nhân sự & đào tạo gốc của đơn vị (Word / Excel)">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>1. Nạp danh sách gốc (Word / Excel)
             <input type="file" id="smartRosterInput" accept=".xlsx,.xls,.csv,.docx" multiple />
           </label>
-          <label class="file-btn teal" title="Chọn 1 hoặc nhiều file bất kỳ (Excel, CSV, Word, PDF, Ảnh, TXT) chứa thông tin nhân sự A–Z">
-            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>Tải mọi tệp thông tin A–Z
+          <label class="file-btn teal" title="Tải mọi tệp bất kỳ (Excel, CSV, Word, PDF, Ảnh, TXT) để bổ sung thông tin A–Z vào hồ sơ nhân sự">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>2. Bổ sung thông tin A–Z (mọi tệp)
             <input type="file" id="infoHubFileInput" accept=".xlsx,.xls,.csv,.docx,.pdf,.txt,image/*" multiple onchange="if(this.files && this.files.length){handleInfoHubFilesSelected(this.files);this.value='';}" />
           </label>
-          <button type="button" class="btn" onclick="openBulkAvatarPicker()" title="Chọn nhiều file ảnh thẻ 3×4 đã đặt tên theo Họ tên hoặc MNV để tự khớp vào hồ sơ nhân sự"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-image"/></svg>Nạp ảnh thẻ 3×4 loạt</button>
+          <button type="button" class="btn" onclick="openBulkAvatarPicker()" title="Chọn nhiều file ảnh thẻ 3×4 đã đặt tên theo Họ tên hoặc MNV để tự khớp vào hồ sơ nhân sự"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-image"/></svg>3. Nạp ảnh thẻ 3×4 loạt</button>
           <input type="file" id="bulkAvatarInput" accept="image/*" multiple hidden onchange="if(this.files && this.files.length){handleBulkAvatarFilesSelected(this.files);this.value='';}" />
-          <button type="button" class="btn ghost" onclick="syncRecordsToScheduleStaff()" title="Đồng bộ danh sách nhân sự (kèm Tổ/Trạm nếu nhận diện được) sang phân hệ Lịch trực"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>Đồng bộ sang Lịch trực</button>
         </div>
       </div>
 
@@ -789,7 +767,6 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
             <div class="small" style="font-weight:700;color:var(--teal);margin-bottom:6px">2. Xuất Hồ sơ Đào tạo</div>
             <div class="row center" style="gap:6px;flex-wrap:wrap">
               <button type="button" class="btn sm primary" onclick="openHrExportCenterModal('auto')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>Trung tâm Xuất Đào tạo (Excel / Word / CV)</button>
-              <button type="button" class="btn sm tr-hist-open-btn" onclick="openTrainingHistoryModal()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-clock"/></svg>Lịch sử ĐT (<span class="tr-hist-count-badge">0</span>)</button>
             </div>
           </div>
         </div>
@@ -854,7 +831,6 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
           <button type="button" id="btnHrKeepSelected" class="btn sm" onclick="keepOnlySelectedHrRecords()" disabled title="Xóa tất cả nhân sự KHÔNG được tích chọn, chỉ giữ lại nhóm đã tích"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-check"/></svg>Chỉ giữ đã chọn</button>
           <button type="button" id="btnHrClearSel" class="btn sm" onclick="clearHrSelection()" disabled>Bỏ chọn</button>
           <button type="button" id="btnHrUndoDelete" class="btn sm" onclick="undoLastHrDelete()" hidden title="Khôi phục lại danh sách trước thao tác xóa gần nhất">↩ Hoàn tác xóa</button>
-          <button type="button" id="btnHrClearAll" class="btn sm ghost" onclick="clearAllHrRecords()" disabled title="Xóa toàn bộ nhân sự trong bảng Hồ sơ này">Xóa hết</button>
         </div>
       </div>
 
@@ -2017,7 +1993,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();openTrainingHistoryModal()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-clock"/></svg></span><span><span class="qa-t">Lịch sử cập nhật ĐT (<span class="tr-hist-count-badge">0</span>)</span><span class="qa-s">Xem ai vừa cập nhật &amp; hoàn tác</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('radar')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-alert"/></svg></span><span><span class="qa-t">8. Theo dõi hạn chứng chỉ</span><span class="qa-s">Lọc quá hạn / sắp hết hạn</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('sync')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-cloud"/></svg></span><span><span class="qa-t">9. Lưu trữ &amp; Bảo mật</span><span class="qa-s">Drive, Email sao lưu &amp; Khóa</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.6.3</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.6.4</span></span></button>
       </div>
     </div>
   </div>

@@ -1,5 +1,5 @@
 {
-  "version": "2.6.3",
-  "build": "2026-12-01.9",
-  "notes": "Tinh gọn bố cục Tab 5 Hồ sơ nhân sự & Tab 4: gom Nạp/Xuất/Lọc vào ngăn kéo gọn, tự ẩn thanh chọn loạt khi chưa chọn ai, giữ nguyên 100% tính năng"
+  "version": "2.6.4",
+  "build": "2026-12-01.10",
+  "notes": "Dọn dẹp toàn diện 7 điểm nút thừa/đặt sai chỗ (Tab 1, Tab 4, Tab 5, Menu) giúp giao diện tinh gọn & an toàn dữ liệu"
 }

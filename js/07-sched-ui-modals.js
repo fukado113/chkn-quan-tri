@@ -781,7 +781,7 @@ function renderTeamBoard(shown, leaveDaysOf){
       <div class="empty-state-desc">Bắt đầu bằng cách thêm nhân sự mới, nạp bảng Excel đơn vị hoặc khởi tạo nhanh Đội mẫu 37 người để chia lịch 4 Tổ.</div>
       <div class="empty-state-act">
         <button type="button" class="btn primary" onclick="openStaffEditModal(null, 1)">+ Thêm nhân sự</button>
-        <button type="button" class="btn" onclick="document.getElementById('btnLoadSample').click()">Nạp đội mẫu (37 người)</button>
+        <button type="button" class="btn" onclick="loadSampleCHKN();showToast('Đã nạp Đội mẫu CHKN (37 nhân sự) &amp; tạo lịch trực');">Nạp đội mẫu (37 người)</button>
       </div>
     </div>`;
     return;
@@ -1997,7 +1997,7 @@ $('#inpRosterFile').onchange = async e => {
   try { await importRosterFromFile(f); showToast('Đã nạp danh sách nhân sự từ Excel'); }
   catch (err) { $('#hrImportInfo').innerHTML = `<div class="msg bad small">Lỗi nạp file: ${esc(err.message || err)}</div>`; }
 };
-$('#btnLoadSample').onclick = () => {
+if ($('#btnLoadSample')) $('#btnLoadSample').onclick = () => {
   if (state.staff.length && !confirm('Thay danh sách hiện tại bằng Đội mẫu CHKN 37 người?')) return;
   loadSampleCHKN();
   showToast('Đã nạp Đội mẫu CHKN (37 nhân sự) & tạo lịch trực');
@@ -2486,7 +2486,7 @@ function bulkTransferOutFromTeam(){
 
 $('#btnAddStaff').onclick = () => openStaffEditModal(null, null);
 $('#btnSwapStaff')?.addEventListener('click', () => openStaffSwapModal());
-$('#btnClearStaff').onclick = () => {
+if ($('#btnClearStaff')) $('#btnClearStaff').onclick = () => {
   if (!state.staff.length || !confirm('Xóa toàn bộ danh bạ nhân sự, nghỉ phép và lịch trực hiện tại?')) return;
   state.staff = []; state.leaves = []; state.schedDays = {}; state.cellOverrides = {};
   $('#hrImportInfo').innerHTML = '';
@@ -2847,9 +2847,9 @@ $('#btnForgetTemplate').onclick = async () => {
 };
 $('#btnExportFromTemplate').onclick = exportIntoUnitTemplateXlsx;
 
-$('#btnBackupJson').onclick = () => exportJsonBackup();
-$('#btnRestoreJson').onclick = () => $('#inpRestoreJson').click();
-$('#inpRestoreJson').onchange = async e => {
+if ($('#btnBackupJson')) $('#btnBackupJson').onclick = () => exportJsonBackup();
+if ($('#btnRestoreJson')) $('#btnRestoreJson').onclick = () => $('#inpRestoreJson')?.click();
+if ($('#inpRestoreJson')) $('#inpRestoreJson').onchange = async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (f) await importUniversalJsonFile(f);
 };
