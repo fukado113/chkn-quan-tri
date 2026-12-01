@@ -1,5 +1,5 @@
 {
-  "version": "2.8.0",
-  "build": "2026-12-01.18",
-  "notes": "Đánh số đầy đủ 0-10 toàn app & tạo phân hệ tách riêng 10. Kho thiết bị CHKN (Thử nghiệm)"
+  "version": "2.8.1",
+  "build": "2026-12-01.19",
+  "notes": "Nạp sẵn 22 hạng mục thiết bị & hạ tầng PCCC thực tế của Đội CHKN từ Google Drive vào Tab 10"
 }

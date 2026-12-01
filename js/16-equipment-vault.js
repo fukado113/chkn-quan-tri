@@ -466,26 +466,58 @@ function commitEquipImportPreview() {
   }
 }
 
-function loadSampleChknEquipment() {
-  if (equipItems.length && !confirm('Nạp thêm 6 hạng mục thiết bị mẫu Đội CHKN vào Kho thử nghiệm?')) return;
-  const samples = [
-    { name: 'Xe chữa cháy Rosenbauer Panther 6x6', category: 'vehicle', qty: 2, unit: 'chiếc', location: 'Trạm 1', specsShort: 'Bồn nước 12.500L · Bọt 1.500L · Bột 250kg · Bơm 7.000L/p', expiry: '15/06/2027', statusText: 'Sẵn sàng', sourceFile: 'Dữ liệu mẫu' },
-    { name: 'Xe chữa cháy Oshkosh Striker 4x4', category: 'vehicle', qty: 1, unit: 'chiếc', location: 'Trạm 2', specsShort: 'Bồn nước 6.000L · Bọt 840L · Cần vươn HRET 15m', expiry: '20/12/2026', statusText: 'Sẵn sàng', sourceFile: 'Dữ liệu mẫu' },
-    { name: 'Bể nước dự trữ chữa cháy khu vực sân đỗ', category: 'water', qty: 3, unit: 'bể', location: 'Khu vực Cảng', specsShort: 'Tổng dung tích 1.500 m³ (500 m³/bể) · 2 máy bơm điện + 1 diesel', expiry: '', statusText: 'Hoạt động tốt', sourceFile: 'Dữ liệu mẫu' },
-    { name: 'Trụ nước chữa cháy ngoài trời toàn khu vực', category: 'water', qty: 24, unit: 'trụ', location: 'Toàn khu vực', specsShort: 'Áp lực 6 bar · Lưu lượng 25 L/s · Kiểm tra áp suất hàng quý', expiry: '', statusText: 'Sẵn sàng', sourceFile: 'Dữ liệu mẫu' },
-    { name: 'Bình chữa cháy CO2 MT5 & Bột MFZL8', category: 'extinguisher', qty: 68, unit: 'bình', location: 'Trạm 1 & Trạm 2', specsShort: '32 bình CO2 5kg · 36 bình bột ABC 8kg', expiry: '15/01/2027', statusText: 'Cần kiểm định định kỳ', sourceFile: 'Dữ liệu mẫu' },
-    { name: 'Bộ bình khí thở SCBA Dräger PSS 3000', category: 'extinguisher', qty: 18, unit: 'bộ', location: 'Xe trực & Kho', specsShort: 'Áp suất 300 bar · Dung tích 6.8L Carbon · Thời gian thở 45 phút', expiry: '30/11/2026', statusText: 'Kiểm định chai khí', sourceFile: 'Dữ liệu mẫu' }
-  ];
+const VERIFIED_DRIVE_CHKN_EQUIPMENT = [
+  // 1. Xe chữa cháy & Chuyên dùng (3 chiếc)
+  { name: 'Xe chữa cháy PANTHER 1', category: 'vehicle', qty: 1, unit: 'chiếc', location: 'Trạm cứu hỏa 1 & 2', specsShort: '5 bộ SCBA · 5 bộ bảo hộ Rosenbauer · 1 bộ thủy lực · 1 cưa máy · 5 vòi 30m · 7 lăng nước · 3 lăng bọt', expiry: '', statusText: 'Sẵn sàng', sourceFile: 'Phương án PCCC 2025 & QĐ 238-CHK' },
+  { name: 'Xe chữa cháy PANTHER 2', category: 'vehicle', qty: 1, unit: 'chiếc', location: 'Trạm cứu hỏa 1 & 2', specsShort: '4 bộ SCBA · 4 bộ bảo hộ Rosenbauer · 1 bộ thủy lực · 1 cưa máy · 5 vòi 30m · 5 lăng nước · 3 lăng bọt', expiry: '', statusText: 'Sẵn sàng', sourceFile: 'Phương án PCCC 2025 & QĐ 238-CHK' },
+  { name: 'Xe chữa cháy TITAN', category: 'vehicle', qty: 1, unit: 'chiếc', location: 'Trạm cứu hỏa 1 & 2', specsShort: '4 bộ SCBA · 4 bộ bảo hộ · 1 bộ cứu nạn tay · 1 cưa 300mm · 12 vòi 30m · 6 lăng nước · 3 lăng bọt · 1 thang nới', expiry: '', statusText: 'Sẵn sàng', sourceFile: 'Phương án PCCC 2025 & QĐ 238-CHK' },
+
+  // 2. Bể nước & Trụ nước toàn khu vực (6 bể = 2.520 m³ + 29 trụ + 2 hồ + 125 tủ họng nước)
+  { name: 'Bể nước chữa cháy Nhà ga T2', category: 'water', qty: 1, unit: 'bể', location: 'Nhà ga T2', specsShort: 'Trữ lượng 970 m³', expiry: '', statusText: 'Sẵn sàng', sourceFile: 'Phương án PCCC NĐ 105 (30.6.2025)' },
+  { name: 'Bể nước chữa cháy Trạm cứu hỏa số 2', category: 'water', qty: 1, unit: 'bể', location: 'Trạm cứu hỏa số 2', specsShort: 'Trữ lượng 550 m³ · Kèm trạm bơm chữa cháy', expiry: '', statusText: 'Sẵn sàng', sourceFile: 'Phương án PCCC NĐ 105 (30.6.2025)' },
+  { name: 'Bể nước chữa cháy Nhà ga T1', category: 'water', qty: 1, unit: 'bể', location: 'Nhà ga hành khách T1', specsShort: 'Trữ lượng 450 m³ · Kèm trạm bơm chữa cháy', expiry: '', statusText: 'Sẵn sàng', sourceFile: 'Phương án PCCC NĐ 105 (30.6.2025)' },
+  { name: 'Bể nước chữa cháy Nhà điều hành Cảng', category: 'water', qty: 1, unit: 'bể', location: 'Nhà điều hành Cảng', specsShort: 'Trữ lượng 250 m³ · Kèm trạm bơm chữa cháy', expiry: '', statusText: 'Sẵn sàng', sourceFile: 'Phương án PCCC NĐ 105 (30.6.2025)' },
+  { name: 'Bể nước chữa cháy Trạm cứu hỏa số 1', category: 'water', qty: 1, unit: 'bể', location: 'Trạm cứu hỏa số 1', specsShort: 'Trữ lượng 200 m³ · Kèm trạm bơm chữa cháy', expiry: '', statusText: 'Sẵn sàng', sourceFile: 'Phương án PCCC NĐ 105 (30.6.2025)' },
+  { name: 'Bể nước chữa cháy Nhà ga hàng hóa', category: 'water', qty: 1, unit: 'bể', location: 'Nhà ga hàng hóa', specsShort: 'Trữ lượng 100 m³ · Kèm trạm bơm chữa cháy', expiry: '', statusText: 'Sẵn sàng', sourceFile: 'Phương án PCCC NĐ 105 (30.6.2025)' },
+  { name: 'Trụ nước chữa cháy bên trong Cảng', category: 'water', qty: 27, unit: 'trụ', location: 'Toàn khu vực nội Cảng', specsShort: '24 trụ 7 L/s (Trạm CH1-2, Ga T1-T2, Ga HH, VIP, Nhà ĐH) · 3 trụ 14 L/s (đường Nhà ĐH)', expiry: '', statusText: 'Sẵn sàng', sourceFile: 'Phương án PCCC NĐ 105 (30.6.2025)' },
+  { name: 'Trụ nước bên ngoài (Đường Nguyễn Tri Phương)', category: 'water', qty: 2, unit: 'trụ', location: 'Bên ngoài Cảng', specsShort: 'Lưu lượng 14 L/s', expiry: '', statusText: 'Sẵn sàng', sourceFile: 'Phương án PCCC NĐ 105 (30.6.2025)' },
+  { name: 'Hồ nước dự phòng bên ngoài Cảng', category: 'water', qty: 2, unit: 'hồ', location: 'CV Thành phố & Đầu Bắc–Nam CHC', specsShort: 'Trữ lượng rất lớn · Đảm bảo hút nước liên tục cho xe chữa cháy', expiry: '', statusText: 'Dự phòng', sourceFile: 'Phương án PCCC NĐ 105 (30.6.2025)' },
+  { name: 'Tủ họng nước chữa cháy vách tường', category: 'water', qty: 125, unit: 'tủ', location: 'Ga T1, Nhà ĐH, Trạm CH2, VIP, Ga HH', specsShort: 'Ga T1: 96 · Nhà ĐH: 18 · Trạm CH2: 5 · ĐH&VIP: 3 · Ga HH: 3 · 20 họng tiếp & 2 họng hút', expiry: '', statusText: 'Sẵn sàng', sourceFile: 'Phương án PCCC NĐ 105 (30.6.2025)' },
+
+  // 3. Bình chữa cháy & SCBA
+  { name: 'Bình bột chữa cháy toàn Cảng', category: 'extinguisher', qty: 602, unit: 'bình', location: 'Các khu vực, công trình thuộc Cảng', specsShort: 'Bình bột chữa cháy xách tay/xe đẩy phân bổ toàn Cảng', expiry: '', statusText: 'Theo dõi định kỳ', sourceFile: 'Phương án PCCC NĐ 105 (30.6.2025)' },
+  { name: 'Bình khí chữa cháy (CO2) toàn Cảng', category: 'extinguisher', qty: 101, unit: 'bình', location: 'Các khu vực, công trình thuộc Cảng', specsShort: 'Bình khí CO2 chữa cháy phân bổ toàn Cảng', expiry: '', statusText: 'Theo dõi định kỳ', sourceFile: 'Phương án PCCC NĐ 105 (30.6.2025)' },
+  { name: 'Bình cứu hỏa cầm tay trên 3 xe chữa cháy', category: 'extinguisher', qty: 6, unit: 'bình', location: 'Panther 1, Panther 2, Titan', specsShort: '3 bình CO2 + 3 bình bột DCP (mỗi xe 1 CO2 + 1 DCP)', expiry: '', statusText: 'Đảm bảo', sourceFile: 'Bảng thống kê PT QĐ 238-CHK' },
+  { name: 'Bộ bình khí thở SCBA & Mặt nạ trên 3 xe', category: 'extinguisher', qty: 13, unit: 'bộ', location: 'Panther 1 (5), Panther 2 (4), Titan (4)', specsShort: 'Kèm bình oxy dự phòng & mặt nạ dự phòng đảm bảo theo QĐ 238-CHK', expiry: '', statusText: 'Đảm bảo', sourceFile: 'Bảng thống kê PT QĐ 238-CHK' },
+
+  // 4. Thiết bị cứu nạn, Bảo hộ & Hệ thống PCCC tự động
+  { name: 'Trang phục bảo hộ chống cháy trên 3 xe', category: 'gear', qty: 13, unit: 'bộ', location: 'Panther 1 (5), Panther 2 (4), Titan (4)', specsShort: 'Áo, quần, mũ, ủng, găng tay chống cháy Rosenbauer', expiry: '', statusText: 'Đảm bảo', sourceFile: 'QĐ 238-CHK & Phụ lục TTB 2025' },
+  { name: 'Dụng cụ cứu nạn thủy lực, cưa máy & phá dỡ', category: 'gear', qty: 6, unit: 'bộ', location: 'Trên 3 xe chữa cháy', specsShort: '2 bộ thủy lực + 1 bộ tay · 3 cưa máy · 7 kìm cộng lực · 9 rìu · 8 xà beng · 3 kích nâng', expiry: '', statusText: 'Đảm bảo', sourceFile: 'Bảng thống kê PT QĐ 238-CHK' },
+  { name: 'Vòi chữa cháy 30m (Ø50/Ø64) & Lăng phun', category: 'gear', qty: 22, unit: 'cuộn', location: 'Titan (12), Panther 1 (5), Panther 2 (5)', specsShort: '18 lăng phun nước · 9 lăng phun bọt · 19 bộ khớp nối', expiry: '', statusText: 'Đảm bảo', sourceFile: 'Bảng thống kê PT QĐ 238-CHK' },
+  { name: 'Hệ thống báo cháy tự động toàn Cảng', category: 'gear', qty: 5, unit: 'hệ thống', location: 'Ga T1, Ga HH, VIP, Nhà ĐH, Trạm CH2', specsShort: '7 tủ trung tâm · 1.614 đầu báo cháy · 120 nút ấn báo cháy', expiry: '', statusText: 'Hoạt động', sourceFile: 'Phương án PCCC NĐ 105 (30.6.2025)' },
+  { name: 'Hệ thống chữa cháy tự động (Nước & Ni-tơ)', category: 'gear', qty: 5, unit: 'hệ thống', location: 'Ga T1, Nhà ĐH & VIP, Ga HH, Trạm CH2', specsShort: '4.237 đầu phun Sprinkler · 51 đầu phun Ni-tơ (Ga T1) · 5 trạm bơm', expiry: '', statusText: 'Hoạt động', sourceFile: 'Phương án PCCC NĐ 105 (30.6.2025)' }
+];
+
+function seedVerifiedDriveEquipment(silent = false) {
   const existingKeys = new Set(equipItems.map(makeEquipIdentityKey));
   const nowIso = new Date().toISOString();
-  for (const s of samples) {
+  let added = 0;
+  for (const s of VERIFIED_DRIVE_CHKN_EQUIPMENT) {
     if (!existingKeys.has(makeEquipIdentityKey(s))) {
       equipItems.push({ id: 'eq_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6), ...s, updatedAt: nowIso });
+      added++;
     }
   }
   saveEquipItems();
   renderEquipTab();
-  if (typeof showToast === 'function') showToast('🧪 Đã nạp 6 hạng mục thiết bị mẫu Đội CHKN để bạn trải nghiệm!', 'ok');
+  if (!silent && typeof showToast === 'function') {
+    showToast(`☁️ Đã nạp ${added} hạng mục thiết bị thực tế của Đội CHKN từ Google Drive!`, 'ok');
+  }
+}
+
+function loadSampleChknEquipment() {
+  if (equipItems.length && !confirm('Nạp bổ sung / khôi phục 22 hạng mục thiết bị thực tế của Đội CHKN (tổng hợp từ Phương án PCCC 2025 & QĐ 238-CHK trên Google Drive)?')) return;
+  seedVerifiedDriveEquipment(false);
 }
 
 function clearAllEquipSandbox() {
@@ -706,7 +738,12 @@ function renderEquipTab() {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('DOMContentLoaded', () => {
+    const initialized = localStorage.getItem(EQUIP_STORAGE_KEY) !== null;
     loadEquipItems();
-    renderEquipTab();
+    if (!initialized && !equipItems.length) {
+      seedVerifiedDriveEquipment(true);
+    } else {
+      renderEquipTab();
+    }
   });
 }
