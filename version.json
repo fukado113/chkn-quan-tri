@@ -1,5 +1,5 @@
 {
-  "version": "2.6.0",
-  "build": "2026-12-01.6",
-  "notes": "Nâng cấp hiển thị Đầy đủ 100% tính năng & bảng biểu trên điện thoại: dải 10 tab vuốt ngang, bảng Lịch trực & Hồ sơ đầy đủ cột cố định, thêm chế độ Thẻ dọc 1 cột"
+  "version": "2.6.1",
+  "build": "2026-12-01.7",
+  "notes": "Thiết kế lại Hồ sơ nhân sự (Tab 5) trên điện thoại dạng Thẻ đọc dọc 0% vuốt ngang, giữ phân tầng nhóm & thêm nút Xem nhanh Hồ sơ A–Z"
 }

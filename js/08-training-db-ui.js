@@ -1004,26 +1004,52 @@ function renderHrCardItem(rawRec) {
   const pct = Math.round((passCount / reqTotal) * 100);
   const progCls = st.expired > 0 ? 'has-exp' : (st.soon > 0 ? 'has-soon' : '');
   const checked = hrSelectedMnvs.has(r.mnv);
-  const parts = String(r.hoTen || 'NV').trim().split(/\s+/);
+  const prettyName = typeof formatTitleCaseName === 'function' ? formatTitleCaseName(r.hoTen || '') : (r.hoTen || '');
+  const parts = String(prettyName || 'NV').trim().split(/\s+/);
   const mono = ((parts[0]?.[0] || '') + (parts[parts.length - 1]?.[0] || '')).toUpperCase() || 'NV';
   const avatarHtml = (r.avatar && r.avatar.startsWith('data:image/'))
-    ? `<img class="hr-pcard-av" src="${r.avatar}" alt="${esc(r.hoTen)}" />`
+    ? `<img class="hr-pcard-av" src="${r.avatar}" alt="${esc(prettyName)}" />`
     : `<div class="hr-pcard-av av-badge ${tCls}">${esc(mono)}</div>`;
+
+  const metaRows = [];
+  if (r.ngaySinh || r.noiSinh) {
+    metaRows.push(`<div class="hr-pcard-mi"><span class="hr-pcard-ml">Ngày sinh:</span> <b>${esc(r.ngaySinh || '—')}${r.noiSinh ? ` · ${esc(r.noiSinh)}` : ''}</b></div>`);
+  }
+  if (r.cccd) {
+    metaRows.push(`<div class="hr-pcard-mi"><span class="hr-pcard-ml">CCCD:</span> <b class="mono">${esc(r.cccd)}</b></div>`);
+  }
+  if (r.sdt) {
+    metaRows.push(`<div class="hr-pcard-mi"><span class="hr-pcard-ml">SĐT:</span> <a class="hr-pcard-tel" href="tel:${esc(r.sdt.replace(/\s+/g, ''))}">📞 ${esc(r.sdt)}</a></div>`);
+  }
+  if (r.trinhDoChuyenMon || r.giayPhepKTVHTB) {
+    metaRows.push(`<div class="hr-pcard-mi"><span class="hr-pcard-ml">Trình độ:</span> <b>${esc([r.trinhDoChuyenMon, r.giayPhepKTVHTB].filter(Boolean).join(' · '))}</b></div>`);
+  }
+
+  const extraEntries = Object.entries(r.extraFields || {}).filter(([, v]) => String(v || '').trim());
+  const extraHtml = extraEntries.length
+    ? `<div class="hr-pcard-extras">
+        ${extraEntries.slice(0, 4).map(([k, v]) => `<span class="extra-tag"><b>${esc(k)}:</b> ${esc(String(v).slice(0, 32))}${String(v).length > 32 ? '…' : ''}</span>`).join('')}
+        ${extraEntries.length > 4 ? `<button type="button" class="extra-tag hr-pcard-more-btn" data-mnv="${esc(r.mnv)}" onclick="openHrQuickProfileModal(this.dataset.mnv)">+${extraEntries.length - 4} mục A–Z</button>` : ''}
+      </div>`
+    : '';
 
   return `<article class="hr-pcard${checked ? ' selected' : ''}">
     <div class="hr-pcard-top">
-      <input type="checkbox" class="hr-pcard-chk" data-mnv="${esc(r.mnv)}" ${checked ? 'checked' : ''} onchange="toggleHrRowSelect(this.dataset.mnv, this.checked)" aria-label="Chọn ${esc(r.hoTen)}" />
+      <input type="checkbox" class="hr-pcard-chk" data-mnv="${esc(r.mnv)}" ${checked ? 'checked' : ''} onchange="toggleHrRowSelect(this.dataset.mnv, this.checked)" aria-label="Chọn ${esc(prettyName)}" />
       ${avatarHtml}
       <div class="hr-pcard-info">
-        <div class="hr-pcard-name" title="${esc(r.hoTen)}">${esc(r.hoTen || '')}</div>
-        <div class="hr-pcard-role" title="${esc(r.chucVu || '')}">${esc(r.chucVu || 'Nhân viên CHKN')}</div>
+        <div class="hr-pcard-name" style="cursor:pointer" data-mnv="${esc(r.mnv)}" onclick="openHrQuickProfileModal(this.dataset.mnv)" title="Bấm để xem đầy đủ Hồ sơ A–Z">${esc(prettyName || r.mnv || '')}</div>
+        <div class="hr-pcard-role">${esc(r.chucVu || 'Nhân viên CHKN')}</div>
         <div class="hr-pcard-tags">
           <span class="pill" style="font-family:var(--mono)">${esc(extractCleanMnv(r.mnv) || '—')}</span>
           ${meta.toTruc ? `<span class="team-chip ${tCls}">${esc(meta.toTruc)}</span>` : ''}
+          ${meta.station ? `<span class="pill">${esc(meta.station)}</span>` : ''}
           ${meta.atv ? `<span class="pill ac">ATVSV</span>` : ''}
         </div>
       </div>
     </div>
+    ${metaRows.length ? `<div class="hr-pcard-meta">${metaRows.join('')}</div>` : ''}
+    ${extraHtml}
     <div class="hr-pcard-prog">
       <div class="hr-pcard-prog-h">
         <span>Tiến độ đào tạo định kỳ</span>
@@ -1038,10 +1064,27 @@ function renderHrCardItem(rawRec) {
       ${st.untrained ? `<span class="pill">○ ${st.untrained} chưa ĐT</span>` : ''}
     </div>
     <div class="hr-pcard-foot">
-      <button type="button" class="btn sm teal" data-mnv="${esc(r.mnv)}" onclick="openHrCardCvByMnv(this.dataset.mnv)"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-image"/></svg> Xem CV</button>
-      <button type="button" class="btn sm" data-mnv="${esc(r.mnv)}" onclick="openEditModal(this.dataset.mnv)"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-edit"/></svg> Sửa hồ sơ</button>
+      <button type="button" class="btn sm primary" data-mnv="${esc(r.mnv)}" onclick="openHrQuickProfileModal(this.dataset.mnv)">Hồ sơ A–Z</button>
+      <button type="button" class="btn sm teal" data-mnv="${esc(r.mnv)}" onclick="openHrCardCvByMnv(this.dataset.mnv)">Xem CV</button>
+      <button type="button" class="btn sm" data-mnv="${esc(r.mnv)}" onclick="openEditModal(this.dataset.mnv)">Sửa</button>
+      <button type="button" class="btn sm danger" data-mnv="${esc(r.mnv)}" title="Xóa nhân sự này" aria-label="Xóa nhân sự" onclick="deleteHrRecord(this.dataset.mnv)"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-trash"/></svg></button>
     </div>
   </article>`;
+}
+
+let hrLastWasMobile = typeof window !== 'undefined' ? window.innerWidth <= 768 : false;
+if (typeof window !== 'undefined') {
+  let hrResizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(hrResizeTimer);
+    hrResizeTimer = setTimeout(() => {
+      const nowMob = window.innerWidth <= 768;
+      if (nowMob !== hrLastWasMobile) {
+        hrLastWasMobile = nowMob;
+        if (typeof renderMainTable === 'function') renderMainTable();
+      }
+    }, 180);
+  });
 }
 
 function renderMainTable() {
@@ -1049,9 +1092,10 @@ function renderMainTable() {
   const tbody = document.getElementById('tableBody');
   const tblWrap = document.getElementById('hrTableWrap');
   const cardsGrid = document.getElementById('hrCardsGrid');
-  const isCards = hrViewMode === 'cards';
-  if (tblWrap) tblWrap.hidden = isCards;
-  if (cardsGrid) cardsGrid.hidden = !isCards;
+  const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
+  const useCards = hrViewMode === 'cards' || isMobile;
+  if (tblWrap) tblWrap.hidden = useCards;
+  if (cardsGrid) cardsGrid.hidden = !useCards;
 
   pruneHrSelection();
   if (!records.length) {
@@ -1085,12 +1129,13 @@ function renderMainTable() {
     return;
   }
 
-  if (isCards) {
+  // Chế độ phẳng dạng thẻ (PC chọn Thẻ hồ sơ, hoặc Mobile chọn Bảng phẳng / Thẻ hồ sơ)
+  if (useCards && hrViewMode !== 'grouped') {
     if (cardsGrid) cardsGrid.innerHTML = filtered.map(renderHrCardItem).join('');
     return;
   }
 
-  if (hrViewMode === 'flat') {
+  if (!useCards && hrViewMode === 'flat') {
     tbody.innerHTML = filtered.map(renderHrStaffRow).join('');
     return;
   }
@@ -1122,6 +1167,25 @@ function renderMainTable() {
       gSoon ? `<span class="pill soon">${gSoon} sắp hạn</span>` : ''
     ].filter(Boolean).join(' ');
 
+    if (useCards) {
+      htmlParts.push(`<div class="hr-cards-grp-hdr ${collapsed ? 'collapsed' : ''}" data-gkey="${esc(gKey)}" onclick="toggleHrGroup(this.dataset.gkey)">
+        <div class="group-hdr-inner">
+          <span class="group-hdr-left">
+            <input type="checkbox" class="hr-grp-chk" data-gkey="${esc(gKey)}" ${allGrpSel ? 'checked' : ''} title="Chọn / Bỏ chọn tất cả nhân sự trong tầng này" onclick="event.stopPropagation()" onchange="toggleHrGroupSelect(this.dataset.gkey, this.checked)" />
+            <span class="group-chev">▾</span>
+            <span>${esc(gKey)}</span>
+          </span>
+          <span class="row center" style="gap:5px;flex-wrap:wrap">
+            ${statPills}
+          </span>
+        </div>
+      </div>`);
+      if (!collapsed) {
+        for (const r of list) htmlParts.push(renderHrCardItem(r));
+      }
+      continue;
+    }
+
     htmlParts.push(`<tr class="group-hdr-row ${collapsed ? 'collapsed' : ''}" data-gkey="${esc(gKey)}" onclick="toggleHrGroup(this.dataset.gkey)">
       <td colspan="10">
         <div class="group-hdr-inner">
@@ -1142,6 +1206,10 @@ function renderMainTable() {
       for (const r of list) htmlParts.push(renderHrStaffRow(r));
     }
   }
-  tbody.innerHTML = htmlParts.join('');
+  if (useCards) {
+    if (cardsGrid) cardsGrid.innerHTML = htmlParts.join('');
+  } else {
+    tbody.innerHTML = htmlParts.join('');
+  }
 }
 

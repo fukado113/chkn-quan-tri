@@ -1157,6 +1157,80 @@ function printPersonalInfoA4(targetList, chosenFields, includeTrainTable = false
   w.document.close();
 }
 
+function openHrQuickProfileModal(mnv) {
+  const rec = (records || []).find(r => r.mnv === mnv);
+  if (!rec) return;
+  const prettyName = typeof formatTitleCaseName === 'function' ? formatTitleCaseName(rec.hoTen || rec.mnv) : (rec.hoTen || rec.mnv);
+  const avHtml = rec.avatar && rec.avatar.startsWith('data:image/')
+    ? `<img src="${rec.avatar}" alt="${esc(prettyName)}" style="width:68px;height:90px;object-fit:cover;border-radius:8px;border:1px solid var(--ln);flex-shrink:0" />`
+    : '';
+
+  const stdRows = INFO_HUB_BASE_FIELDS
+    .map(f => ({ label: f.label, val: getInfoHubFieldValue(rec, f.id || f.key) }))
+    .filter(x => x.val);
+
+  const extraRows = Object.entries(rec.extraFields || {})
+    .filter(([, v]) => String(v || '').trim())
+    .map(([k, v]) => ({ label: k, val: String(v).trim() }));
+
+  const trList = Array.isArray(rec.trainings) ? rec.trainings.filter(t => t && (t.namHoc || t.daoTaoLai)) : [];
+
+  const renderRows = list => list.map(x => `
+    <div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--ln);font-size:13px">
+      <span class="muted" style="flex-shrink:0">${esc(x.label)}</span>
+      <b style="text-align:right;word-break:break-word">${esc(x.val)}</b>
+    </div>
+  `).join('');
+
+  const bodyHtml = `
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div class="row center" style="gap:12px;padding:10px;border-radius:10px;background:var(--sf-2);border:1px solid var(--ln)">
+        ${avHtml}
+        <div style="min-width:0;flex:1">
+          <div style="font-size:16px;font-weight:800">${esc(prettyName)}</div>
+          <div class="small muted">${esc(rec.chucVu || 'Nhân viên CHKN')} · MNV: <b>${esc(rec.mnv || '—')}</b></div>
+          ${rec.toTruc ? `<div class="small" style="margin-top:3px"><span class="pill teal">${esc(rec.toTruc)}</span>${rec.sectionSub ? ` <span class="pill">${esc(rec.sectionSub)}</span>` : ''}</div>` : ''}
+          ${rec.sdt ? `<div style="margin-top:6px"><a class="btn sm teal" href="tel:${esc(rec.sdt.replace(/\s+/g, ''))}">📞 Gọi ${esc(rec.sdt)}</a></div>` : ''}
+        </div>
+      </div>
+
+      <div>
+        <div class="small" style="font-weight:800;color:var(--teal);margin-bottom:4px">THÔNG TIN CƠ BẢN &amp; CÔNG TÁC</div>
+        ${renderRows(stdRows) || '<div class="small muted">Chưa có thông tin cơ bản.</div>'}
+      </div>
+
+      ${extraRows.length ? `<div>
+        <div class="small" style="font-weight:800;color:var(--teal);margin-bottom:4px">THÔNG TIN MỞ RỘNG A–Z (${extraRows.length} mục)</div>
+        ${renderRows(extraRows)}
+      </div>` : ''}
+
+      ${trList.length ? `<div>
+        <div class="small" style="font-weight:800;color:var(--teal);margin-bottom:4px">ĐÀO TẠO &amp; CHỨNG CHỈ (${trList.length} môn đã có dữ liệu)</div>
+        <div style="display:flex;flex-direction:column;gap:4px">
+          ${trList.map(t => `<div class="small" style="padding:5px 8px;background:var(--sf-2);border-radius:6px"><b>${esc(t.tenKhoa || t.name || '')}</b> · Học: ${esc(t.namHoc || '—')} · Hạn: <b>${esc(t.daoTaoLai || '—')}</b></div>`).join('')}
+        </div>
+      </div>` : ''}
+    </div>
+  `;
+
+  const allSingleFields = [
+    ...INFO_HUB_BASE_FIELDS.map(f => ({ id: f.key, label: f.label })),
+    ...extraRows.map(x => ({ id: `extra:${x.label}`, label: x.label }))
+  ];
+  window.__quickProfileExportArgs = { rec, fields: allSingleFields };
+
+  const footerHtml = `
+    <button type="button" class="btn primary" onclick="closeModal();openEditModal('${esc(rec.mnv)}')">✏️ Sửa hồ sơ</button>
+    <button type="button" class="btn teal" onclick="exportPersonalInfoDocx([window.__quickProfileExportArgs.rec], window.__quickProfileExportArgs.fields, true)">📄 Xuất Word</button>
+    <button type="button" class="btn" onclick="printPersonalInfoA4([window.__quickProfileExportArgs.rec], window.__quickProfileExportArgs.fields, true)">🖨️ In A4</button>
+    <button type="button" class="btn ghost" onclick="closeModal()">Đóng</button>
+  `;
+
+  if (typeof openModal === 'function') {
+    openModal(`Hồ sơ A–Z · ${prettyName}`, bodyHtml, footerHtml);
+  }
+}
+
 // Tự động cập nhật thanh thống kê trường A–Z khi tải trang
 if (typeof window !== 'undefined') {
   window.addEventListener('load', () => {

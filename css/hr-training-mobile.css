@@ -909,32 +909,39 @@ tr.hr-row-selected td{background:rgba(220,38,38,.06) !important}
   table.sched-tbl.mobile-cards-mode tbody td:nth-child(4)::before{content:"Ra ca · 06h";color:var(--r-fg)}
   table.sched-tbl.mobile-cards-mode tbody td:nth-child(5)::before{content:"Ngày nghỉ · NB";color:var(--f-fg)}
 
-  /* Tab 5 (Hồ sơ nhân sự A–Z): Hiển thị FULL bảng chuẩn đầy đủ cột + cố định cột Họ tên */
-  #tab-search .table-wrap{
+  /* Tab 5 (Hồ sơ nhân sự A–Z): Thẻ hồ sơ đọc dọc Full chiều ngang, 0% vuốt ngang */
+  #hrCardsGrid{
+    grid-template-columns:1fr !important;
+    gap:10px !important;
+  }
+  .hr-cards-grp-hdr{
+    grid-column:1 / -1;
+    background:var(--teal-soft);
     border:1px solid var(--ln);
-    border-radius:var(--radius-md);
-    background:var(--sf);
-    overflow-x:auto !important;
+    border-left:4px solid var(--teal);
+    border-radius:var(--radius-sm);
+    padding:8px 10px;
+    cursor:pointer;
+    font-weight:700;
+    font-size:13px;
   }
-  #tab-search .table-wrap table{
-    width:max-content !important;
-    min-width:780px !important;
-  }
-  #tab-search .table-wrap thead{display:table-header-group !important}
-  #tab-search .table-wrap tbody tr:not(.group-hdr-row) td.hr-col-stt{display:table-cell !important}
-  #tab-search .table-wrap tbody td:nth-child(3),
-  #tab-search .table-wrap thead th:nth-child(3){
-    position:sticky;
-    left:0;
-    z-index:2;
-    background:var(--sf);
-    min-width:148px;
-    box-shadow:2px 0 6px rgba(15,23,42,.08);
-  }
-  #tab-search .table-wrap thead th:nth-child(3){
-    z-index:3;
+  .hr-cards-grp-hdr.collapsed .group-chev{transform:rotate(-90deg)}
+  .hr-pcard-meta{
+    display:grid;
+    grid-template-columns:1fr;
+    gap:4px;
+    padding:7px 9px;
+    border-radius:8px;
     background:var(--sf-2);
+    font-size:12.5px;
   }
+  .hr-pcard-ml{color:var(--mu);margin-right:4px}
+  .hr-pcard-tel{color:var(--teal);font-weight:700;text-decoration:none}
+  .hr-pcard-extras{display:flex;flex-wrap:wrap;gap:4px}
+  .hr-pcard-more-btn{cursor:pointer;border:1px solid var(--teal);color:var(--teal);background:var(--teal-soft);font-weight:700}
+  .hr-pcard-foot{display:flex;gap:6px;flex-wrap:wrap}
+  .hr-pcard-foot .btn{flex:1;justify-content:center;min-width:68px}
+  .hr-pcard-foot .btn.danger{flex:0 0 auto;min-width:38px}
 
   /* Tab 6 (Đọc Quyết định đào tạo): Hiển thị FULL bảng đối chiếu có tiêu đề, cuộn ngang mượt */
   #ocrReviewSection .table-wrap{
