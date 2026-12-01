@@ -1,5 +1,5 @@
 {
-  "version": "2.6.4",
-  "build": "2026-12-01.10",
-  "notes": "Dọn dẹp toàn diện 7 điểm nút thừa/đặt sai chỗ (Tab 1, Tab 4, Tab 5, Menu) giúp giao diện tinh gọn & an toàn dữ liệu"
+  "version": "2.6.5",
+  "build": "2026-12-01.11",
+  "notes": "Sửa triệt để lỗi checkbox bị giãn width:100% gây rớt chữ dọc trên điện thoại & sửa tràn cắt nút Khóa/Menu ở thanh trên"
 }

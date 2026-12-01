@@ -155,9 +155,9 @@ td.mono, .hr-mod td.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,
   color:var(--mu);
   margin-bottom:4px;
 }
-.hr-mod .field input, .hr-mod .field select, .hr-mod .field textarea,
-.hr-modal .field input, .hr-modal .field select, .hr-modal .field textarea,
-.cmd-modal-box .field input, .cmd-modal-box .field select, .cmd-modal-box .field textarea{width:100%}
+.hr-mod .field input:not([type="checkbox"]):not([type="radio"]), .hr-mod .field select, .hr-mod .field textarea,
+.hr-modal .field input:not([type="checkbox"]):not([type="radio"]), .hr-modal .field select, .hr-modal .field textarea,
+.cmd-modal-box .field input:not([type="checkbox"]):not([type="radio"]), .cmd-modal-box .field select, .cmd-modal-box .field textarea{width:100%}
 .hr-mod .progress-wrap{
   margin-top:10px;
   background:var(--sf-2);
@@ -1906,7 +1906,7 @@ html[data-theme="dark"] .grp-badge.g-NV{background:#334155;color:#cbd5e1}
   header.top,.top-in,.top-bar,main,.tab-pane,.card,.panel-band,.toolbar-strip{max-width:100%;min-width:0;box-sizing:border-box}
   header.top,.top-in{overflow-x:clip;padding-left:10px;padding-right:10px}
   .top-bar{flex-wrap:wrap!important;gap:6px!important;padding:6px 0!important}
-  .top-bar .top-actions,.top-bar .row,.top-bar .top-right{flex-wrap:wrap!important;gap:5px!important;max-width:100%;justify-content:flex-start}
+  .top-bar .top-utils,.top-bar .top-actions,.top-bar .row,.top-bar .top-right{flex-wrap:wrap!important;gap:5px!important;max-width:100%;justify-content:flex-start}
   .top-bar .btn,.top-bar .drive-pill{padding:5px 8px;font-size:12px;min-height:34px;max-width:100%}
   main{padding:10px 10px 84px!important;margin-left:0!important}
   .card{padding:12px!important}
@@ -1916,7 +1916,9 @@ html[data-theme="dark"] .grp-badge.g-NV{background:#334155;color:#cbd5e1}
   .panel-band .fld{flex:1 1 100%!important;min-width:0!important;max-width:100%!important}
   .panel-band select,.panel-band input:not([type="checkbox"]):not([type="radio"]){width:100%!important;min-width:0!important;max-width:100%!important}
   .toolbar-strip{flex-direction:column;align-items:stretch;gap:8px}
-  .toolbar-strip input,.toolbar-strip select{width:100%!important;min-width:0!important;max-width:100%!important}
+  .toolbar-strip input:not([type="checkbox"]):not([type="radio"]),.toolbar-strip select{width:100%!important;min-width:0!important;max-width:100%!important}
+  input[type="checkbox"],input[type="radio"]{width:16px!important;height:16px!important;min-width:16px!important;max-width:16px!important;min-height:16px!important;flex:0 0 16px!important}
+  label.chk{width:auto!important;max-width:100%;white-space:normal}
   .hr-cards-grid{grid-template-columns:1fr}
   .donut-layout{justify-content:center}
   .ocr-confirm-footer{flex-direction:column;align-items:stretch}
