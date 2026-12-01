@@ -549,8 +549,90 @@ async function initStorageVault() {
   renderStorageVaultStatusUi();
 }
 
+function switchSyncSubTab(key = 'backup') {
+  const valid = ['backup', 'security', 'settings'];
+  const target = valid.includes(key) ? key : 'backup';
+  valid.forEach(k => {
+    const pane = document.getElementById(`syncSubPane-${k}`);
+    const btn = document.getElementById(`syncSubTabBtn-${k}`);
+    const active = k === target;
+    if (pane) pane.hidden = !active;
+    if (btn) {
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    }
+  });
+  try { sessionStorage.setItem('chkn_sync_subtab', target); } catch (_) {}
+}
+
+async function runUnifiedBackupNow() {
+  const btn = document.getElementById('btnUnifiedBackupNow');
+  const statusEl = document.getElementById('unifiedBackupStatusLine');
+  if (btn) btn.disabled = true;
+  if (statusEl) {
+    statusEl.hidden = false;
+    statusEl.textContent = '⏳ Đang sao lưu toàn phần (IndexedDB · Google Drive · Email · Ổ đĩa)...';
+  }
+
+  const parts = [];
+  try {
+    // 1. Luôn bảo đảm Tầng 1 (IndexedDB) mới nhất
+    try {
+      const curState = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+      if (curState) {
+        await mirrorStateToSafetyVault(curState);
+        parts.push('IndexedDB ✓');
+      }
+    } catch (_) {}
+
+    // 2. Google Drive (Đẩy + Tạo snapshot theo ngày)
+    const driveReady = typeof isDriveBridgeConfigured === 'function' && isDriveBridgeConfigured();
+    if (driveReady) {
+      try {
+        if (typeof pushAllToDrive === 'function') await pushAllToDrive(true);
+        if (typeof createDriveSnapshotBackup === 'function') await createDriveSnapshotBackup();
+        parts.push('Drive ✓');
+      } catch (_) {
+        parts.push('Drive ✕');
+      }
+    } else {
+      parts.push('Drive (chưa nối)');
+    }
+
+    // 3. Email dự phòng (nếu đã bật checkbox & có người nhận)
+    const emailOn = !!(document.getElementById('chkEmailBackupEnabled')?.checked);
+    const emailTo = String(document.getElementById('inpEmailBackupRecipients')?.value || '').trim();
+    if (driveReady && emailOn && emailTo && typeof sendEmailBackupNowUi === 'function') {
+      try {
+        await sendEmailBackupNowUi();
+        parts.push('Email ✓');
+      } catch (_) {
+        parts.push('Email ✕');
+      }
+    }
+
+    // 4. Thư mục ổ cứng Windows / Bộ nhớ App Native (nếu đã kích hoạt)
+    const hasFolder = safetyVaultState.nativeMode || (safetyVaultState.folderHandle && safetyVaultState.folderPermission === 'granted');
+    if (hasFolder) {
+      const okDisk = await syncWindowsFolderBackupNow(false);
+      parts.push(okDisk ? 'Ổ đĩa ✓' : 'Ổ đĩa ✕');
+    }
+
+    const summary = `✅ Sao lưu hoàn tất (${svNowLabel()}): ${parts.join(' · ')}`;
+    if (statusEl) statusEl.textContent = summary;
+    if (typeof showToast === 'function') showToast(summary, 'ok');
+  } finally {
+    if (btn) btn.disabled = false;
+    renderStorageVaultStatusUi();
+  }
+}
+
 if (typeof window !== 'undefined') {
   window.addEventListener('DOMContentLoaded', () => {
+    try {
+      const saved = sessionStorage.getItem('chkn_sync_subtab');
+      if (saved) switchSyncSubTab(saved);
+    } catch (_) {}
     setTimeout(() => { initStorageVault().catch(() => {}); }, 250);
   });
 }

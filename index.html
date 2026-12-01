@@ -116,7 +116,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.7.1</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.7.2</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -931,7 +931,6 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
             <svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>Mở JSON đã lưu
             <input type="file" id="ocrJsonInput" accept=".json" />
           </label>
-          <button type="button" onclick="exportJsonBackup()" title="Lưu toàn bộ Hồ sơ + Kết quả quét ra file .json"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-download"/></svg>Lưu Toàn Bộ JSON</button>
         </div>
         <button type="button" onclick="togglePasteRawBox()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>Dán / Phân tích văn bản OCR thô</button>
       </div>
@@ -1039,7 +1038,6 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <div class="ocr-sub-toolbar" style="margin-top:4px">
           <button type="button" onclick="openOcrRawModal()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>Xem văn bản Tiếng Việt quét được &amp; Xoay trang</button>
           <div class="toolbar">
-            <button type="button" class="btn-save-json-ok" onclick="exportJsonBackup()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-download"/></svg>Lưu Toàn Bộ Ra JSON</button>
             <button type="button" onclick="exportOcrSessionJson()">Lưu riêng bản quét (.json)</button>
           </div>
         </div>
@@ -1072,14 +1070,16 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
     </div>
 
     <section class="card" id="ocrHistoryCard">
-      <div class="card-h">
-        <div class="card-title-group">
-          <h2>Lịch Sử Cập Nhật Đào Tạo (Xem &amp; Xóa Nhanh Nếu Nhầm)</h2>
-          <p class="muted small">Lưu chi tiết từng đợt cập nhật từ Quét OCR, Hộp thư Drive hoặc Cập nhật loạt — hỗ trợ xóa/hoàn tác riêng từng người hoặc cả đợt chỉ với 1 chạm.</p>
+      <details class="smart-fold">
+        <summary>📜 Lịch Sử Cập Nhật Đào Tạo (Xem &amp; Hoàn tác nhanh nếu nhầm)</summary>
+        <div style="margin-top:10px">
+          <div class="row center between" style="gap:8px;margin-bottom:8px;flex-wrap:wrap">
+            <span class="muted small">Lưu chi tiết từng đợt cập nhật từ Quét OCR, Hộp thư Drive hoặc Cập nhật loạt — hỗ trợ xóa/hoàn tác riêng từng người hoặc cả đợt.</span>
+            <button type="button" class="btn sm ghost" onclick="clearTrainingUpdateHistory()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-trash"/></svg>Xóa nhật ký hiển thị</button>
+          </div>
+          <div id="ocrTrainingHistoryWrap"></div>
         </div>
-        <button type="button" class="btn sm ghost" onclick="clearTrainingUpdateHistory()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-trash"/></svg>Xóa nhật ký hiển thị</button>
-      </div>
-      <div id="ocrTrainingHistoryWrap"></div>
+      </details>
     </section>
   </div>
 
@@ -1150,14 +1150,16 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
     </div>
 
     <section class="card" id="batchHistoryCard">
-      <div class="card-h">
-        <div class="card-title-group">
-          <h2>Lịch Sử Cập Nhật Đào Tạo Gần Đây</h2>
-          <p class="muted small">Xem danh sách những ai đã được cập nhật và bấm <b>✕ Xóa</b> để hoàn tác ngay nếu chọn nhầm.</p>
+      <details class="smart-fold">
+        <summary>📜 Lịch Sử Cập Nhật Đào Tạo Gần Đây (Xem &amp; Hoàn tác nếu nhầm)</summary>
+        <div style="margin-top:10px">
+          <div class="row center between" style="gap:8px;margin-bottom:8px;flex-wrap:wrap">
+            <span class="muted small">Xem danh sách những ai đã được cập nhật và bấm <b>✕ Xóa</b> để hoàn tác ngay nếu chọn nhầm.</span>
+            <button type="button" class="btn sm ghost" onclick="clearTrainingUpdateHistory()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-trash"/></svg>Xóa nhật ký hiển thị</button>
+          </div>
+          <div id="batchTrainingHistoryWrap"></div>
         </div>
-        <button type="button" class="btn sm ghost" onclick="clearTrainingUpdateHistory()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-trash"/></svg>Xóa nhật ký hiển thị</button>
-      </div>
-      <div id="batchTrainingHistoryWrap"></div>
+      </details>
     </section>
   </div>
 
@@ -1222,376 +1224,400 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
     </div>
   </div>
 
-  <!-- TAB 9: ĐỒNG BỘ GOOGLE DRIVE, SAO LƯU & PHÂN LOẠI LƯU TRỮ -->
+  <!-- TAB 9: LƯU TRỮ, SAO LƯU & BẢO MẬT (3 PHÂN MỤC GỌN) -->
   <div id="tab-sync" class="tab-pane hr-mod" hidden>
+    <!-- THANH TRẠNG THÁI CHUNG + 3 MỤC CON -->
     <div class="card" id="storageSafetyVaultCard">
-      <div class="card-h">
+      <div class="sync-status-strip">
         <div class="card-title-group">
-          <h2>🛡️ Két Lưu trữ An toàn 3 Tầng (Chống mất dữ liệu)</h2>
-          <p class="muted small">Bảo vệ song song dữ liệu trên <b>IndexedDB bền vững</b>, <b>thư mục thật trên ổ đĩa Windows (xoay vòng 30 ngày)</b> và <b>Google Drive</b> — hoàn toàn không thay đổi mật khẩu hay cấu trúc dữ liệu hiện có.</p>
+          <h2 style="margin:0">Lưu trữ &amp; Bảo mật Dữ liệu</h2>
+          <p class="muted small" style="margin:2px 0 0">Quản lý tập trung đồng bộ Google Drive, sao lưu 3 tầng và khóa bảo mật AES-256.</p>
         </div>
-        <div class="row center">
-          <span class="badge" id="svOverallBadge">Đang kiểm tra…</span>
-        </div>
-      </div>
-
-      <div class="panel-band sv-tier-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:8px">
-        <div>
-          <div class="small" style="font-weight:700">Tầng 1 · Bộ nhớ bền vững trên máy (IndexedDB)</div>
-          <div class="small muted" id="svTier1Text">Đang khởi tạo…</div>
-        </div>
-        <div>
-          <div class="small" style="font-weight:700">Tầng 2 · Thư mục ổ cứng Windows / App máy (30 ngày)</div>
-          <div class="small muted" id="svTier2Text">Chưa chọn thư mục sao lưu…</div>
-        </div>
-        <div>
-          <div class="small" style="font-weight:700">Tầng 3 · Đám mây Google Drive</div>
-          <div class="small muted" id="svTier3Text">Đang kiểm tra…</div>
-        </div>
-      </div>
-
-      <div class="row center" style="gap:8px;margin-top:10px;flex-wrap:wrap">
-        <button type="button" class="btn sm teal" onclick="pickWindowsBackupFolder()">📁 Chọn thư mục sao lưu Windows</button>
-        <button type="button" class="btn sm" onclick="syncWindowsFolderBackupNow(true)">💾 Ghi bản sao lưu ổ đĩa ngay</button>
-        <button type="button" class="btn sm" onclick="restoreFromWindowsBackupFolder()">♻️ Khôi phục từ thư mục ổ đĩa</button>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-h">
-        <div class="card-title-group">
-          <h2>Lưu trữ Đám mây (Google Drive) &amp; Hộp thư Quyết định Tự động</h2>
-          <p class="muted small">Kết nối trực tiếp với Google Drive cá nhân qua <b>Google Apps Script Bridge (<code>CHKN_Drive_Bridge.gs</code>)</b>. Toàn bộ dữ liệu chỉ nằm trên Google Drive riêng của bạn và được bảo vệ bằng Mã PIN bí mật.</p>
-        </div>
-        <div class="row center">
+        <div class="sync-status-badges">
           <span class="badge" id="driveConnBadge">Drive: Chưa cấu hình</span>
-        </div>
-      </div>
-
-      <div class="drive-cfg-grid">
-        <div class="field">
-          <label for="inpDriveBridgeUrl">Đường link Google Apps Script Web App URL</label>
-          <input type="url" id="inpDriveBridgeUrl" placeholder="https://script.google.com/macros/s/AKfycb.../exec" />
-        </div>
-        <div class="field">
-          <label for="inpDriveBridgePin">Mã PIN bí mật (khớp với SECRET_PIN trong Bridge)</label>
-          <input type="password" id="inpDriveBridgePin" placeholder="Nhập mã PIN cá nhân (VD: CHKN2026)" />
-        </div>
-      </div>
-
-      <div class="drive-autosync-bar">
-        <label class="row center small" style="gap:8px;cursor:pointer;font-weight:700">
-          <input type="checkbox" id="chkDriveAutoSync" checked onchange="toggleDriveAutoSyncSetting()" style="width:auto;accent-color:var(--teal)" />
-          ⚡ Tự động đồng bộ Google Drive (tự đẩy mỗi khi có cập nhật &amp; tự tải bản mới khi mở App)
-        </label>
-        <div class="small muted" id="driveAutoSyncStatusText">Đang khởi tạo trạng thái tự đồng bộ…</div>
-      </div>
-
-      <div class="drive-status-banner warn" id="driveConflictBanner" hidden style="margin-top:10px">
-        <div class="row center between" style="gap:8px;flex-wrap:wrap">
-          <span>⚠️ <b>Phát hiện cả PC và điện thoại đều có thay đổi chưa đồng bộ</b> — tự đẩy đang tạm dừng để bảo vệ dữ liệu.</span>
-          <button type="button" class="btn sm teal" onclick="openDriveConflictModal()">⚖️ Chọn bản dữ liệu chuẩn ngay</button>
-        </div>
-      </div>
-
-      <div class="row center" style="gap:14px;margin-top:10px;flex-wrap:wrap">
-        <label class="row center small" style="gap:6px;cursor:pointer">
-          <input type="checkbox" id="chkDriveAutoCheckInbox" checked onchange="saveDriveConfigLocal()" style="width:auto" />
-          Tự kiểm tra Hộp thư Quyết định (<code>05_HopThu_QuyetDinh_DaoTao</code>) khi mở App
-        </label>
-        <label class="row center small" style="gap:6px;cursor:pointer">
-          <input type="checkbox" id="chkDriveAutoApplyInbox" onchange="saveDriveConfigLocal()" style="width:auto" />
-          Tự động ghi hồ sơ nếu QĐ khớp 100% (vẫn có Hoàn tác)
-        </label>
-      </div>
-
-      <div class="toolbar" style="margin-top:12px">
-        <button type="button" class="btn teal" onclick="saveAndTestDriveConfig()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-check"/></svg>Lưu &amp; Kiểm tra kết nối Drive</button>
-        <button type="button" class="btn primary" id="btnScanDriveNow" onclick="scanDriveInboxNow({ openModalOnFound: true })"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg>Quét Drive ngay</button>
-        <button type="button" class="btn" onclick="pushAllToDrive(false)"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-cloud"/></svg>Đẩy dữ liệu lên Drive</button>
-        <button type="button" class="btn" onclick="pullAllFromDrive()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-download"/></svg>Tải bản mới nhất từ Drive</button>
-        <button type="button" class="btn" onclick="openInboxModal()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-inbox"/></svg>Mở Hộp thư Quyết định</button>
-        <button type="button" class="btn sm ghost" onclick="copyDriveBridgeHint()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>Xem hướng dẫn cài Bridge (3 phút)</button>
-      </div>
-
-      <div id="driveStatusBanner" class="drive-status-banner">Chưa kết nối Google Drive. Hãy dán Web App URL &amp; Mã PIN rồi bấm <b>"Lưu &amp; Kiểm tra kết nối Drive"</b> để hệ thống tự tạo đủ 5 thư mục chuẩn trên Drive.</div>
-
-      <!-- CÀI ĐẶT QUÉT NGAY & GIỜ TỰ ĐỘNG QUÉT THƯ MỤC DRIVE -->
-      <div class="panel-band" id="driveScanScheduleBox" style="margin-top:12px">
-        <div class="row center between" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
-          <div>
-            <b>Cài giờ &amp; Lịch tự động quét thư mục Google Drive</b>
-            <div class="small muted">Tự động quét thư mục <code>05_HopThu_QuyetDinh_DaoTao</code> theo chu kỳ hoặc khung giờ cố định hàng ngày — kèm nút quét ngay lập tức sau khi bạn vừa tải file lên Drive.</div>
-          </div>
-          <div class="row center" style="gap:6px">
-            <button type="button" class="btn sm teal" onclick="scanDriveInboxNow({ openModalOnFound: true })"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg>Quét ngay</button>
-            <button type="button" class="btn sm" onclick="scanDriveInboxNow({ openModalOnFound: true, forceRescan: true })" title="Bắt buộc đọc OCR lại toàn bộ file đang chờ trên Drive"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>Quét OCR lại</button>
-          </div>
-        </div>
-        <div class="row" style="gap:10px;align-items:flex-end;flex-wrap:wrap">
-          <label class="fld" style="min-width:190px;flex:1">Chế độ tự quét
-            <select id="selDriveScanMode" onchange="updateDriveScanScheduleUi()">
-              <option value="off">Chỉ quét thủ công (bấm nút Quét ngay)</option>
-              <option value="interval">Quét định kỳ theo chu kỳ phút</option>
-              <option value="daily">Quét theo khung giờ cố định hàng ngày</option>
-              <option value="both">Cả định kỳ + khung giờ cố định</option>
-            </select>
-          </label>
-          <label class="fld" id="wrapDriveScanInterval" style="min-width:130px">Chu kỳ quét
-            <select id="selDriveScanMinutes">
-              <option value="5">Mỗi 5 phút</option>
-              <option value="10" selected>Mỗi 10 phút</option>
-              <option value="15">Mỗi 15 phút</option>
-              <option value="30">Mỗi 30 phút</option>
-              <option value="60">Mỗi 60 phút</option>
-            </select>
-          </label>
-          <div class="row" id="wrapDriveScanTimes" style="gap:8px;margin:0;flex-wrap:wrap">
-            <label class="fld" style="min-width:105px">Giờ quét 1<input type="time" id="inpDriveScanTime1" value="07:30" /></label>
-            <label class="fld" style="min-width:105px">Giờ quét 2<input type="time" id="inpDriveScanTime2" value="12:00" /></label>
-            <label class="fld" style="min-width:105px">Giờ quét 3<input type="time" id="inpDriveScanTime3" value="17:30" /></label>
-          </div>
-          <button type="button" class="btn primary" id="btnSaveDriveScanSchedule" onclick="saveDriveScanSchedule()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-check"/></svg>Lưu lịch quét</button>
-        </div>
-        <div class="row center between" style="margin-top:8px;gap:8px;flex-wrap:wrap">
-          <label class="chk small">
-            <input type="checkbox" id="chkDriveScanOnFocus" checked />
-            Tự quét nhanh khi vừa mở lại App trên điện thoại (nếu cách lần trước &ge; 2 phút)
-          </label>
-          <span class="small muted" id="driveScanStatusInfo">Chưa quét lần nào trong phiên này.</span>
-        </div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-h">
-        <div class="card-title-group">
-          <h2>Sao lưu Dự phòng 3 tầng &amp; Gửi Email Tự động</h2>
-          <p class="muted small">Tách riêng <b>Dữ liệu hồ sơ &amp; lịch (~100 KB)</b> để đồng bộ 4G dưới 1 giây, <b>Kho ảnh thẻ 3×4 &amp; Biểu mẫu Excel</b> chỉ đồng bộ khi đổi, và <b>Bản sao lưu theo ngày</b> trên Drive + Email dự phòng.</p>
-        </div>
-        <div class="row center" style="gap:6px">
-          <button type="button" class="btn sm teal" onclick="createDriveSnapshotBackup()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-cloud"/></svg>Tạo bản sao lưu ngay</button>
-          <button type="button" class="btn sm" onclick="refreshDriveBackupList()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>Tải lại danh sách</button>
-        </div>
-      </div>
-      <div class="layer-pills" id="storageTierStats" style="margin-bottom:10px"></div>
-      <div id="driveBackupsList" class="small muted">Kết nối Google Drive để xem và khôi phục các bản sao lưu theo ngày trong <code>02_SaoLuu_DinhKy/</code>.</div>
-
-      <!-- TỰ ĐỘNG GỬI SAO LƯU QUA EMAIL DỰ PHÒNG (CHỐNG MẤT TÀI KHOẢN DRIVE) -->
-      <div class="panel-band" id="driveEmailBackupBox" style="margin-top:14px">
-        <div class="row center between" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
-          <div>
-            <b>📧 Tự động gửi bản sao lưu qua Email dự phòng (Chống mất tài khoản Drive)</b>
-            <div class="small muted">Định kỳ đính kèm gói khôi phục <code>.chknbackup</code> (giữ nguyên mã hóa AES-256 nếu đã bật) gửi thẳng về Gmail phụ / Outlook / email cơ quan. Dù mất tài khoản Google Drive chính vẫn khôi phục 100% chỉ bằng 1 chạm.</div>
-          </div>
-          <span class="badge" id="emailBackupBadge">Email: Chưa bật</span>
-        </div>
-
-        <div class="row" style="gap:10px;align-items:flex-end;flex-wrap:wrap">
-          <label class="fld" style="min-width:240px;flex:2">Email nhận sao lưu (tối đa 3 email, cách nhau dấu phẩy)
-            <input type="text" id="inpEmailBackupRecipients" placeholder="VD: gmailphu@gmail.com, coquan@outlook.com" />
-          </label>
-          <label class="fld" style="min-width:145px;flex:1">Tần suất gửi
-            <select id="selEmailBackupFreq" onchange="updateEmailBackupFormUi()">
-              <option value="weekly">Hàng tuần (khuyên dùng)</option>
-              <option value="daily">Hàng ngày</option>
-              <option value="monthly">Hàng tháng (mùng 1)</option>
-            </select>
-          </label>
-          <label class="fld" id="wrapEmailBackupWeekday" style="min-width:120px">Ngày trong tuần
-            <select id="selEmailBackupWeekday">
-              <option value="1">Thứ 2</option>
-              <option value="2">Thứ 3</option>
-              <option value="3">Thứ 4</option>
-              <option value="4">Thứ 5</option>
-              <option value="5">Thứ 6</option>
-              <option value="6">Thứ 7</option>
-              <option value="7" selected>Chủ Nhật</option>
-            </select>
-          </label>
-          <label class="fld" style="min-width:95px">Giờ gửi
-            <select id="selEmailBackupHour">
-              <option value="6">06:00</option>
-              <option value="8">08:00</option>
-              <option value="12">12:00</option>
-              <option value="18">18:00</option>
-              <option value="20" selected>20:00</option>
-              <option value="22">22:00</option>
-            </select>
-          </label>
-        </div>
-
-        <div class="row center between" style="margin-top:10px;gap:10px;flex-wrap:wrap">
-          <div class="row center" style="gap:14px;flex-wrap:wrap">
-            <label class="chk small" style="font-weight:700">
-              <input type="checkbox" id="chkEmailBackupEnabled" />
-              Bật tự động gửi sao lưu qua Email
-            </label>
-            <label class="chk small">
-              <input type="checkbox" id="chkEmailBackupIncludeMedia" checked />
-              Gửi kèm Ảnh thẻ 3×4 &amp; Biểu mẫu Excel (tự bỏ ảnh nếu &gt; 16 MB)
-            </label>
-          </div>
-          <div class="row center" style="gap:6px;flex-wrap:wrap">
-            <button type="button" class="btn sm primary" id="btnSaveEmailBackup" onclick="saveEmailBackupConfigUi()">💾 Lưu lịch gửi Email</button>
-            <button type="button" class="btn sm teal" id="btnSendEmailBackupNow" onclick="sendEmailBackupNowUi()">📨 Gửi email sao lưu ngay</button>
-          </div>
-        </div>
-        <div class="small muted" id="emailBackupStatusText" style="margin-top:8px">Kết nối Google Drive Bridge v2.1 để cài lịch tự động gửi sao lưu qua Email.</div>
-      </div>
-    </div>
-
-    <!-- TRUNG TÂM BẢO MẬT 4 LỚP · MÃ HÓA AES-256 · QUẢN LÝ THIẾT BỊ · KHÔI PHỤC TOÀN PHẦN -->
-    <div class="card" id="securityCenterCard">
-      <div class="card-h">
-        <div class="card-title-group">
-          <h2>🔐 Khóa Ứng dụng &amp; Bảo mật Dữ liệu (Mã hóa AES-256 · Khôi phục Đa Thiết bị)</h2>
-          <p class="muted small">Bảo vệ dữ liệu CCCD, hồ sơ &amp; chấm công bằng <b>Khóa ứng dụng (Mật khẩu / Vân tay / Face ID)</b>, <b>Mã hóa đầu-cuối AES-256</b> trên Google Drive, <b>Thu hồi thiết bị từ xa</b> khi mất máy và <b>Gói sao lưu toàn phần (.chknbackup)</b> đủ dữ liệu, ảnh 3×4 &amp; biểu mẫu.</p>
-        </div>
-        <div class="row center">
+          <span class="badge" id="svOverallBadge">Đang kiểm tra…</span>
           <span class="badge" id="secVaultBadge">Bảo mật: Chưa bật</span>
         </div>
       </div>
 
-      <!-- Khung thiết lập lần đầu -->
-      <div id="secSetupBox" class="panel-band">
-        <b>Bật Khóa Ứng dụng &amp; Mã hóa AES-256-GCM cho Google Drive</b>
-        <div class="grid-2" style="gap:10px;margin-top:8px">
-          <div class="field">
-            <label for="inpSecNewPass1">Mật khẩu bảo mật (tối thiểu 6 ký tự)</label>
-            <input type="password" id="inpSecNewPass1" placeholder="Nhập mật khẩu quản trị riêng của bạn..." autocomplete="new-password" />
-          </div>
-          <div class="field">
-            <label for="inpSecNewPass2">Nhập lại mật khẩu bảo mật</label>
-            <input type="password" id="inpSecNewPass2" placeholder="Nhập lại để xác nhận..." autocomplete="new-password" />
+      <div class="sync-subtabs" role="tablist" aria-label="Phân mục Lưu trữ và Bảo mật">
+        <button type="button" id="syncSubTabBtn-backup" class="active" role="tab" aria-selected="true" onclick="switchSyncSubTab('backup')">☁️ Sao lưu &amp; Drive</button>
+        <button type="button" id="syncSubTabBtn-security" role="tab" aria-selected="false" onclick="switchSyncSubTab('security')">🔐 Bảo mật &amp; Thiết bị</button>
+        <button type="button" id="syncSubTabBtn-settings" role="tab" aria-selected="false" onclick="switchSyncSubTab('settings')">⚙️ Cài đặt &amp; Nâng cao</button>
+      </div>
+    </div>
+
+    <!-- MỤC 1: SAO LƯU & GOOGLE DRIVE (DÙNG HẰNG NGÀY) -->
+    <div id="syncSubPane-backup">
+      <div class="card">
+        <div class="card-h">
+          <div class="card-title-group">
+            <h2>🛡️ Sao lưu &amp; Đồng bộ Nhanh</h2>
+            <p class="muted small">Bấm 1 nút duy nhất để đẩy dữ liệu mới nhất lên <b>Google Drive + Email dự phòng + Thư mục ổ cứng Windows</b> (nếu đã bật).</p>
           </div>
         </div>
-        <div class="row center between" style="margin-top:10px;gap:10px;flex-wrap:wrap">
-          <label class="chk small"><input type="checkbox" id="chkSecEncryptDrive" checked onchange="saveSecurityPreferencesUi()" /> Mã hóa đầu-cuối AES-256 trước khi đẩy lên Google Drive</label>
-          <label class="fld" style="min-width:170px">Tự khóa khi nhàn rỗi
-            <select id="selSecIdleMinutes" onchange="saveSecurityPreferencesUi()">
-              <option value="5">Sau 5 phút</option>
-              <option value="10" selected>Sau 10 phút (Khuyên dùng)</option>
-              <option value="15">Sau 15 phút</option>
-              <option value="30">Sau 30 phút</option>
-              <option value="0">Không tự khóa</option>
-            </select>
+
+        <div class="toolbar">
+          <button type="button" class="btn teal" id="btnUnifiedBackupNow" onclick="runUnifiedBackupNow()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-cloud"/></svg>🛡️ Sao lưu Toàn phần ngay (Drive + Email + Ổ đĩa)</button>
+          <button type="button" class="btn primary" id="btnScanDriveNow" onclick="scanDriveInboxNow({ openModalOnFound: true })"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg>Quét Drive &amp; QĐ ngay</button>
+          <button type="button" class="btn" onclick="openInboxModal()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-inbox"/></svg>Hộp thư QĐ</button>
+          <button type="button" class="btn" onclick="pullAllFromDrive()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-download"/></svg>Tải bản mới từ Drive</button>
+        </div>
+
+        <div class="drive-status-banner ok" id="unifiedBackupStatusLine" hidden style="margin-top:8px"></div>
+
+        <div class="drive-autosync-bar" style="margin-top:10px">
+          <label class="row center small" style="gap:8px;cursor:pointer;font-weight:700">
+            <input type="checkbox" id="chkDriveAutoSync" checked onchange="toggleDriveAutoSyncSetting()" style="width:auto;accent-color:var(--teal)" />
+            ⚡ Tự động đồng bộ Google Drive (tự đẩy khi sửa &amp; tự tải bản mới khi mở App)
           </label>
-          <button type="button" class="btn teal" onclick="handleEnableSecurityVaultUi()">🔐 Kích hoạt Bảo mật &amp; Sinh Mã Khôi Phục</button>
+          <div class="small muted" id="driveAutoSyncStatusText">Đang khởi tạo trạng thái tự đồng bộ…</div>
         </div>
-      </div>
 
-      <!-- Khung khi đã bật bảo mật -->
-      <div id="secActiveBox" class="panel-band" hidden>
-        <div class="row center between" style="gap:8px;flex-wrap:wrap">
+        <div class="drive-status-banner warn" id="driveConflictBanner" hidden style="margin-top:10px">
+          <div class="row center between" style="gap:8px;flex-wrap:wrap">
+            <span>⚠️ <b>Phát hiện cả PC và điện thoại đều có thay đổi chưa đồng bộ</b> — tự đẩy đang tạm dừng để bảo vệ dữ liệu.</span>
+            <button type="button" class="btn sm teal" onclick="openDriveConflictModal()">⚖️ Chọn bản dữ liệu chuẩn ngay</button>
+          </div>
+        </div>
+
+        <div id="driveStatusBanner" class="drive-status-banner" style="margin-top:8px">Chưa kết nối Google Drive. Vào mục <b>⚙️ Cài đặt &amp; Nâng cao</b> để dán Web App URL &amp; Mã PIN.</div>
+
+        <!-- Tóm tắt 3 tầng lưu trữ -->
+        <div class="panel-band sv-tier-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:10px">
           <div>
-            <b>✅ Két bảo mật AES-256-GCM đang hoạt động</b>
-            <div class="small muted">Dữ liệu trên Google Drive được mã hóa đầu-cuối. Đổi sang thiết bị khác sẽ bắt buộc nhập Mật khẩu hoặc Mã Khôi Phục 24 ký tự để giải mã.</div>
+            <div class="small" style="font-weight:700">Tầng 1 · Bộ nhớ máy (IndexedDB)</div>
+            <div class="small muted" id="svTier1Text">Đang khởi tạo…</div>
           </div>
-          <div class="row center" style="gap:6px;flex-wrap:wrap">
-            <button type="button" class="btn sm primary" id="btnSecBioToggle" onclick="toggleBiometricUnlockUi()">👆 Bật mở khóa Vân tay</button>
-            <button type="button" class="btn sm teal" onclick="lockAppNow('manual')">🔒 Khóa ngay</button>
-            <button type="button" class="btn sm" onclick="handleChangeSecurityPassUi()">🔑 Đổi mật khẩu</button>
-            <button type="button" class="btn sm ghost" onclick="handleDisableSecurityVaultUi()">Tắt bảo mật</button>
-          </div>
-        </div>
-        <div class="row center" style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--ln);gap:12px;flex-wrap:wrap">
-          <label class="chk small"><input type="checkbox" id="chkSecTrustDevice" checked onchange="toggleTrustedDeviceSettingUi(this.checked)"> Ghi nhớ thiết bị này (chỉ hỏi lại mật khẩu khi đổi sang thiết bị khác)</label>
-          <span class="small muted" id="secBioStatusText"></span>
-        </div>
-      </div>
-
-      <!-- Hiển thị Mã Khôi Phục Khẩn Cấp 24 ký tự -->
-      <div id="secRecoveryKeyDisplay" class="sec-recovery-box" hidden>
-        <div><b>⚠️ QUAN TRỌNG — HÃY LƯU NGAY MÃ KHÔI PHỤC KHẨN CẤP 24 KÝ TỰ:</b></div>
-        <div class="small">Dùng mã này để mở khóa và đặt lại mật khẩu nếu bạn quên mật khẩu bảo mật (không bao giờ mất dữ liệu đã mã hóa trên Drive):</div>
-        <div class="row center" style="gap:8px;margin-top:6px;flex-wrap:wrap">
-          <code id="secRecoveryKeyCode" class="sec-rk-code">—</code>
-          <button type="button" class="btn sm teal" onclick="copyRecoveryKeyCode()">📋 Copy Mã Khôi Phục</button>
-        </div>
-      </div>
-
-      <!-- Ghép nối thiết bị mới & Quản lý thiết bị đang đăng nhập -->
-      <div class="panel-band" style="margin-top:12px">
-        <div class="row center between" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
           <div>
-            <b>📱 Quản lý Thiết bị đăng nhập &amp; Ghép nối nhanh (1 chạm)</b>
-            <div class="small muted">Mỗi PC/điện thoại dùng mã định danh riêng — mất máy có thể <b>Thu hồi quyền từ xa</b> ngay lập tức mà không ảnh hưởng các máy khác.</div>
+            <div class="small" style="font-weight:700">Tầng 2 · Ổ cứng Windows / App (30 ngày)</div>
+            <div class="small muted" id="svTier2Text">Chưa chọn thư mục sao lưu…</div>
           </div>
-          <div class="row center" style="gap:6px;flex-wrap:wrap">
-            <button type="button" class="btn sm teal" onclick="generateDevicePairingCodeUi()">➕ Tạo mã ghép nối máy mới (5 phút)</button>
-            <button type="button" class="btn sm" onclick="refreshPairedDevicesUi()">↻ Tải danh sách máy</button>
-          </div>
-        </div>
-        <div id="secPairingCodeBox" class="drive-status-banner ok" hidden style="margin-bottom:8px"></div>
-        <div class="row center" style="gap:6px;margin-bottom:10px;flex-wrap:wrap">
-          <input type="text" id="inpRedeemPairBundle" placeholder="Trên máy mới: dán chuỗi CHKN-PAIR:... để đăng nhập nhanh &amp; tự khôi phục 100%..." style="flex:1;min-width:240px" />
-          <button type="button" class="btn sm primary" onclick="redeemDevicePairingUi()">🔗 Ghép nối máy này ngay</button>
-        </div>
-        <div id="secDevicesList" class="small muted">Kết nối Google Drive Bridge v2.0 để xem danh sách thiết bị đang đăng nhập.</div>
-      </div>
-
-      <!-- Gói Khôi Phục Toàn Phần & Xóa sạch máy công cộng -->
-      <div class="panel-band" style="margin-top:12px">
-        <div class="row center between" style="gap:10px;flex-wrap:wrap">
           <div>
-            <b>📦 Gói Khôi phục Khẩn cấp Toàn phần (<code>.chknbackup</code>) &amp; An toàn Máy dùng chung</b>
-            <div class="small muted">Gồm trọn bộ 4 tầng: Hồ sơ + Lịch trực/Chấm công + Ảnh thẻ 3×4 + Biểu mẫu đơn vị <code>.xlsx</code> (tự mã hóa AES-256 nếu đã bật bảo mật).</div>
-          </div>
-          <div class="row center" style="gap:6px;flex-wrap:wrap">
-            <button type="button" class="btn sm teal" onclick="exportFullRecoveryKit()">📦 Xuất Gói Khôi phục (.chknbackup)</button>
-            <label class="btn sm" style="cursor:pointer">📥 Khôi phục từ .chknbackup<input type="file" id="inpFullRecoveryKit" accept=".chknbackup,.json" hidden onchange="if(this.files[0]){importFullRecoveryKitFile(this.files[0]);this.value='';}" /></label>
-            <button type="button" class="btn sm danger" onclick="wipeLocalDeviceSafely()">🧹 Đăng xuất &amp; Xóa sạch máy này</button>
+            <div class="small" style="font-weight:700">Tầng 3 · Đám mây Google Drive</div>
+            <div class="small muted" id="svTier3Text">Đang kiểm tra…</div>
           </div>
         </div>
-        <details style="margin-top:10px">
-          <summary class="small muted" style="cursor:pointer;font-weight:600">📜 Nhật ký bảo mật &amp; truy cập thiết bị (Audit Log)</summary>
-          <div id="secAuditLogList" class="small muted" style="margin-top:6px">Chưa tải nhật ký (cần Bridge v2.0).</div>
+
+        <div class="layer-pills" id="storageTierStats" style="margin-top:10px"></div>
+
+        <!-- Gói khôi phục offline .chknbackup -->
+        <div class="panel-band" style="margin-top:10px">
+          <div class="row center between" style="gap:8px;flex-wrap:wrap">
+            <div>
+              <b>📦 Gói Khôi phục Toàn phần Offline (<code>.chknbackup</code>)</b>
+              <div class="small muted">Gồm trọn bộ 4 tầng (Hồ sơ + Lịch trực/Chấm công + Ảnh 3×4 + Mẫu Excel), giữ nguyên mã hóa AES-256.</div>
+            </div>
+            <div class="row center" style="gap:6px;flex-wrap:wrap">
+              <button type="button" class="btn sm teal" onclick="exportFullRecoveryKit()">📦 Tải file .chknbackup</button>
+              <label class="btn sm" style="cursor:pointer">📥 Khôi phục từ .chknbackup<input type="file" id="inpFullRecoveryKit" accept=".chknbackup,.json" hidden onchange="if(this.files[0]){importFullRecoveryKitFile(this.files[0]);this.value='';}" /></label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Danh sách bản sao lưu theo ngày trên Drive (thu gọn gọn gàng) -->
+        <details class="smart-fold" style="margin-top:10px">
+          <summary>📅 Danh sách bản sao lưu theo ngày trên Google Drive (<code>02_SaoLuu_DinhKy/</code>)</summary>
+          <div style="margin-top:8px">
+            <div class="row center" style="gap:6px;margin-bottom:8px;flex-wrap:wrap">
+              <button type="button" class="btn sm teal" onclick="createDriveSnapshotBackup()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-cloud"/></svg>Tạo bản sao lưu Drive</button>
+              <button type="button" class="btn sm" onclick="refreshDriveBackupList()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>Tải lại danh sách</button>
+              <button type="button" class="btn sm ghost" onclick="pushAllToDrive(false)">Đẩy trực tiếp lên Drive</button>
+            </div>
+            <div id="driveBackupsList" class="small muted">Kết nối Google Drive để xem và khôi phục các bản sao lưu theo ngày.</div>
+          </div>
         </details>
       </div>
     </div>
 
-    <div class="card">
-      <div class="card-h">
-        <div class="card-title-group">
-          <h2>Liên thông danh sách nhân sự giữa Hồ sơ &amp; Lịch trực</h2>
-          <p class="muted small">Đồng bộ nhanh họ tên, mã NV, chức vụ giữa phân hệ <b>Hồ sơ đào tạo (IndexedDB)</b> và phân hệ <b>Chia lịch trực – Chấm công</b> (vẫn giữ nguyên phân Tổ, Trạm, ATVSV đã thiết lập).</p>
+    <!-- MỤC 2: BẢO MẬT & THIẾT BỊ -->
+    <div id="syncSubPane-security" hidden>
+      <div class="card" id="securityCenterCard">
+        <div class="card-h">
+          <div class="card-title-group">
+            <h2>🔐 Khóa Ứng dụng &amp; Mã hóa AES-256</h2>
+            <p class="muted small">Bảo vệ dữ liệu bằng <b>Mật khẩu / Vân tay</b>, mã hóa đầu-cuối trên Google Drive và thu hồi thiết bị từ xa khi mất máy.</p>
+          </div>
         </div>
-        <div class="row center">
-          <span class="badge ok" id="dbStatus">IndexedDB: Sẵn sàng</span>
-          <span class="badge" id="subjectBadge">12 chuyên đề</span>
+
+        <!-- Khung thiết lập lần đầu -->
+        <div id="secSetupBox" class="panel-band">
+          <b>Bật Khóa Ứng dụng &amp; Mã hóa AES-256-GCM cho Google Drive</b>
+          <div class="grid-2" style="gap:10px;margin-top:8px">
+            <div class="field">
+              <label for="inpSecNewPass1">Mật khẩu bảo mật (tối thiểu 6 ký tự)</label>
+              <input type="password" id="inpSecNewPass1" placeholder="Nhập mật khẩu quản trị riêng của bạn..." autocomplete="new-password" />
+            </div>
+            <div class="field">
+              <label for="inpSecNewPass2">Nhập lại mật khẩu bảo mật</label>
+              <input type="password" id="inpSecNewPass2" placeholder="Nhập lại để xác nhận..." autocomplete="new-password" />
+            </div>
+          </div>
+          <div class="row center between" style="margin-top:10px;gap:10px;flex-wrap:wrap">
+            <label class="chk small"><input type="checkbox" id="chkSecEncryptDrive" checked onchange="saveSecurityPreferencesUi()" /> Mã hóa đầu-cuối AES-256 trước khi đẩy lên Google Drive</label>
+            <label class="fld" style="min-width:170px">Tự khóa khi nhàn rỗi
+              <select id="selSecIdleMinutes" onchange="saveSecurityPreferencesUi()">
+                <option value="5">Sau 5 phút</option>
+                <option value="10" selected>Sau 10 phút (Khuyên dùng)</option>
+                <option value="15">Sau 15 phút</option>
+                <option value="30">Sau 30 phút</option>
+                <option value="0">Không tự khóa</option>
+              </select>
+            </label>
+            <button type="button" class="btn teal" onclick="handleEnableSecurityVaultUi()">🔐 Kích hoạt Bảo mật &amp; Sinh Mã Khôi Phục</button>
+          </div>
         </div>
-      </div>
-      <div class="toolbar">
-        <button type="button" class="btn teal" onclick="syncRecordsToScheduleStaff()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>Đồng bộ từ Hồ sơ → Lịch trực &amp; Chấm công</button>
-        <button type="button" class="btn" onclick="syncScheduleStaffToRecords()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>Đồng bộ từ Lịch trực → Hồ sơ đào tạo</button>
-      </div>
-    </div>
-    <div class="card">
-      <h3 style="margin:0 0 10px 0; color:var(--accent); font-size:1rem;">1. Nhập dữ liệu từ File Gốc (Excel &amp; Google Docs/Word)</h3>
-      <div class="toolbar">
-        <label class="file-btn primary">
-          Nạp / Đồng bộ Bảng Trích Ngang (.xlsx)
-          <input type="file" id="xlsxInput" accept=".xlsx,.xls,.csv" />
-        </label>
-        <label class="file-btn primary">
-          Nạp Hồ Sơ Đào Tạo từ Word (.docx)
-          <input type="file" id="docxInput" accept=".docx" />
-        </label>
-        <button onclick="openEditModal()">+ Thêm nhân sự mới</button>
+
+        <!-- Khung khi đã bật bảo mật -->
+        <div id="secActiveBox" class="panel-band" hidden>
+          <div class="row center between" style="gap:8px;flex-wrap:wrap">
+            <div>
+              <b>✅ Két bảo mật AES-256-GCM đang hoạt động</b>
+              <div class="small muted">Dữ liệu trên Google Drive được mã hóa đầu-cuối. Máy mới cần Mật khẩu hoặc Mã Khôi Phục 24 ký tự.</div>
+            </div>
+            <div class="row center" style="gap:6px;flex-wrap:wrap">
+              <button type="button" class="btn sm primary" id="btnSecBioToggle" onclick="toggleBiometricUnlockUi()">👆 Bật mở khóa Vân tay</button>
+              <button type="button" class="btn sm teal" onclick="lockAppNow('manual')">🔒 Khóa ngay</button>
+              <button type="button" class="btn sm" onclick="handleChangeSecurityPassUi()">🔑 Đổi mật khẩu</button>
+              <button type="button" class="btn sm ghost" onclick="handleDisableSecurityVaultUi()">Tắt bảo mật</button>
+            </div>
+          </div>
+          <div class="row center" style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--ln);gap:12px;flex-wrap:wrap">
+            <label class="chk small"><input type="checkbox" id="chkSecTrustDevice" checked onchange="toggleTrustedDeviceSettingUi(this.checked)"> Ghi nhớ thiết bị này (chỉ hỏi lại mật khẩu khi đổi sang thiết bị khác)</label>
+            <span class="small muted" id="secBioStatusText"></span>
+          </div>
+        </div>
+
+        <!-- Hiển thị Mã Khôi Phục Khẩn Cấp 24 ký tự -->
+        <div id="secRecoveryKeyDisplay" class="sec-recovery-box" hidden>
+          <div><b>⚠️ QUAN TRỌNG — HÃY LƯU NGAY MÃ KHÔI PHỤC KHẨN CẤP 24 KÝ TỰ:</b></div>
+          <div class="small">Dùng mã này để mở khóa và đặt lại mật khẩu nếu bạn quên mật khẩu bảo mật:</div>
+          <div class="row center" style="gap:8px;margin-top:6px;flex-wrap:wrap">
+            <code id="secRecoveryKeyCode" class="sec-rk-code">—</code>
+            <button type="button" class="btn sm teal" onclick="copyRecoveryKeyCode()">📋 Copy Mã Khôi Phục</button>
+          </div>
+        </div>
+
+        <!-- Ghép nối thiết bị mới & Quản lý thiết bị -->
+        <div class="panel-band" style="margin-top:12px">
+          <div class="row center between" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
+            <div>
+              <b>📱 Quản lý Thiết bị đăng nhập &amp; Ghép nối nhanh (1 chạm)</b>
+              <div class="small muted">Mất máy có thể <b>Thu hồi quyền từ xa</b> ngay lập tức mà không ảnh hưởng các máy khác.</div>
+            </div>
+            <div class="row center" style="gap:6px;flex-wrap:wrap">
+              <button type="button" class="btn sm teal" onclick="generateDevicePairingCodeUi()">➕ Tạo mã ghép nối (5 phút)</button>
+              <button type="button" class="btn sm" onclick="refreshPairedDevicesUi()">↻ Tải danh sách máy</button>
+            </div>
+          </div>
+          <div id="secPairingCodeBox" class="drive-status-banner ok" hidden style="margin-bottom:8px"></div>
+          <div class="row center" style="gap:6px;margin-bottom:10px;flex-wrap:wrap">
+            <input type="text" id="inpRedeemPairBundle" placeholder="Trên máy mới: dán chuỗi CHKN-PAIR:... để đăng nhập nhanh..." style="flex:1;min-width:220px" />
+            <button type="button" class="btn sm primary" onclick="redeemDevicePairingUi()">🔗 Ghép nối máy này</button>
+          </div>
+          <div id="secDevicesList" class="small muted">Kết nối Google Drive Bridge v2.0 để xem danh sách thiết bị đang đăng nhập.</div>
+        </div>
+
+        <!-- Xóa sạch máy công cộng & Nhật ký -->
+        <div class="row center between" style="margin-top:12px;gap:10px;flex-wrap:wrap">
+          <details style="flex:1;min-width:220px">
+            <summary class="small muted" style="cursor:pointer;font-weight:600">📜 Nhật ký bảo mật &amp; truy cập thiết bị (Audit Log)</summary>
+            <div id="secAuditLogList" class="small muted" style="margin-top:6px">Chưa tải nhật ký (cần Bridge v2.0).</div>
+          </details>
+          <button type="button" class="btn sm danger" onclick="wipeLocalDeviceSafely()">🧹 Đăng xuất &amp; Xóa sạch máy này</button>
+        </div>
       </div>
     </div>
 
-    <div class="card">
-      <h3 style="margin:0 0 10px 0; color:var(--accent); font-size:1rem;">2. Xuất File Lưu Trữ &amp; Biểu Mẫu Báo Cáo (Đồng bộ Google Drive)</h3>
-      <div class="toolbar">
-        <button class="primary" onclick="exportFullXlsx(false)">Xuất File Gốc Hợp Nhất (.xlsx — 3 Sheet)</button>
-        <button class="primary" onclick="exportTrainingDocx(records)">Xuất Toàn Bộ Hồ Sơ Đào Tạo (.docx chuẩn mẫu)</button>
-        <button onclick="exportJsonBackup()">Sao lưu toàn bộ JSON (kèm ảnh thẻ &amp; danh mục môn)</button>
-        <label class="file-btn">
-          Khôi phục từ JSON
-          <input type="file" id="jsonInput" accept=".json" />
-        </label>
+    <!-- MỤC 3: CÀI ĐẶT KẾT NỐI, LỊCH TỰ ĐỘNG & CÔNG CỤ NÂNG CAO -->
+    <div id="syncSubPane-settings" hidden>
+      <!-- Kết nối Google Drive Bridge -->
+      <div class="card">
+        <div class="card-h">
+          <div class="card-title-group">
+            <h2>🔗 Kết nối Google Drive Bridge &amp; Lịch tự quét QĐ</h2>
+            <p class="muted small">Thiết lập 1 lần duy nhất cho Google Apps Script (<code>CHKN_Drive_Bridge.gs</code>) và lịch quét Hộp thư Quyết định.</p>
+          </div>
+          <button type="button" class="btn sm ghost" onclick="copyDriveBridgeHint()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>Hướng dẫn cài Bridge</button>
+        </div>
+
+        <div class="drive-cfg-grid">
+          <div class="field">
+            <label for="inpDriveBridgeUrl">Đường link Google Apps Script Web App URL</label>
+            <input type="url" id="inpDriveBridgeUrl" placeholder="https://script.google.com/macros/s/AKfycb.../exec" />
+          </div>
+          <div class="field">
+            <label for="inpDriveBridgePin">Mã PIN bí mật (khớp với SECRET_PIN trong Bridge)</label>
+            <input type="password" id="inpDriveBridgePin" placeholder="Nhập mã PIN cá nhân (VD: CHKN2026)" />
+          </div>
+        </div>
+
+        <div class="row center" style="gap:14px;margin-top:10px;flex-wrap:wrap">
+          <label class="row center small" style="gap:6px;cursor:pointer">
+            <input type="checkbox" id="chkDriveAutoCheckInbox" checked onchange="saveDriveConfigLocal()" style="width:auto" />
+            Tự kiểm tra Hộp thư Quyết định khi mở App
+          </label>
+          <label class="row center small" style="gap:6px;cursor:pointer">
+            <input type="checkbox" id="chkDriveAutoApplyInbox" onchange="saveDriveConfigLocal()" style="width:auto" />
+            Tự động ghi hồ sơ nếu QĐ khớp 100% (vẫn có Hoàn tác)
+          </label>
+        </div>
+
+        <div class="toolbar" style="margin-top:10px">
+          <button type="button" class="btn teal" onclick="saveAndTestDriveConfig()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-check"/></svg>Lưu &amp; Kiểm tra kết nối Drive</button>
+          <button type="button" class="btn sm" onclick="scanDriveInboxNow({ openModalOnFound: true, forceRescan: true })" title="Bắt buộc đọc OCR lại toàn bộ file đang chờ trên Drive"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>Quét OCR lại toàn bộ</button>
+        </div>
+
+        <!-- Lịch tự động quét thư mục Drive -->
+        <div class="panel-band" id="driveScanScheduleBox" style="margin-top:12px">
+          <div class="small" style="font-weight:700;margin-bottom:8px">⏱️ Lịch tự động quét Hộp thư Quyết định (<code>05_HopThu_QuyetDinh_DaoTao</code>)</div>
+          <div class="row" style="gap:10px;align-items:flex-end;flex-wrap:wrap">
+            <label class="fld" style="min-width:190px;flex:1">Chế độ tự quét
+              <select id="selDriveScanMode" onchange="updateDriveScanScheduleUi()">
+                <option value="off">Chỉ quét thủ công (bấm nút Quét ngay)</option>
+                <option value="interval">Quét định kỳ theo chu kỳ phút</option>
+                <option value="daily">Quét theo khung giờ cố định hàng ngày</option>
+                <option value="both">Cả định kỳ + khung giờ cố định</option>
+              </select>
+            </label>
+            <label class="fld" id="wrapDriveScanInterval" style="min-width:130px">Chu kỳ quét
+              <select id="selDriveScanMinutes">
+                <option value="5">Mỗi 5 phút</option>
+                <option value="10" selected>Mỗi 10 phút</option>
+                <option value="15">Mỗi 15 phút</option>
+                <option value="30">Mỗi 30 phút</option>
+                <option value="60">Mỗi 60 phút</option>
+              </select>
+            </label>
+            <div class="row" id="wrapDriveScanTimes" style="gap:8px;margin:0;flex-wrap:wrap">
+              <label class="fld" style="min-width:105px">Giờ quét 1<input type="time" id="inpDriveScanTime1" value="07:30" /></label>
+              <label class="fld" style="min-width:105px">Giờ quét 2<input type="time" id="inpDriveScanTime2" value="12:00" /></label>
+              <label class="fld" style="min-width:105px">Giờ quét 3<input type="time" id="inpDriveScanTime3" value="17:30" /></label>
+            </div>
+            <button type="button" class="btn primary" id="btnSaveDriveScanSchedule" onclick="saveDriveScanSchedule()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-check"/></svg>Lưu lịch quét</button>
+          </div>
+          <div class="row center between" style="margin-top:8px;gap:8px;flex-wrap:wrap">
+            <label class="chk small">
+              <input type="checkbox" id="chkDriveScanOnFocus" checked />
+              Tự quét nhanh khi vừa mở lại App trên điện thoại (nếu cách lần trước &ge; 2 phút)
+            </label>
+            <span class="small muted" id="driveScanStatusInfo">Chưa quét lần nào trong phiên này.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Email dự phòng & Thư mục ổ cứng Windows -->
+      <div class="card">
+        <div class="panel-band" id="driveEmailBackupBox">
+          <div class="row center between" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
+            <div>
+              <b>📧 Lịch tự động gửi sao lưu qua Email dự phòng</b>
+              <div class="small muted">Định kỳ gửi gói <code>.chknbackup</code> về Gmail phụ / Outlook / email cơ quan để chống mất tài khoản Drive chính.</div>
+            </div>
+            <span class="badge" id="emailBackupBadge">Email: Chưa bật</span>
+          </div>
+
+          <div class="row" style="gap:10px;align-items:flex-end;flex-wrap:wrap">
+            <label class="fld" style="min-width:220px;flex:2">Email nhận sao lưu (tối đa 3 email, cách nhau dấu phẩy)
+              <input type="text" id="inpEmailBackupRecipients" placeholder="VD: gmailphu@gmail.com, coquan@outlook.com" />
+            </label>
+            <label class="fld" style="min-width:140px;flex:1">Tần suất gửi
+              <select id="selEmailBackupFreq" onchange="updateEmailBackupFormUi()">
+                <option value="weekly">Hàng tuần (khuyên dùng)</option>
+                <option value="daily">Hàng ngày</option>
+                <option value="monthly">Hàng tháng (mùng 1)</option>
+              </select>
+            </label>
+            <label class="fld" id="wrapEmailBackupWeekday" style="min-width:115px">Ngày trong tuần
+              <select id="selEmailBackupWeekday">
+                <option value="1">Thứ 2</option>
+                <option value="2">Thứ 3</option>
+                <option value="3">Thứ 4</option>
+                <option value="4">Thứ 5</option>
+                <option value="5">Thứ 6</option>
+                <option value="6">Thứ 7</option>
+                <option value="7" selected>Chủ Nhật</option>
+              </select>
+            </label>
+            <label class="fld" style="min-width:95px">Giờ gửi
+              <select id="selEmailBackupHour">
+                <option value="6">06:00</option>
+                <option value="8">08:00</option>
+                <option value="12">12:00</option>
+                <option value="18">18:00</option>
+                <option value="20" selected>20:00</option>
+                <option value="22">22:00</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="row center between" style="margin-top:10px;gap:10px;flex-wrap:wrap">
+            <div class="row center" style="gap:14px;flex-wrap:wrap">
+              <label class="chk small" style="font-weight:700">
+                <input type="checkbox" id="chkEmailBackupEnabled" />
+                Bật tự động gửi sao lưu qua Email
+              </label>
+              <label class="chk small">
+                <input type="checkbox" id="chkEmailBackupIncludeMedia" checked />
+                Gửi kèm Ảnh thẻ 3×4 &amp; Biểu mẫu Excel (tự bỏ ảnh nếu &gt; 16 MB)
+              </label>
+            </div>
+            <div class="row center" style="gap:6px;flex-wrap:wrap">
+              <button type="button" class="btn sm primary" id="btnSaveEmailBackup" onclick="saveEmailBackupConfigUi()">💾 Lưu lịch gửi Email</button>
+              <button type="button" class="btn sm teal" id="btnSendEmailBackupNow" onclick="sendEmailBackupNowUi()">📨 Gửi thử ngay</button>
+            </div>
+          </div>
+          <div class="small muted" id="emailBackupStatusText" style="margin-top:8px">Kết nối Google Drive Bridge v2.1 để cài lịch tự động gửi sao lưu qua Email.</div>
+        </div>
+
+        <div class="panel-band" style="margin-top:12px">
+          <div class="row center between" style="gap:8px;flex-wrap:wrap">
+            <div>
+              <b>📁 Thư mục sao lưu tự động trên ổ đĩa Windows (xoay vòng 30 ngày)</b>
+              <div class="small muted">Chọn 1 thư mục thật trên máy Windows (Chrome/Edge) để tự ghi file dự phòng mỗi khi thay đổi dữ liệu.</div>
+            </div>
+            <div class="row center" style="gap:6px;flex-wrap:wrap">
+              <button type="button" class="btn sm teal" onclick="pickWindowsBackupFolder()">📁 Chọn thư mục Windows</button>
+              <button type="button" class="btn sm" onclick="syncWindowsFolderBackupNow(true)">💾 Ghi ngay</button>
+              <button type="button" class="btn sm" onclick="restoreFromWindowsBackupFolder()">♻️ Khôi phục từ thư mục</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Công cụ nâng cao (thu gọn để không làm rối màn hình) -->
+      <div class="card">
+        <details class="smart-fold">
+          <summary>🛠️ Công cụ nâng cao (Liên thông Hồ sơ ↔ Lịch trực · Nhập/Xuất Excel-Word-JSON cũ)</summary>
+          <div style="margin-top:10px;display:flex;flex-direction:column;gap:12px">
+            <div class="panel-band">
+              <div class="row center between" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
+                <b>Liên thông danh sách nhân sự giữa Hồ sơ &amp; Lịch trực</b>
+                <div class="row center" style="gap:6px">
+                  <span class="badge ok" id="dbStatus">IndexedDB: Sẵn sàng</span>
+                  <span class="badge" id="subjectBadge">12 chuyên đề</span>
+                </div>
+              </div>
+              <div class="toolbar">
+                <button type="button" class="btn sm teal" onclick="syncRecordsToScheduleStaff()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>Hồ sơ → Lịch trực &amp; Chấm công</button>
+                <button type="button" class="btn sm" onclick="syncScheduleStaffToRecords()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>Lịch trực → Hồ sơ đào tạo</button>
+              </div>
+            </div>
+
+            <div class="panel-band">
+              <b class="small">Nhập / Xuất dữ liệu thủ công (Excel · Word · JSON cũ)</b>
+              <div class="toolbar" style="margin-top:8px">
+                <label class="file-btn">Nạp Bảng Trích Ngang (.xlsx)<input type="file" id="xlsxInput" accept=".xlsx,.xls,.csv" /></label>
+                <label class="file-btn">Nạp Hồ Sơ Word (.docx)<input type="file" id="docxInput" accept=".docx" /></label>
+                <button type="button" class="btn sm" onclick="openEditModal()">+ Thêm nhân sự</button>
+                <button type="button" class="btn sm" onclick="exportFullXlsx(false)">Xuất Excel Hợp Nhất (.xlsx)</button>
+                <button type="button" class="btn sm" onclick="exportTrainingDocx(records)">Xuất Hồ Sơ Word (.docx)</button>
+                <button type="button" class="btn sm" onclick="exportJsonBackup()">Sao lưu JSON cũ</button>
+                <label class="file-btn">Khôi phục JSON cũ<input type="file" id="jsonInput" accept=".json" /></label>
+              </div>
+            </div>
+          </div>
+        </details>
       </div>
     </div>
   </div>
@@ -2027,7 +2053,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();openTrainingHistoryModal()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-clock"/></svg></span><span><span class="qa-t">Lịch sử cập nhật ĐT (<span class="tr-hist-count-badge">0</span>)</span><span class="qa-s">Xem ai vừa cập nhật &amp; hoàn tác</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('radar')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-alert"/></svg></span><span><span class="qa-t">8. Theo dõi hạn chứng chỉ</span><span class="qa-s">Lọc quá hạn / sắp hết hạn</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('sync')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-cloud"/></svg></span><span><span class="qa-t">9. Lưu trữ &amp; Bảo mật</span><span class="qa-s">Drive, Email sao lưu &amp; Khóa</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.7.1</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.7.2</span></span></button>
       </div>
     </div>
   </div>

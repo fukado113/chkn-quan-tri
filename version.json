@@ -1,5 +1,5 @@
 {
-  "version": "2.7.1",
-  "build": "2026-12-01.14",
-  "notes": "Khóa cứng khung màn hình Android không kéo dịch trái/phải & tự động build App Windows .exe + Android .apk trên GitHub Releases"
+  "version": "2.7.2",
+  "build": "2026-12-01.15",
+  "notes": "Gọn hóa Tab 9 thành 3 mục con + 1 nút Sao lưu Toàn phần (Drive+Email+Ổ đĩa) & dọn trùng lặp Tab 6-7"
 }

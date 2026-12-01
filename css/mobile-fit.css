@@ -1,4 +1,56 @@
 /* ==========================================================================
+   TAB 9 SUB-TABS (Gọn 3 phân mục cho cả PC & Điện thoại)
+   ========================================================================== */
+.sync-subtabs {
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+  border-radius: var(--radius-md, 12px);
+  background: var(--sf-2, #f8fafc);
+  border: 1px solid var(--ln, #e2e8f0);
+  margin-top: 10px;
+}
+
+.sync-subtabs button {
+  flex: 1 1 0;
+  min-width: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--tx-2, #334155);
+  font-weight: 700;
+  font-size: 13px;
+  padding: 9px 10px;
+  border-radius: var(--radius-sm, 10px);
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease, box-shadow 150ms ease;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sync-subtabs button.active {
+  background: var(--sf, #ffffff);
+  color: var(--teal, #0f766e);
+  border-color: var(--ln, #e2e8f0);
+  box-shadow: var(--shadow-seg, 0 1px 3px rgba(15, 23, 42, .1));
+}
+
+.sync-status-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sync-status-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* ==========================================================================
    MOBILE-FIT OVERRIDES (ANDROID / MÀN HÌNH DỌC <= 768px)
    - Khóa cứng 100% khung màn hình theo chiều ngang (không kéo dịch trái/phải cả trang).
    - CHỈ cho phép vuốt ngang bên trong dải nhiều tab (nav.tabs, thanh lọc chip)
