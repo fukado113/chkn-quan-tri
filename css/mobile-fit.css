@@ -50,6 +50,32 @@
   flex-wrap: wrap;
 }
 
+/* Chống vỡ/tràn chữ trong ô Trạng thái (.pill) ở Tab 8 (Theo dõi hạn chứng chỉ) & các bảng */
+#tab-radar .pill,
+.table-wrap td .pill.expired,
+.table-wrap td .pill.soon,
+.table-wrap td .pill.valid,
+.table-wrap td .pill.none {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  white-space: nowrap !important;
+  line-height: 1.25 !important;
+  padding: 4px 10px !important;
+  border-radius: 999px !important;
+  width: auto !important;
+  height: auto !important;
+  max-width: none !important;
+  box-sizing: border-box !important;
+}
+
+#tab-radar td:first-child,
+#tab-radar th:first-child,
+#tab-radar td:nth-child(2),
+#tab-radar th:nth-child(2) {
+  white-space: nowrap !important;
+}
+
 /* ==========================================================================
    MOBILE-FIT OVERRIDES (ANDROID / MÀN HÌNH DỌC <= 768px)
    - Khóa cứng 100% khung màn hình theo chiều ngang (không kéo dịch trái/phải cả trang).
@@ -337,7 +363,17 @@
     text-overflow: ellipsis !important;
   }
 
-  /* 8. Tab 5–9: Xóa min-width cứng gây tràn */
+  /* 8. Tab 5–9: Xóa min-width cứng gây tràn & giữ bảng Tab 8 thoáng dễ đọc */
+  #tab-radar .table-wrap table {
+    width: max-content !important;
+    min-width: 720px !important;
+  }
+
+  #tab-radar td:nth-child(3),
+  #tab-radar th:nth-child(3) {
+    white-space: nowrap !important;
+  }
+
   .hr-mod .cmd-input,
   .hr-mod .radar-drop-btn,
   .hr-mod .radar-drop-menu {

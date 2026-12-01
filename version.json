@@ -1,5 +1,5 @@
 {
-  "version": "2.7.3",
-  "build": "2026-12-01.16",
-  "notes": "Khóa danh sách cố định Đội CHKN (chặn lọt người ngoài Đội khi nạp file/A-Z/OCR) & nút Dọn người ngoài Đội"
+  "version": "2.7.4",
+  "build": "2026-12-01.17",
+  "notes": "Sửa lỗi ô trạng thái (.pill) ở Tab 8 Theo dõi hạn chứng chỉ bị bóp tròn tràn chữ trên điện thoại"
 }
