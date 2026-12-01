@@ -1,5 +1,5 @@
 {
-  "version": "2.6.5",
-  "build": "2026-12-01.11",
-  "notes": "Sửa triệt để lỗi checkbox bị giãn width:100% gây rớt chữ dọc trên điện thoại & sửa tràn cắt nút Khóa/Menu ở thanh trên"
+  "version": "2.6.6",
+  "build": "2026-12-01.12",
+  "notes": "Tự động chuyển Excel serial date (44908, 45655...) sang DD/MM/YYYY cho Ngày cấp CCCD/Ngày sinh & phát hiện thông tin trùng lặp khi nạp A–Z, tự động bỏ qua và thông báo xác nhận không lưu"
 }

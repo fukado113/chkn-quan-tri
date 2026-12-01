@@ -249,12 +249,15 @@ function infoHubExtractMatrixEntries(matrix, sourceName) {
       if (c === colHoDem || c === colTen) continue;
       const hLabel = headers[c];
       if (!hLabel) continue;
-      const val = String(row[c] ?? '').trim();
+      let val = String(row[c] ?? '').trim();
       if (!val) continue;
       const stdKey = infoHubMapStdKey(hLabel);
       if (stdKey === '__skip__') continue;
+      if (typeof normalizeExcelDateStr === 'function') {
+        val = normalizeExcelDateStr(val, stdKey || hLabel);
+      }
       if (stdKey) {
-        stdFields[stdKey] = val;
+        stdFields[stdKey] = stdKey === 'cccd' && typeof normalizeCccd === 'function' ? normalizeCccd(val) : val;
       } else {
         extraFields[hLabel] = val;
       }
@@ -579,6 +582,16 @@ async function handleInfoHubFilesSelected(fileList) {
   renderInfoHubPreview(errors);
 }
 
+function infoHubValEquals(a, b, fieldKey = '') {
+  const s1 = String(a ?? '').trim();
+  const s2 = String(b ?? '').trim();
+  if (!s1 && !s2) return true;
+  if (fieldKey === 'cccd' || fieldKey === 'sdt') {
+    return s1.replace(/\D+/g, '') === s2.replace(/\D+/g, '');
+  }
+  return s1.replace(/\s+/g, ' ').toLowerCase() === s2.replace(/\s+/g, ' ').toLowerCase();
+}
+
 function renderInfoHubPreview(errors = []) {
   const box = document.getElementById('infoHubPreviewBox');
   if (!box) return;
@@ -591,53 +604,110 @@ function renderInfoHubPreview(errors = []) {
     return;
   }
 
-  const matchedCount = infoHubPendingItems.filter(it => it.matchedRecord).length;
-  const unmatchedCount = infoHubPendingItems.length - matchedCount;
-  const allNewFieldNames = new Set();
-  infoHubPendingItems.forEach(it => {
-    Object.keys(it.extraFields).forEach(k => allNewFieldNames.add(k));
-  });
-
   const stdLabelOf = k => (INFO_HUB_BASE_FIELDS.find(f => f.key === k)?.label || k);
 
-  const rowsHtml = infoHubPendingItems.map((it, idx) => {
+  let totalNew = 0;
+  let totalDiff = 0;
+  let totalDup = 0;
+  let actionablePeople = 0;
+
+  const analyzedRows = infoHubPendingItems.map((it, idx) => {
     const rec = it.matchedRecord;
     const pills = [];
+    let pNew = 0, pDiff = 0, pDup = 0;
+
     for (const [k, v] of Object.entries(it.stdFields)) {
       if (k === 'hoTen' || k === 'mnv') continue;
       const oldV = rec ? String(rec[k] || '').trim() : '';
-      const badge = oldV && oldV !== v ? ' (đổi)' : (!oldV ? ' (mới)' : '');
-      pills.push(`<span class="pill ${!oldV ? 'valid' : 'teal'}" style="font-size:11px"><b>${esc(stdLabelOf(k))}:</b> ${esc(v)}${badge}</span>`);
+      if (oldV && infoHubValEquals(oldV, v, k)) {
+        pDup++;
+        continue;
+      }
+      if (!oldV) {
+        pNew++;
+        pills.push(`<span class="pill valid" style="font-size:11px"><b>${esc(stdLabelOf(k))}:</b> ${esc(v)} <i>(mới)</i></span>`);
+      } else {
+        pDiff++;
+        pills.push(`<span class="pill soon" style="font-size:11px" title="Cũ: ${esc(oldV)} → Mới: ${esc(v)}"><b>${esc(stdLabelOf(k))}:</b> <span style="text-decoration:line-through;opacity:.7">${esc(oldV)}</span> → ${esc(v)}</span>`);
+      }
     }
     for (const [k, v] of Object.entries(it.extraFields)) {
       const oldV = rec && rec.extraFields ? String(rec.extraFields[k] || '').trim() : '';
-      const badge = oldV && oldV !== v ? ' (đổi)' : (!oldV ? ' (mới)' : '');
-      pills.push(`<span class="pill ${!oldV ? 'soon' : ''}" style="font-size:11px"><b>${esc(k)}:</b> ${esc(v)}${badge}</span>`);
+      if (oldV && infoHubValEquals(oldV, v, k)) {
+        pDup++;
+        continue;
+      }
+      if (!oldV) {
+        pNew++;
+        pills.push(`<span class="pill teal" style="font-size:11px"><b>${esc(k)}:</b> ${esc(v)} <i>(mới)</i></span>`);
+      } else {
+        pDiff++;
+        pills.push(`<span class="pill soon" style="font-size:11px" title="Cũ: ${esc(oldV)} → Mới: ${esc(v)}"><b>${esc(k)}:</b> <span style="text-decoration:line-through;opacity:.7">${esc(oldV)}</span> → ${esc(v)}</span>`);
+      }
     }
-    return `
-      <tr>
-        <td style="text-align:center"><input type="checkbox" class="ih-row-chk" data-idx="${idx}" ${it.checked ? 'checked' : ''} onchange="infoHubPendingItems[${idx}].checked=this.checked;updateInfoHubCommitCount()" /></td>
-        <td>
-          <b>${esc(typeof formatTitleCaseName === 'function' ? formatTitleCaseName(it.hoTen) : it.hoTen)}</b>
-          <div class="small muted">${it.matchedRecord ? `✅ Khớp ${esc(it.matchVia)} (${esc(it.matchedRecord.mnv)})` : '🆕 Chưa có trong danh sách'}</div>
-        </td>
-        <td><div style="display:flex;flex-wrap:wrap;gap:4px">${pills.join('') || '<span class="muted small">Không có trường bổ sung</span>'}</div></td>
-      </tr>
+
+    totalNew += pNew;
+    totalDiff += pDiff;
+    totalDup += pDup;
+
+    const hasChange = pNew > 0 || pDiff > 0 || !rec;
+    if (rec && !hasChange) {
+      it.checked = false;
+    } else if (rec && hasChange) {
+      actionablePeople++;
+    }
+
+    const dupNote = pDup > 0 ? `<span class="pill" style="font-size:11px;opacity:.78">⚪ Trùng ${pDup} mục (bỏ qua, không lưu)</span>` : '';
+    return { it, idx, pills, dupNote, pNew, pDiff, pDup, hasChange };
+  });
+
+  // Trường hợp TOÀN BỘ tệp đều trùng 100% với dữ liệu đã lưu -> thông báo rõ ràng & xác nhận không lưu!
+  if (totalNew === 0 && totalDiff === 0 && totalDup > 0) {
+    box.hidden = false;
+    box.innerHTML = `
+      <div class="msg ok small" style="margin-top:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <div>
+          ✅ <b>Đã kiểm tra tệp <code>${esc(infoHubSourceFiles.join(', '))}</code>:</b> Toàn bộ <b>${totalDup} trường thông tin</b> của <b>${infoHubPendingItems.length} nhân sự</b> đều <b>TRÙNG Y HỆT</b> với dữ liệu hiện có trên hệ thống.<br>
+          🛡️ <b>Xác nhận: Không có dữ liệu mới nào cần ghi — hệ thống đã tự động bỏ qua và KHÔNG lưu lặp.</b>
+        </div>
+        <button type="button" class="btn sm teal" onclick="clearInfoHubPreview()">Đã hiểu (Đóng)</button>
+      </div>
     `;
-  }).join('');
+    if (typeof showToast === 'function') {
+      showToast(`ℹ️ Toàn bộ ${totalDup} thông tin bị trùng dữ liệu đã có — đã bỏ qua, không lưu lặp!`, 'warn');
+    }
+    return;
+  }
+
+  const matchedCount = infoHubPendingItems.filter(it => it.matchedRecord).length;
+  const unmatchedCount = infoHubPendingItems.length - matchedCount;
+  const checkedCount = infoHubPendingItems.filter(it => it.checked).length;
+
+  const rowsHtml = analyzedRows.map(({ it, idx, pills, dupNote, hasChange }) => `
+    <tr style="${!hasChange ? 'opacity:.62' : ''}">
+      <td style="text-align:center"><input type="checkbox" class="ih-row-chk" data-idx="${idx}" ${it.checked ? 'checked' : ''} ${!hasChange ? 'disabled' : ''} onchange="infoHubPendingItems[${idx}].checked=this.checked;updateInfoHubCommitCount()" /></td>
+      <td>
+        <b>${esc(typeof formatTitleCaseName === 'function' ? formatTitleCaseName(it.hoTen) : it.hoTen)}</b>
+        <div class="small muted">${it.matchedRecord ? `✅ Khớp ${esc(it.matchVia)} (${esc(it.matchedRecord.mnv)})` : '🆕 Chưa có trong danh sách'}</div>
+      </td>
+      <td><div style="display:flex;flex-wrap:wrap;gap:4px">${pills.join('')}${dupNote}${!pills.length && !dupNote ? '<span class="muted small">Không có trường bổ sung</span>' : ''}</div></td>
+    </tr>
+  `).join('');
 
   box.hidden = false;
   box.innerHTML = `
     <div style="border:1px solid var(--teal);border-radius:10px;padding:12px;background:var(--sf-2);margin-top:10px">
       <div class="row center between" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
-        <div>
-          <b>📋 Xem trước dữ liệu A–Z vừa đọc (${infoHubSourceFiles.length} tệp):</b>
-          <span class="pill valid">Khớp ${matchedCount} nhân sự</span>
-          ${unmatchedCount ? `<span class="pill soon">${unmatchedCount} người ngoài danh sách</span>` : ''}
-          <span class="pill teal">${allNewFieldNames.size} trường mở rộng A–Z</span>
+        <div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center">
+          <b>📋 Xem trước dữ liệu A–Z (${infoHubSourceFiles.length} tệp):</b>
+          <span class="pill valid">🟢 ${totalNew} mục mới</span>
+          ${totalDiff ? `<span class="pill soon">🟡 ${totalDiff} mục khác dữ liệu cũ</span>` : ''}
+          ${totalDup ? `<span class="pill">⚪ Bỏ qua ${totalDup} mục trùng (không lưu)</span>` : ''}
+          ${unmatchedCount ? `<span class="pill">${unmatchedCount} người ngoài danh sách</span>` : ''}
         </div>
         <button type="button" class="btn sm ghost" onclick="clearInfoHubPreview()">✕ Hủy bỏ</button>
       </div>
+      ${totalDup ? `<div class="small muted" style="margin-bottom:6px">ℹ️ Các thông tin trùng y hệt với dữ liệu đã có trong hồ sơ đã được <b>tự động loại bỏ (không lưu lặp)</b>.${totalDiff ? ' Các mục <b>khác dữ liệu cũ</b> hiển thị dạng <s>Cũ</s> → Mới để bạn kiểm tra.' : ''}</div>` : ''}
       ${errors.length ? `<div class="msg warn small" style="margin-bottom:8px">⚠️ Một số tệp gặp lỗi: ${esc(errors.join(' · '))}</div>` : ''}
       <div class="row center between" style="gap:10px;flex-wrap:wrap;margin-bottom:8px">
         <div class="row center" style="gap:12px;flex-wrap:wrap">
@@ -647,17 +717,17 @@ function renderInfoHubPreview(errors = []) {
           </label>
           <label class="chk small">
             <input type="radio" name="ihMergeMode" value="overwrite" />
-            Cập nhật đè bằng dữ liệu mới từ tệp
+            Cập nhật đè các mục khác dữ liệu cũ
           </label>
         </div>
         <div class="row center" style="gap:6px">
-          <button type="button" class="btn sm" onclick="toggleAllInfoHubRows(true)">Chọn tất cả khớp</button>
-          <button type="button" class="btn sm primary" id="btnCommitInfoHub" onclick="commitInfoHubPreview()">✅ Ghi vào Hồ sơ cá nhân (<span id="ihCommitCount">${matchedCount}</span>)</button>
+          <button type="button" class="btn sm" onclick="toggleAllInfoHubRows(true)">Chọn tất cả có thay đổi</button>
+          <button type="button" class="btn sm primary" id="btnCommitInfoHub" onclick="commitInfoHubPreview()">✅ Ghi vào Hồ sơ (<span id="ihCommitCount">${checkedCount}</span>)</button>
         </div>
       </div>
       <div style="max-height:340px;overflow:auto;border:1px solid var(--ln);border-radius:8px;background:var(--sf)">
         <table class="tbl" style="margin:0">
-          <thead><tr><th style="width:36px">Chọn</th><th style="min-width:170px">Nhân sự</th><th>Thông tin A–Z sẽ bổ sung / cập nhật</th></tr></thead>
+          <thead><tr><th style="width:36px">Chọn</th><th style="min-width:170px">Nhân sự</th><th>Thay đổi sẽ ghi &amp; mục trùng đã bỏ qua</th></tr></thead>
           <tbody>${rowsHtml}</tbody>
         </table>
       </div>

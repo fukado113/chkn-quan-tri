@@ -325,15 +325,49 @@ async function saveAllToDB(list, opts = {}) {
   });
 }
 
+function normalizeExcelDateStr(rawVal, headerHint = '') {
+  const s = String(rawVal ?? '').trim();
+  if (!s) return '';
+  // ISO YYYY-MM-DD -> DD/MM/YYYY
+  const isoM = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
+  if (isoM) {
+    return `${String(isoM[3]).padStart(2, '0')}/${String(isoM[2]).padStart(2, '0')}/${isoM[1]}`;
+  }
+  // Kiểm tra Excel serial date (10000..70000 ~ năm 1927..2091), kể cả dạng có .0 như 45655.0
+  const isDateHeader = !headerHint || /(ngay|sinh|cap|het\s*han|hieu\s*luc|tuyen|vao\s*dang|vao\s*doan|date|dob|thoi\s*han|ky\b)/i.test(
+    String(headerHint).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd')
+  );
+  if (isDateHeader && /^\d{5}(?:\.\d+)?$/.test(s)) {
+    const num = Number(s);
+    if (num >= 10000 && num <= 70000) {
+      const dt = new Date(Date.UTC(1899, 11, 30) + Math.floor(num) * 86400000);
+      if (!isNaN(dt.getTime())) {
+        const dd = String(dt.getUTCDate()).padStart(2, '0');
+        const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+        const yy = dt.getUTCFullYear();
+        return `${dd}/${mm}/${yy}`;
+      }
+    }
+  }
+  return s;
+}
+
 function ensureRecordShape(r) {
   const copy = { ...r };
   copy.mnv = extractCleanMnv(copy.mnv);
   copy.cccd = normalizeCccd(copy.cccd);
+  if (copy.ngaySinh) copy.ngaySinh = normalizeExcelDateStr(copy.ngaySinh, 'ngaySinh');
+  if (copy.ngayCap) copy.ngayCap = normalizeExcelDateStr(copy.ngayCap, 'ngayCap');
   copy.sectionGroup = String(copy.sectionGroup || '').trim();
   copy.sectionSub = String(copy.sectionSub || '').trim();
   copy.toTruc = String(copy.toTruc || '').trim() || extractTeamLabel(copy.sectionGroup) || extractTeamLabel(copy.sectionSub) || '';
   copy.roleTier = Number(copy.roleTier) || classifyHrRoleTier(copy.chucVu, `${copy.sectionGroup} ${copy.sectionSub}`);
   copy.extraFields = (copy.extraFields && typeof copy.extraFields === 'object' && !Array.isArray(copy.extraFields)) ? { ...copy.extraFields } : {};
+  for (const [ek, ev] of Object.entries(copy.extraFields)) {
+    if (ev !== undefined && ev !== null && ev !== '') {
+      copy.extraFields[ek] = normalizeExcelDateStr(ev, ek);
+    }
+  }
   const existing = Array.isArray(copy.trainings) ? copy.trainings : [];
   copy.trainings = subjectCatalog.map(s => {
     const found = existing.find(x => Number(x.stt) === s.stt);
