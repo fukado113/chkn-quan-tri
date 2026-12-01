@@ -1432,8 +1432,18 @@ function renderScheduleTab(){
   const tblWrap = document.getElementById('schedTableWrap');
   if (calWrap && tblWrap) {
     const isCal = schedViewMode === 'calendar';
+    const ovWrap = document.getElementById('schedOverviewWrap');
+    const isOv = schedViewMode === 'overview';
+    if (ovWrap) ovWrap.hidden = !isOv;
     calWrap.hidden = !isCal;
-    tblWrap.hidden = isCal;
+    tblWrap.hidden = isCal || isOv;
+    const bO = document.getElementById('btnSchedViewOverview');
+    const bT = document.getElementById('btnSchedViewTable');
+    const bC = document.getElementById('btnSchedViewCal');
+    if (bO) bO.setAttribute('aria-pressed', String(isOv));
+    if (bT) bT.setAttribute('aria-pressed', String(!isOv && !isCal));
+    if (bC) bC.setAttribute('aria-pressed', String(isCal));
+    if (isOv) renderScheduleOverviewView(daysList);
     if (isCal) renderScheduleCalendarView(daysList);
   }
   if (typeof updateSidebarStepperState === 'function') updateSidebarStepperState();
@@ -1461,19 +1471,105 @@ function renderScheduleTab(){
   $('#tblSubStats').innerHTML = stHtml;
 }
 
-let schedViewMode = 'table';
+let schedViewMode = (typeof window !== 'undefined' && window.innerWidth <= 768) ? 'overview' : 'table';
 
 function setSchedViewMode(mode) {
-  schedViewMode = (mode === 'calendar' || mode === 'cards') ? mode : 'table';
-  const bT = document.getElementById('btnSchedViewTable');
-  const bD = document.getElementById('btnSchedViewCards');
-  const bC = document.getElementById('btnSchedViewCal');
-  if (bT) bT.setAttribute('aria-pressed', String(schedViewMode === 'table'));
-  if (bD) bD.setAttribute('aria-pressed', String(schedViewMode === 'cards'));
-  if (bC) bC.setAttribute('aria-pressed', String(schedViewMode === 'calendar'));
-  const tbl = document.getElementById('tblSched');
-  if (tbl) tbl.classList.toggle('mobile-cards-mode', schedViewMode === 'cards');
+  schedViewMode = (mode === 'calendar' || mode === 'overview') ? mode : 'table';
   renderScheduleTab();
+}
+
+function renderScheduleOverviewView(daysList) {
+  const wrap = document.getElementById('schedOverviewWrap');
+  if (!wrap) return;
+  if (!daysList || !daysList.length) {
+    wrap.innerHTML = `<div class="empty-state">
+      <div class="empty-state-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-calendar"/></svg></div>
+      <div class="empty-state-title">Chưa có lịch trực để hiển thị</div>
+      <div class="empty-state-desc">Chọn ngày bắt đầu, trạng thái 4 Tổ ngày đầu rồi bấm <b>Tự động chia lịch trực</b>.</div>
+    </div>`;
+    return;
+  }
+
+  const findQ = strip(uiState.schedFind || '');
+  const shortTeam = tNum => {
+    const ld = typeof getTeamLeader === 'function' ? getTeamLeader(tNum) : null;
+    if (ld) {
+      const words = (typeof formatTitleCaseName === 'function' ? formatTitleCaseName(ld.name) : ld.name).split(/\s+/);
+      const last = words[words.length - 1] || ld.name;
+      return `Tổ ${tNum} (${last})`;
+    }
+    return `Tổ ${tNum}`;
+  };
+
+  const todayIso = isoOf(Math.floor(Date.now() / DAY_MS));
+  const cards = daysList.map(d => {
+    const o = fromDayNum(toDayNum(d.iso));
+    const e0 = getEffectiveShiftRoster(d, 0);
+    const e1 = getEffectiveShiftRoster(d, 1);
+    const t0 = (d.shifts && d.shifts[0] ? d.shifts[0].team : d.teams[0]) + 1;
+    const t1 = (d.shifts && d.shifts[1] ? d.shifts[1].team : d.teams[1]) + 1;
+    const t2 = (d.teams?.[2] ?? 2) + 1;
+    const t3 = (d.teams?.[3] ?? 3) + 1;
+    const min0 = d.shifts?.[0]?.minH ?? (+state.config.minH || 9);
+    const min1 = d.shifts?.[1]?.minH ?? (+state.config.minH || 9);
+    const ok0 = e0.presentCount >= min0;
+    const ok1 = e1.presentCount >= min1;
+
+    const combined = typeof getDayScheduleCombinedNotes === 'function'
+      ? getDayScheduleCombinedNotes(d)
+      : { leaves: getDayLeaveNotes(d.iso), subs: [] };
+    const noteItems = [
+      ...combined.subs.map(s => {
+        if (s.rPerson) return `<span class="pill teal">TC ${esc(s.shiftName)}: ${esc(staffDisplayName(s.rPerson))}</span>`;
+        return `<span class="pill expired">⚠ Thiếu TC ${esc(s.shiftName)}</span>`;
+      }),
+      ...combined.leaves.map(n => `<span class="pill soon">${esc(staffDisplayName(n.person))} (${esc(n.code)})</span>`)
+    ];
+
+    const isToday = d.iso === todayIso;
+    const isSun = o.wd === 0;
+    let dimCls = '';
+    if (findQ) {
+      const allIds = [...e0.allPresentIds, ...e1.allPresentIds];
+      const hit = state.staff.some(p => allIds.includes(p.id) && strip(`${p.name} ${p.code || ''} to ${p.team}`).includes(findQ));
+      if (!hit) dimCls = ' hl-dim';
+    }
+
+    return `<article class="sched-ov-card${d.locked ? ' locked' : ''}${isToday ? ' is-today' : ''}${dimCls}">
+      <div class="sched-ov-hd">
+        <div class="row center" style="gap:6px">
+          <span class="wd-badge${isSun ? ' sun' : ''}">${WD_SHORT[o.wd]}</span>
+          <b class="sched-ov-date">${fmtDMY(d.iso)}</b>
+          ${isToday ? '<span class="pill teal">Hôm nay</span>' : ''}
+        </div>
+        <div class="row center" style="gap:5px">
+          <button type="button" class="btn sm ghost" data-lock="${d.iso}" onclick="if(state.schedDays[this.dataset.lock]){state.schedDays[this.dataset.lock].locked=!state.schedDays[this.dataset.lock].locked;saveState();renderScheduleTab();}" title="Khóa / Mở khóa ngày này">${d.locked ? '🔒 Đã khóa' : '🔓 Mở'}</button>
+          <button type="button" class="btn sm teal" onclick="openDayQuickDetailModal('${d.iso}')">Chi tiết →</button>
+        </div>
+      </div>
+      <div class="sched-ov-grid">
+        <button type="button" class="sched-ov-slot slot-day" onclick="openShiftModal('${d.iso}', 0)">
+          <span class="slot-lbl">☀️ Ca Ngày <small>06h–18h</small></span>
+          <span class="slot-val"><b>${esc(shortTeam(t0))}</b> <span class="pill ${ok0 ? 'ok' : 'expired'}">${e0.presentCount}/${min0}</span></span>
+        </button>
+        <button type="button" class="sched-ov-slot slot-night" onclick="openShiftModal('${d.iso}', 1)">
+          <span class="slot-lbl">🌙 Ca Đêm <small>18h–06h</small></span>
+          <span class="slot-val"><b>${esc(shortTeam(t1))}</b> <span class="pill ${ok1 ? 'ok' : 'expired'}">${e1.presentCount}/${min1}</span></span>
+        </button>
+        <div class="sched-ov-slot slot-raca" onclick="openDayQuickDetailModal('${d.iso}')">
+          <span class="slot-lbl">🔄 Ra ca <small>06h</small></span>
+          <span class="slot-val"><b>${esc(shortTeam(t2))}</b></span>
+        </div>
+        <div class="sched-ov-slot slot-off" onclick="openDayQuickDetailModal('${d.iso}')">
+          <span class="slot-lbl">🌿 Ngày nghỉ <small>NB</small></span>
+          <span class="slot-val"><b>${esc(shortTeam(t3))}</b></span>
+        </div>
+      </div>
+      ${noteItems.length ? `<div class="sched-ov-notes">${noteItems.join('')}</div>` : ''}
+    </article>`;
+  }).join('');
+
+  wrap.innerHTML = `<div class="sched-ov-list">${cards}</div>`;
 }
 
 function renderScheduleCalendarView(daysList) {

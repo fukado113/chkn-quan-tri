@@ -320,9 +320,10 @@ function generateSchedule(silent){
       continue;
     }
 
-    // Quay vòng liên tục 1 nấc từ ngày hôm trước (Ngày → Đêm → Ra ca → Ngày nghỉ → Ngày) để không bao giờ bị nhảy pha sau các ngày đã khóa
+    // Ngày đầu kỳ (i === 0): LUÔN tôn trọng đúng cấu hình ca 4 Tổ người dùng vừa chọn;
+    // Từ ngày thứ 2 trở đi (i > 0): quay vòng liên tục 1 nấc từ ngày liền trước (Ngày → Đêm → Ra ca → Nghỉ → Ngày)
     let teams;
-    const prevTeams = prevDay && Array.isArray(prevDay.teams) ? prevDay.teams : null;
+    const prevTeams = (i > 0 && prevDay && Array.isArray(prevDay.teams)) ? prevDay.teams : null;
     if (prevTeams && prevTeams.length === 4 && new Set(prevTeams).size === 4 && prevTeams.every(t => t >= 0 && t <= 3)){
       teams = [prevTeams[3], prevTeams[0], prevTeams[1], prevTeams[2]];
     } else {

@@ -644,5 +644,55 @@ table.grid.att-team-colored tbody tr td.sticky-col{
   .cal-mini-tag{font-size:9.5px;padding:1px 4px}
 }
 
+/* Chế độ xem Lịch trực Tổng quát 4 Tổ (gọn đẹp trên cả Mobile & PC) */
+.sched-ov-list{display:flex;flex-direction:column;gap:9px;margin-top:4px}
+.sched-ov-card{
+  background:var(--sf);
+  border:1px solid var(--ln);
+  border-radius:var(--radius-md);
+  padding:10px 11px;
+  box-shadow:var(--shadow-xs);
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+}
+.sched-ov-card.locked{border-color:var(--teal);background:var(--teal-soft)}
+.sched-ov-card.is-today{border:2px solid var(--teal)}
+.sched-ov-card.hl-dim{opacity:.4}
+.sched-ov-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.sched-ov-date{font-size:14px;letter-spacing:-.01em}
+.wd-badge{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-width:28px;height:22px;padding:0 6px;border-radius:6px;
+  font-size:11px;font-weight:800;background:var(--sf-3);color:var(--tx);
+}
+.wd-badge.sun{background:var(--bad-soft);color:var(--bad)}
+.sched-ov-grid{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:7px;
+}
+.sched-ov-slot{
+  display:flex;flex-direction:column;gap:4px;
+  padding:8px 9px;border-radius:var(--radius-sm);
+  border:1px solid var(--ln);text-align:left;cursor:pointer;
+  background:var(--sf-2);color:var(--tx);font:inherit;
+  transition:transform .12s ease,border-color .12s ease;
+}
+.sched-ov-slot:active{transform:scale(.99)}
+.sched-ov-slot.slot-day{background:var(--d-bg, #fffbeb);border-color:rgba(217,119,6,.28)}
+.sched-ov-slot.slot-night{background:var(--n-bg, #eff6ff);border-color:rgba(37,99,235,.25)}
+.sched-ov-slot.slot-raca{background:var(--r-bg, #f8fafc);border-color:var(--ln)}
+.sched-ov-slot.slot-off{background:var(--f-bg, #ecfdf5);border-color:rgba(15,118,110,.25)}
+.sched-ov-slot .slot-lbl{font-size:11px;font-weight:700;color:var(--mu)}
+.sched-ov-slot .slot-lbl small{font-weight:500;opacity:.85}
+.sched-ov-slot .slot-val{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:13px;flex-wrap:wrap}
+.sched-ov-notes{display:flex;flex-wrap:wrap;gap:5px;padding-top:4px;border-top:1px dashed var(--ln)}
+@media (max-width:768px){
+  .sched-ov-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .sched-ov-slot{padding:7px 8px;min-height:auto}
+  .sched-ov-slot .slot-val{font-size:12.5px}
+}
+
 
 
