@@ -910,6 +910,7 @@ tr.hr-row-selected td{background:rgba(220,38,38,.06) !important}
   table.sched-tbl.mobile-cards-mode tbody td:nth-child(5)::before{content:"Ngày nghỉ · NB";color:var(--f-fg)}
 
   /* Tab 5 (Hồ sơ nhân sự A–Z): Thẻ hồ sơ đọc dọc Full chiều ngang, 0% vuốt ngang */
+  #btnHrViewCards{display:none !important}
   #hrCardsGrid{
     grid-template-columns:1fr !important;
     gap:10px !important;

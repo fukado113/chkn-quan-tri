@@ -115,7 +115,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.6.2</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.6.3</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -725,62 +725,167 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
       </section>
     </div>
 
-    <section class="card">
-      <div class="card-h">
-        <div class="card-title-group">
-          <h2>Sao lưu &amp; Khôi phục toàn bộ dữ liệu quản trị (.json)</h2>
-          <p class="muted small">Toàn bộ danh bạ nhân sự, cờ ATVSV, lịch sử nghỉ phép và lịch trực đã tùy biến được lưu tự động trên máy này. Xuất file <code>.json</code> để sao lưu định kỳ hoặc chuyển sang máy tính khác.</p>
+    <details class="smart-fold" style="margin-top:10px">
+      <summary>Sao lưu &amp; Khôi phục nhanh tệp JSON cục bộ (không cần Drive)</summary>
+      <section class="card" style="margin-top:8px">
+        <div class="card-h">
+          <div class="card-title-group">
+            <h2>Sao lưu &amp; Khôi phục toàn bộ dữ liệu quản trị (.json)</h2>
+            <p class="muted small">Toàn bộ danh bạ nhân sự, cờ ATVSV, lịch sử nghỉ phép và lịch trực đã tùy biến được lưu tự động trên máy này. Xuất file <code>.json</code> để sao lưu định kỳ hoặc chuyển sang máy tính khác.</p>
+          </div>
+          <div class="row center">
+            <button class="btn" type="button" id="btnBackupJson"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-download"/></svg>Xuất sao lưu (.json)</button>
+            <button class="btn" type="button" id="btnRestoreJson"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>Khôi phục (.json)</button>
+            <input type="file" id="inpRestoreJson" accept=".json" hidden>
+          </div>
         </div>
-        <div class="row center">
-          <button class="btn" type="button" id="btnBackupJson"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-download"/></svg>Xuất sao lưu (.json)</button>
-          <button class="btn" type="button" id="btnRestoreJson"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>Khôi phục (.json)</button>
-          <input type="file" id="inpRestoreJson" accept=".json" hidden>
-        </div>
-      </div>
-    </section>
+      </section>
+    </details>
   </div>
 
   <!-- ==================== PHÂN HỆ HỒ SƠ NHÂN SỰ, ĐÀO TẠO & QUÉT OCR (TABS 5–9) ==================== -->
   <div id="tab-search" class="tab-pane hr-mod" hidden>
     <div class="card" id="personalInfoHubCard">
-      <div class="card-h">
-        <div class="card-title-group">
-          <h2>Hồ sơ Nhân sự Tổng hợp (A–Z) &amp; Xuất Lý lịch</h2>
-          <p class="muted small">Tải lên danh sách đội hoặc <b>bất kỳ tệp thông tin nào</b> (Excel, Word, PDF, Ảnh chụp, TXT) — ứng dụng tự khớp nhân sự, gom toàn bộ dữ kiện vào hồ sơ cá nhân và cho phép xuất riêng <b>Thông tin cá nhân A–Z</b> hoặc <b>Hồ sơ đào tạo</b>.</p>
+      <!-- TẦNG 1: THANH TÁC VỤ CHÍNH SIÊU GỌN (1 DÒNG DUY NHẤT) -->
+      <div class="row center between" style="gap:8px;flex-wrap:wrap">
+        <input type="text" id="inpSearchHrTable" oninput="renderMainTable()" placeholder="🔍 Tìm tên, MNV, Tổ, CCCD, môn học, trường A–Z..." style="flex:1;min-width:210px" />
+        <div class="row center" style="gap:6px;flex-wrap:wrap">
+          <button type="button" class="btn primary sm" id="btnHrToggleImport" aria-expanded="false" onclick="toggleHrDrawer('import')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>Nạp dữ liệu ▾</button>
+          <button type="button" class="btn teal sm" id="btnHrToggleExport" aria-expanded="false" onclick="toggleHrDrawer('export')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>Xuất hồ sơ ▾</button>
+          <button type="button" class="btn sm" id="btnHrToggleFilter" aria-expanded="false" onclick="toggleHrDrawer('filter')">🎛️ Lọc đào tạo ▾</button>
+          <button type="button" class="btn sm" onclick="openEditModal()">+ Thêm</button>
         </div>
       </div>
 
-      <div class="row center" style="gap:8px;flex-wrap:wrap;margin-top:6px">
-        <span class="small muted" style="font-weight:700;min-width:92px">📥 Nạp dữ liệu:</span>
-        <label class="file-btn primary" title="Chọn 1 hoặc nhiều file Excel / Word danh sách đội hoặc hồ sơ đào tạo">
-          <svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>Tải danh sách Word / Excel
-          <input type="file" id="smartRosterInput" accept=".xlsx,.xls,.csv,.docx" multiple />
-        </label>
-        <label class="file-btn teal" title="Chọn 1 hoặc nhiều file bất kỳ (Excel, CSV, Word, PDF, Ảnh, TXT) chứa thông tin nhân sự A–Z">
-          <svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>Tải mọi tệp thông tin A–Z
-          <input type="file" id="infoHubFileInput" accept=".xlsx,.xls,.csv,.docx,.pdf,.txt,image/*" multiple onchange="if(this.files && this.files.length){handleInfoHubFilesSelected(this.files);this.value='';}" />
-        </label>
-        <button type="button" class="btn" onclick="openBulkAvatarPicker()" title="Chọn nhiều file ảnh thẻ 3×4 đã đặt tên theo Họ tên hoặc MNV để tự khớp vào hồ sơ nhân sự"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-image"/></svg>Nạp ảnh thẻ 3×4 loạt</button>
-        <input type="file" id="bulkAvatarInput" accept="image/*" multiple hidden onchange="if(this.files && this.files.length){handleBulkAvatarFilesSelected(this.files);this.value='';}" />
-        <button type="button" class="btn" onclick="openEditModal()">+ Thêm nhân sự</button>
+      <!-- NGĂN KÉO 1: NẠP DỮ LIỆU (ẨN GỌN KHI CHƯA BẤM) -->
+      <div id="hrDrawerImport" class="panel-band" hidden style="margin-top:8px">
+        <div class="small" style="font-weight:700;color:var(--teal);margin-bottom:8px">📥 Nạp dữ liệu vào Hồ sơ nhân sự (A–Z)</div>
+        <div class="row center" style="gap:8px;flex-wrap:wrap">
+          <label class="file-btn primary" title="Chọn 1 hoặc nhiều file Excel / Word danh sách đội hoặc hồ sơ đào tạo">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>Tải danh sách Word / Excel
+            <input type="file" id="smartRosterInput" accept=".xlsx,.xls,.csv,.docx" multiple />
+          </label>
+          <label class="file-btn teal" title="Chọn 1 hoặc nhiều file bất kỳ (Excel, CSV, Word, PDF, Ảnh, TXT) chứa thông tin nhân sự A–Z">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>Tải mọi tệp thông tin A–Z
+            <input type="file" id="infoHubFileInput" accept=".xlsx,.xls,.csv,.docx,.pdf,.txt,image/*" multiple onchange="if(this.files && this.files.length){handleInfoHubFilesSelected(this.files);this.value='';}" />
+          </label>
+          <button type="button" class="btn" onclick="openBulkAvatarPicker()" title="Chọn nhiều file ảnh thẻ 3×4 đã đặt tên theo Họ tên hoặc MNV để tự khớp vào hồ sơ nhân sự"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-image"/></svg>Nạp ảnh thẻ 3×4 loạt</button>
+          <input type="file" id="bulkAvatarInput" accept="image/*" multiple hidden onchange="if(this.files && this.files.length){handleBulkAvatarFilesSelected(this.files);this.value='';}" />
+          <button type="button" class="btn ghost" onclick="syncRecordsToScheduleStaff()" title="Đồng bộ danh sách nhân sự (kèm Tổ/Trạm nếu nhận diện được) sang phân hệ Lịch trực"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>Đồng bộ sang Lịch trực</button>
+        </div>
       </div>
 
-      <div class="row center" style="gap:8px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px dashed var(--ln)">
-        <span class="small muted" style="font-weight:700;min-width:92px">📤 Xuất báo cáo:</span>
-        <button type="button" class="btn teal" onclick="openPersonalInfoExportModal('xlsx')" title="Xuất bảng Excel tổng hợp thông tin cá nhân A–Z (có tick chọn từng trường muốn xuất)"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>Xuất Excel Thông tin cá nhân (A–Z)</button>
-        <button type="button" class="btn" onclick="openPersonalInfoExportModal('docx')" title="Xuất Phiếu Lý lịch / Thông tin cá nhân A–Z (Word .docx kèm ảnh thẻ 3×4 hoặc In A4/PDF)"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>Xuất Phiếu Lý lịch (Word / A4)</button>
-        <button type="button" class="btn" onclick="openHrExportCenterModal('auto')" title="Xuất file quản trị đào tạo Excel 4 sheet, Word 3×4 hoặc JSON cho 1 người, 1 nhóm hoặc cả đội"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>Xuất Hồ sơ Đào tạo</button>
-        <button type="button" class="btn ghost" onclick="syncRecordsToScheduleStaff()" title="Đồng bộ danh sách nhân sự (kèm Tổ/Trạm nếu nhận diện được) sang phân hệ Lịch trực"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>Đồng bộ sang Lịch trực</button>
+      <!-- NGĂN KÉO 2: XUẤT BÁO CÁO (PHÂN TÁCH RÕ 2 NHÁNH: CÁ NHÂN A–Z vs ĐÀO TẠO) -->
+      <div id="hrDrawerExport" class="panel-band" hidden style="margin-top:8px">
+        <div class="row" style="gap:12px;flex-wrap:wrap">
+          <div style="flex:1;min-width:230px">
+            <div class="small" style="font-weight:700;color:var(--teal);margin-bottom:6px">1. Xuất Thông tin Cá nhân (A–Z)</div>
+            <div class="row center" style="gap:6px;flex-wrap:wrap">
+              <button type="button" class="btn sm teal" onclick="openPersonalInfoExportModal('xlsx')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>Excel Thông tin A–Z</button>
+              <button type="button" class="btn sm" onclick="openPersonalInfoExportModal('docx')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>Phiếu Lý lịch (Word / A4)</button>
+            </div>
+          </div>
+          <div style="flex:1;min-width:230px">
+            <div class="small" style="font-weight:700;color:var(--teal);margin-bottom:6px">2. Xuất Hồ sơ Đào tạo</div>
+            <div class="row center" style="gap:6px;flex-wrap:wrap">
+              <button type="button" class="btn sm primary" onclick="openHrExportCenterModal('auto')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>Trung tâm Xuất Đào tạo (Excel / Word / CV)</button>
+              <button type="button" class="btn sm tr-hist-open-btn" onclick="openTrainingHistoryModal()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-clock"/></svg>Lịch sử ĐT (<span class="tr-hist-count-badge">0</span>)</button>
+            </div>
+          </div>
+        </div>
       </div>
 
-      <div id="infoHubStatsBar" class="small" style="margin-top:10px"></div>
+      <!-- NGĂN KÉO 3: LỌC THEO MÔN ĐÀO TẠO (ẨN GỌN KHI KHÔNG LỌC) -->
+      <div id="hrTrainBar" class="hr-train-bar" hidden style="margin-top:8px">
+        <strong style="color:var(--teal);white-space:nowrap">Lọc môn đào tạo:</strong>
+        <select id="selHrSubjectFilter" onchange="renderMainTable()" aria-label="Lọc theo môn học" style="min-width:220px;max-width:340px">
+          <option value="all">Tất cả chuyên đề / môn học</option>
+        </select>
+        <select id="selHrTrainStatus" onchange="renderMainTable()" aria-label="Lọc theo trạng thái đào tạo" style="min-width:170px">
+          <option value="all">Tất cả trạng thái học</option>
+          <option value="trained">Đã đào tạo (mọi hạn)</option>
+          <option value="valid">Đã học — Còn hạn</option>
+          <option value="soon">Đã học — Sắp hết hạn</option>
+          <option value="expired">Đã học — Quá hạn</option>
+          <option value="untrained">Chưa đào tạo</option>
+          <option value="na">Không yêu cầu (Miễn)</option>
+        </select>
+        <label class="row center small" style="gap:5px;cursor:pointer;margin-left:auto">
+          <input type="checkbox" id="chkHrShowSubjectChips" checked onchange="renderMainTable()" style="width:auto" />
+          Hiện thẻ môn học trên bảng
+        </label>
+        <button type="button" class="btn sm ghost" id="btnHrResetTrainFilter" onclick="resetHrTrainFilter()" hidden>✕ Bỏ lọc môn</button>
+      </div>
+
       <div id="smartImportReport" class="import-report-box"></div>
       <div id="infoHubPreviewBox" hidden></div>
+
+      <!-- TẦNG 2: CHẾ ĐỘ HIỂN THỊ & PHÂN TẦNG (GỌN 1 DÒNG) -->
+      <div class="row center between" style="gap:8px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px solid var(--ln)">
+        <div class="row center" style="gap:6px;flex-wrap:wrap">
+          <div class="seg" role="group" aria-label="Chế độ hiển thị danh sách">
+            <button type="button" id="btnHrViewGrouped" aria-pressed="true" onclick="setHrTableView('grouped')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>Phân tầng</button>
+            <button type="button" id="btnHrViewFlat" aria-pressed="false" onclick="setHrTableView('flat')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-list"/></svg>Danh sách</button>
+            <button type="button" id="btnHrViewCards" aria-pressed="false" onclick="setHrTableView('cards')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-grid"/></svg>Thẻ 3×4</button>
+          </div>
+          <select id="selHrGroupBy" onchange="onHrGroupByChange()" aria-label="Tiêu chí phân tầng" style="min-width:190px">
+            <option value="auto">Tự động theo bố cục file</option>
+            <option value="team">Theo Tổ trực / Trạm</option>
+            <option value="rank">Theo Cấp bậc / Chức vụ</option>
+            <option value="donVi">Theo Đơn vị / Bộ phận</option>
+          </select>
+        </div>
+        <div class="row center" style="gap:5px">
+          <button type="button" class="btn sm ghost" id="btnHrExpandAll" onclick="toggleAllHrGroups(false)">Mở hết</button>
+          <button type="button" class="btn sm ghost" id="btnHrCollapseAll" onclick="toggleAllHrGroups(true)">Thu gọn</button>
+        </div>
+      </div>
+
+      <!-- TẦNG 3: THANH HÀNH ĐỘNG HÀNG LOẠT (CHỈ HIỆN KHI ĐÃ TÍCH CHỌN >= 1 NGƯỜI) -->
+      <div id="hrBulkBar" class="hr-bulk-bar" hidden style="margin-top:8px">
+        <div class="row center" style="gap:8px">
+          <span id="hrBulkInfo" class="muted">Đã chọn 0 nhân sự</span>
+        </div>
+        <div class="row center" style="gap:6px;flex-wrap:wrap">
+          <button type="button" id="btnHrExportCvSel" class="btn sm primary" onclick="openSelectedHrCvCanvas()" disabled title="Xem và xuất Phiếu ảnh CV 3×4 (PNG / ZIP / In PDF) cho nhóm đã tích chọn"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-image"/></svg>Ảnh CV (0)</button>
+          <button type="button" id="btnHrExportXlsxSel" class="btn sm" onclick="exportSelectedHrXlsx()" disabled title="Xuất file Excel quản trị 4 Sheet cho nhóm đã tích chọn"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-chart"/></svg>Xuất Excel (0)</button>
+          <button type="button" id="btnHrExportDocxSel" class="btn sm" onclick="exportSelectedHrDocx()" disabled title="Xuất file Word CV hồ sơ 3×4 cho nhóm đã tích chọn"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>Word CV (0)</button>
+          <button type="button" id="btnHrDeleteSelected" class="btn sm danger" onclick="deleteSelectedHrRecords()" disabled><svg class="ico ico-sm" aria-hidden="true"><use href="#i-trash"/></svg>Xóa đã chọn (0)</button>
+          <button type="button" id="btnHrKeepSelected" class="btn sm" onclick="keepOnlySelectedHrRecords()" disabled title="Xóa tất cả nhân sự KHÔNG được tích chọn, chỉ giữ lại nhóm đã tích"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-check"/></svg>Chỉ giữ đã chọn</button>
+          <button type="button" id="btnHrClearSel" class="btn sm" onclick="clearHrSelection()" disabled>Bỏ chọn</button>
+          <button type="button" id="btnHrUndoDelete" class="btn sm" onclick="undoLastHrDelete()" hidden title="Khôi phục lại danh sách trước thao tác xóa gần nhất">↩ Hoàn tác xóa</button>
+          <button type="button" id="btnHrClearAll" class="btn sm ghost" onclick="clearAllHrRecords()" disabled title="Xóa toàn bộ nhân sự trong bảng Hồ sơ này">Xóa hết</button>
+        </div>
+      </div>
+
+      <!-- DANH SÁCH HỒ SƠ NHÂN SỰ -->
+      <div class="table-wrap" id="hrTableWrap" style="margin-top:8px">
+        <table style="min-width:1140px;">
+          <thead>
+            <tr>
+              <th class="hr-chk-col"><input type="checkbox" id="chkHrSelectAll" title="Chọn / Bỏ chọn tất cả nhân sự đang hiển thị" onchange="toggleSelectAllHrVisible(this.checked)" /></th>
+              <th>STT</th>
+              <th>MNV</th>
+              <th>Họ và tên</th>
+              <th>Chức vụ / Phân nhóm</th>
+              <th>Trình độ / KTVHTB</th>
+              <th id="thTrainingCol">Tình trạng 12 môn ĐT</th>
+              <th>Số CCCD</th>
+              <th>SĐT</th>
+              <th>Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+      <div id="hrCardsGrid" class="hr-cards-grid" hidden style="margin-top:8px"></div>
     </div>
 
+    <!-- CÔNG CỤ NÂNG CAO (THU GỌN MẶC ĐỊNH: THỐNG KÊ TRƯỜNG A–Z & TRA CỨU CÂU LỆNH) -->
     <details class="smart-fold">
-      <summary>Tra cứu nhanh bằng câu lệnh ngoại tuyến (CCCD, Đào tạo, Hết hạn)</summary>
-      <div class="card" style="border:0;padding:0;background:transparent;box-shadow:none">
+      <summary>Công cụ nâng cao: Thống kê trường A–Z &amp; Tra cứu nhanh bằng câu lệnh</summary>
+      <div class="card" style="margin-top:8px">
+        <div id="infoHubStatsBar" class="small" style="margin-bottom:10px"></div>
         <div class="cmd-row">
           <input type="text" id="cmdInput" class="cmd-input"
             placeholder="VD: trích xuất Trần Văn Thanh Tùng, TRẦN VĂN THỌ, NGUYỄN BỘI | đào tạo Trần Văn Thanh Tùng | hết hạn đào tạo"
@@ -808,86 +913,6 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         </div>
       </div>
     </details>
-
-    <div class="card">
-      <div class="toolbar-strip">
-        <div class="row center" style="gap:8px">
-          <div class="seg" role="group" aria-label="Chế độ hiển thị danh sách">
-            <button type="button" id="btnHrViewGrouped" aria-pressed="true" onclick="setHrTableView('grouped')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>Phân tầng</button>
-            <button type="button" id="btnHrViewFlat" aria-pressed="false" onclick="setHrTableView('flat')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-list"/></svg>Bảng phẳng</button>
-            <button type="button" id="btnHrViewCards" aria-pressed="false" onclick="setHrTableView('cards')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-grid"/></svg>Thẻ hồ sơ</button>
-          </div>
-          <select id="selHrGroupBy" onchange="onHrGroupByChange()" aria-label="Tiêu chí phân tầng" style="min-width:215px">
-            <option value="auto">Tự động theo bố cục file đã nạp</option>
-            <option value="team">Phân tầng theo Tổ trực / Trạm</option>
-            <option value="rank">Phân tầng theo Cấp bậc / Chức vụ</option>
-            <option value="donVi">Phân tầng theo Đơn vị / Bộ phận</option>
-          </select>
-          <button type="button" class="btn sm" id="btnHrExpandAll" onclick="toggleAllHrGroups(false)">Mở rộng hết</button>
-          <button type="button" class="btn sm" id="btnHrCollapseAll" onclick="toggleAllHrGroups(true)">Thu gọn hết</button>
-        </div>
-        <input type="text" id="inpSearchHrTable" oninput="renderMainTable()" placeholder="Lọc nhanh tên, MNV, Tổ, CCCD, môn học..." style="min-width:230px;max-width:300px" />
-      </div>
-
-      <div id="hrTrainBar" class="hr-train-bar">
-        <strong style="color:var(--teal);white-space:nowrap">Tra cứu nhanh môn đào tạo:</strong>
-        <select id="selHrSubjectFilter" onchange="renderMainTable()" aria-label="Lọc theo môn học" style="min-width:255px;max-width:360px">
-          <option value="all">Tất cả chuyên đề / môn học</option>
-        </select>
-        <select id="selHrTrainStatus" onchange="renderMainTable()" aria-label="Lọc theo trạng thái đào tạo" style="min-width:190px">
-          <option value="all">Tất cả trạng thái học</option>
-          <option value="trained">Đã đào tạo (mọi hạn)</option>
-          <option value="valid">Đã học — Còn hạn</option>
-          <option value="soon">Đã học — Sắp hết hạn</option>
-          <option value="expired">Đã học — Quá hạn</option>
-          <option value="untrained">Chưa đào tạo</option>
-          <option value="na">Không yêu cầu (Miễn)</option>
-        </select>
-        <label class="row center small" style="gap:5px;cursor:pointer;margin-left:auto">
-          <input type="checkbox" id="chkHrShowSubjectChips" checked onchange="renderMainTable()" style="width:auto" />
-          Hiện thẻ từng môn học ngay trên bảng
-        </label>
-        <button type="button" class="btn sm ghost" id="btnHrResetTrainFilter" onclick="resetHrTrainFilter()" hidden>✕ Bỏ lọc môn</button>
-        <button type="button" class="btn sm tr-hist-open-btn" onclick="openTrainingHistoryModal()" title="Xem lịch sử những ai vừa được cập nhật đào tạo & xóa nhanh nếu nhầm"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-clock"/></svg>Lịch sử ĐT (<span class="tr-hist-count-badge">0</span>)</button>
-      </div>
-
-      <div id="hrBulkBar" class="hr-bulk-bar">
-        <div class="row center" style="gap:8px">
-          <span id="hrBulkInfo" class="muted">Tổng 0 hồ sơ · Tích chọn nhân sự để xóa hàng loạt hoặc chỉ giữ lại nhóm cần quản lý.</span>
-        </div>
-        <div class="row center" style="gap:6px;flex-wrap:wrap">
-          <button type="button" id="btnHrExportCvSel" class="btn sm primary" onclick="openSelectedHrCvCanvas()" disabled title="Xem và xuất CV Canvas chuẩn A4 Times New Roman (PNG / ZIP / In PDF) cho nhóm đã tích chọn"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-image"/></svg>CV Canvas (0)</button>
-          <button type="button" id="btnHrExportXlsxSel" class="btn sm" onclick="exportSelectedHrXlsx()" disabled title="Xuất file Excel quản trị 4 Sheet (Times New Roman) cho nhóm nhân sự đã tích chọn"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-chart"/></svg>Xuất Excel (0)</button>
-          <button type="button" id="btnHrExportDocxSel" class="btn sm" onclick="exportSelectedHrDocx()" disabled title="Xuất file Word CV hồ sơ 3×4 (Times New Roman) cho nhóm nhân sự đã tích chọn"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>Word CV (0)</button>
-          <button type="button" id="btnHrDeleteSelected" class="btn sm danger" onclick="deleteSelectedHrRecords()" disabled><svg class="ico ico-sm" aria-hidden="true"><use href="#i-trash"/></svg>Xóa đã chọn (0)</button>
-          <button type="button" id="btnHrKeepSelected" class="btn sm" onclick="keepOnlySelectedHrRecords()" disabled title="Xóa tất cả nhân sự KHÔNG được tích chọn, chỉ giữ lại nhóm đã tích"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-check"/></svg>Chỉ giữ lại đã chọn</button>
-          <button type="button" id="btnHrClearSel" class="btn sm" onclick="clearHrSelection()" disabled>Bỏ chọn</button>
-          <button type="button" id="btnHrUndoDelete" class="btn sm" onclick="undoLastHrDelete()" hidden title="Khôi phục lại danh sách trước thao tác xóa gần nhất">↩ Hoàn tác xóa</button>
-          <button type="button" id="btnHrClearAll" class="btn sm ghost" onclick="clearAllHrRecords()" disabled title="Xóa toàn bộ nhân sự trong bảng Hồ sơ này">Xóa hết bảng</button>
-        </div>
-      </div>
-
-      <div class="table-wrap" id="hrTableWrap">
-        <table style="min-width:1140px;">
-          <thead>
-            <tr>
-              <th class="hr-chk-col"><input type="checkbox" id="chkHrSelectAll" title="Chọn / Bỏ chọn tất cả nhân sự đang hiển thị" onchange="toggleSelectAllHrVisible(this.checked)" /></th>
-              <th>STT</th>
-              <th>MNV</th>
-              <th>Họ và tên</th>
-              <th>Chức vụ / Phân nhóm</th>
-              <th>Trình độ / KTVHTB</th>
-              <th id="thTrainingCol">Tình trạng 12 môn ĐT</th>
-              <th>Số CCCD</th>
-              <th>SĐT</th>
-              <th>Thao tác</th>
-            </tr>
-          </thead>
-          <tbody id="tableBody"></tbody>
-        </table>
-      </div>
-      <div id="hrCardsGrid" class="hr-cards-grid" hidden></div>
-    </div>
   </div>
 
   <!-- TAB 6: QUÉT VĂN BẢN SCAN 15-20 TRANG & TỰ ĐỘNG TẠO KHÓA HỌC MỚI -->
@@ -1992,7 +2017,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();openTrainingHistoryModal()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-clock"/></svg></span><span><span class="qa-t">Lịch sử cập nhật ĐT (<span class="tr-hist-count-badge">0</span>)</span><span class="qa-s">Xem ai vừa cập nhật &amp; hoàn tác</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('radar')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-alert"/></svg></span><span><span class="qa-t">8. Theo dõi hạn chứng chỉ</span><span class="qa-s">Lọc quá hạn / sắp hết hạn</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('sync')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-cloud"/></svg></span><span><span class="qa-t">9. Lưu trữ &amp; Bảo mật</span><span class="qa-s">Drive, Email sao lưu &amp; Khóa</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.6.2</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.6.3</span></span></button>
       </div>
     </div>
   </div>

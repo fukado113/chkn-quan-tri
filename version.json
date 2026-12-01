@@ -1,5 +1,5 @@
 {
-  "version": "2.6.2",
-  "build": "2026-12-01.8",
-  "notes": "Sửa lỗi chia sai ca ngày đầu kỳ (luôn tôn trọng cấu hình 4 Tổ đã chọn) & thêm chế độ Lịch trực Tổng quát 4 Tổ siêu gọn dễ nhìn"
+  "version": "2.6.3",
+  "build": "2026-12-01.9",
+  "notes": "Tinh gọn bố cục Tab 5 Hồ sơ nhân sự & Tab 4: gom Nạp/Xuất/Lọc vào ngăn kéo gọn, tự ẩn thanh chọn loạt khi chưa chọn ai, giữ nguyên 100% tính năng"
 }

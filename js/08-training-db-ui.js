@@ -732,6 +732,26 @@ function pruneHrSelection() {
   }
 }
 
+function toggleHrDrawer(which) {
+  const map = {
+    import: { panel: 'hrDrawerImport', btn: 'btnHrToggleImport' },
+    export: { panel: 'hrDrawerExport', btn: 'btnHrToggleExport' },
+    filter: { panel: 'hrTrainBar', btn: 'btnHrToggleFilter' }
+  };
+  const target = map[which];
+  if (!target) return;
+  const el = document.getElementById(target.panel);
+  if (!el) return;
+  const willOpen = el.hidden;
+  Object.entries(map).forEach(([k, info]) => {
+    const p = document.getElementById(info.panel);
+    const b = document.getElementById(info.btn);
+    const open = (k === which) ? willOpen : false;
+    if (p) p.hidden = !open;
+    if (b) b.setAttribute('aria-expanded', String(open));
+  });
+}
+
 function updateHrBulkBar(filteredList = null) {
   pruneHrSelection();
   const visible = filteredList || getFilteredHrRecords();
@@ -747,7 +767,11 @@ function updateHrBulkBar(filteredList = null) {
   const btnClearAll = document.getElementById('btnHrClearAll');
   const chkAll = document.getElementById('chkHrSelectAll');
 
-  if (bar) bar.classList.toggle('has-sel', selCount > 0);
+  const hasUndo = Boolean(typeof lastDeletedHrSnapshot !== 'undefined' && lastDeletedHrSnapshot);
+  if (bar) {
+    bar.classList.toggle('has-sel', selCount > 0);
+    bar.hidden = selCount === 0 && !hasUndo;
+  }
   if (info) {
     if (!totalCount) {
       info.innerHTML = 'Chưa có nhân sự nào trong bảng Hồ sơ.';
@@ -756,7 +780,7 @@ function updateHrBulkBar(filteredList = null) {
       info.innerHTML = `<b style="color:var(--err)">Đã chọn ${selCount} / ${totalCount} nhân sự</b> <span class="muted">(nếu giữ lại sẽ loại bỏ ${rem} người còn lại)</span>`;
     } else {
       const visNote = visible.length !== totalCount ? ` (đang lọc ${visible.length})` : '';
-      info.innerHTML = `Tổng <b>${totalCount}</b> nhân sự${visNote} · Tích chọn ô vuông ở từng dòng hoặc từng tầng để <b>xóa hàng loạt</b> hoặc <b>chỉ giữ lại nhóm cần quản lý</b>.`;
+      info.innerHTML = `Tổng <b>${totalCount}</b> nhân sự${visNote}`;
     }
   }
   const btnExpCv = document.getElementById('btnHrExportCvSel');
@@ -1064,8 +1088,8 @@ function renderHrCardItem(rawRec) {
       ${st.untrained ? `<span class="pill">○ ${st.untrained} chưa ĐT</span>` : ''}
     </div>
     <div class="hr-pcard-foot">
-      <button type="button" class="btn sm primary" data-mnv="${esc(r.mnv)}" onclick="openHrQuickProfileModal(this.dataset.mnv)">Hồ sơ A–Z</button>
-      <button type="button" class="btn sm teal" data-mnv="${esc(r.mnv)}" onclick="openHrCardCvByMnv(this.dataset.mnv)">Xem CV</button>
+      <button type="button" class="btn sm primary" data-mnv="${esc(r.mnv)}" onclick="openHrQuickProfileModal(this.dataset.mnv)">Chi tiết A–Z</button>
+      <button type="button" class="btn sm teal" data-mnv="${esc(r.mnv)}" onclick="openHrCardCvByMnv(this.dataset.mnv)">Ảnh CV 3×4</button>
       <button type="button" class="btn sm" data-mnv="${esc(r.mnv)}" onclick="openEditModal(this.dataset.mnv)">Sửa</button>
       <button type="button" class="btn sm danger" data-mnv="${esc(r.mnv)}" title="Xóa nhân sự này" aria-label="Xóa nhân sự" onclick="deleteHrRecord(this.dataset.mnv)"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-trash"/></svg></button>
     </div>
