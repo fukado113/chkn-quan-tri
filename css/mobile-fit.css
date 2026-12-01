@@ -226,6 +226,7 @@
   #tab-batch .table-wrap,
   #tab-radar .table-wrap,
   #tab-sync .table-wrap,
+  #tab-equip .table-wrap,
   #tab-hr .sc,
   #tab-att .sc {
     max-width: 100% !important;

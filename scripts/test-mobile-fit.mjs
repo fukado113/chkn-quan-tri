@@ -19,7 +19,7 @@ const MIME = {
   '.json': 'application/json',
   '.webmanifest': 'application/manifest+json'
 };
-const TABS = ['dash', 'hr', 'sched', 'att', 'exp', 'search', 'ocr', 'batch', 'radar', 'sync'];
+const TABS = ['dash', 'hr', 'sched', 'att', 'exp', 'search', 'ocr', 'batch', 'radar', 'sync', 'equip'];
 const VIEWPORTS = [
   { width: 360, height: 800 },
   { width: 412, height: 915 }

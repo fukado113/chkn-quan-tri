@@ -1,5 +1,5 @@
 {
-  "version": "2.7.4",
-  "build": "2026-12-01.17",
-  "notes": "Sửa lỗi ô trạng thái (.pill) ở Tab 8 Theo dõi hạn chứng chỉ bị bóp tròn tràn chữ trên điện thoại"
+  "version": "2.8.0",
+  "build": "2026-12-01.18",
+  "notes": "Đánh số đầy đủ 0-10 toàn app & tạo phân hệ tách riêng 10. Kho thiết bị CHKN (Thử nghiệm)"
 }
