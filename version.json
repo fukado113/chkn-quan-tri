@@ -1,5 +1,5 @@
 {
-  "version": "2.8.2",
-  "build": "2026-12-01.20",
-  "notes": "Mô phỏng 2D tương tác siêu thực cho Xe Panther 6x6, Xe Titan & Sơ đồ 6 Bể nước tại Tab 10"
+  "version": "2.8.3",
+  "build": "2026-12-01.21",
+  "notes": "Đặt lại 38 nhãn tính năng trên 11 Tab bằng tiếng Việt rõ nghĩa, sát mục đích công việc Đội CHKN"
 }
