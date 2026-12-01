@@ -627,12 +627,136 @@ async function runUnifiedBackupNow() {
   }
 }
 
+const ROSTER_LOCK_KEY = 'chkn.roster_lock.v1';
+
+function isRosterLocked() {
+  const hasRecs = (typeof records !== 'undefined' && Array.isArray(records) && records.length > 0);
+  if (!hasRecs) return false;
+  try {
+    const v = localStorage.getItem(ROSTER_LOCK_KEY);
+    return v !== '0'; // Mặc định BẬT khóa khi đã có danh sách Đội CHKN
+  } catch (_) {
+    return true;
+  }
+}
+
+function syncRosterLockButtonUi() {
+  const btn = document.getElementById('btnHrRosterLock');
+  if (!btn) return;
+  const count = (typeof records !== 'undefined' && Array.isArray(records)) ? records.length : 0;
+  const locked = isRosterLocked();
+  if (!count) {
+    btn.textContent = '🔓 Chưa có DS Đội';
+    btn.className = 'btn sm ghost';
+    btn.title = 'Nạp danh sách gốc Đội CHKN trước, sau đó hệ thống sẽ tự khóa để chống lọt người ngoài Đội';
+    return;
+  }
+  if (locked) {
+    btn.textContent = `🔒 Khóa DS Đội (${count})`;
+    btn.className = 'btn sm teal';
+    btn.title = 'ĐANG KHÓA: Mọi file Excel/Word/Thông tin A–Z/OCR chỉ cập nhật đúng MNV & Họ tên trong danh sách Đội CHKN này, tự động bỏ qua người ngoài Đội. Bấm để tạm mở khóa.';
+  } else {
+    btn.textContent = `🔓 Đang mở DS (${count})`;
+    btn.className = 'btn sm warn';
+    btn.title = 'ĐANG MỞ KHÓA: Cho phép thêm người mới khi nạp file Excel/Word. Bấm để khóa lại danh sách cố định Đội CHKN.';
+  }
+}
+
+function toggleRosterLockUi() {
+  const count = (typeof records !== 'undefined' && Array.isArray(records)) ? records.length : 0;
+  if (!count) {
+    if (typeof showToast === 'function') showToast('Chưa có danh sách nhân sự Đội CHKN để khóa — hãy nạp danh sách gốc trước.', 'warn');
+    return;
+  }
+  const nextLocked = !isRosterLocked();
+  try { localStorage.setItem(ROSTER_LOCK_KEY, nextLocked ? '1' : '0'); } catch (_) {}
+  syncRosterLockButtonUi();
+  if (typeof showToast === 'function') {
+    showToast(
+      nextLocked
+        ? `🔒 Đã KHÓA danh sách cố định ${count} nhân sự Đội CHKN — mọi file nạp/OCR sẽ chỉ lấy đúng người trong Đội!`
+        : '🔓 Đã tạm MỞ KHÓA danh sách — hiện cho phép thêm nhân sự mới khi nạp file.',
+      nextLocked ? 'ok' : 'warn'
+    );
+  }
+}
+
+async function pruneNonChknRecordsUi() {
+  if (typeof records === 'undefined' || !Array.isArray(records) || !records.length) {
+    if (typeof showToast === 'function') showToast('Danh sách hồ sơ đang trống.', 'warn');
+    return;
+  }
+  const normName = s => (typeof norm === 'function' ? norm(s) : String(s || '').toLowerCase().trim());
+  const cleanMnv = s => (typeof extractCleanMnv === 'function' ? extractCleanMnv(s) : String(s || '').trim().toUpperCase());
+
+  const staffList = (typeof state !== 'undefined' && state && Array.isArray(state.staff))
+    ? state.staff.filter(p => p && p.active !== false)
+    : [];
+
+  let kept = [];
+  let removed = [];
+  let criteriaLabel = '';
+
+  if (staffList.length > 0) {
+    const validMnvs = new Set(staffList.map(p => cleanMnv(p.code)).filter(Boolean));
+    const validNames = new Set(staffList.map(p => normName(p.name)).filter(Boolean));
+    criteriaLabel = `danh sách ${staffList.length} quân số Đội CHKN ở Tab 1`;
+    for (const r of records) {
+      const m = cleanMnv(r.mnv);
+      const n = normName(r.hoTen);
+      const match = (m && validMnvs.has(m)) || (n && validNames.has(n));
+      if (match) kept.push(r);
+      else removed.push(r);
+    }
+  } else {
+    const kwRx = /(chkn|cuu\s*hoa|khan\s*nguy|chua\s*chay|pccc|to\s*[1-4]\b|tram\s*[1-2]\b)/i;
+    criteriaLabel = 'từ khóa Đội CHKN / Cứu hỏa / Khẩn nguy';
+    for (const r of records) {
+      const hay = normName(`${r.donVi || ''} ${r.chucVu || ''} ${r.sectionGroup || ''} ${r.sectionSub || ''} ${r.toTruc || ''}`);
+      if (kwRx.test(hay)) kept.push(r);
+      else removed.push(r);
+    }
+  }
+
+  if (!removed.length) {
+    if (typeof showToast === 'function') showToast(`✅ Toàn bộ ${records.length} hồ sơ đều thuộc Đội CHKN — không có người ngoài Đội!`, 'ok');
+    return;
+  }
+  if (!kept.length) {
+    alert(`Không tìm thấy nhân sự nào khớp ${criteriaLabel}. Đã hủy để tránh xóa nhầm toàn bộ danh sách!`);
+    return;
+  }
+
+  const previewNames = removed.slice(0, 12).map(r => `• ${r.hoTen || r.mnv}${r.donVi ? ' (' + r.donVi + ')' : ''}`).join('\n');
+  const moreTxt = removed.length > 12 ? `\n... và ${removed.length - 12} người khác.` : '';
+  const ok = confirm(
+    `🧹 LỌC DỌN NGƯỜI NGOÀI ĐỘI CHKN (đối chiếu theo ${criteriaLabel}):\n\n` +
+    `✅ GIỮ LẠI: ${kept.length} nhân sự Đội CHKN\n` +
+    `🗑️ XÓA BỎ: ${removed.length} người ngoài Đội:\n${previewNames}${moreTxt}\n\n` +
+    `Xác nhận xóa ${removed.length} người ngoài Đội và tự động BẬT KHÓA danh sách cố định?`
+  );
+  if (!ok) return;
+
+  if (typeof saveAllToDB === 'function') await saveAllToDB(kept);
+  try { localStorage.setItem(ROSTER_LOCK_KEY, '1'); } catch (_) {}
+  syncRosterLockButtonUi();
+  if (typeof renderMainTable === 'function') renderMainTable();
+  if (typeof renderInfoHubStats === 'function') renderInfoHubStats();
+  if (typeof renderDashboardTab === 'function') renderDashboardTab();
+  if (typeof showToast === 'function') {
+    showToast(`✅ Đã lọc giữ lại đúng ${kept.length} nhân sự Đội CHKN (xóa ${removed.length} người ngoài Đội) & bật Khóa cố định!`, 'ok');
+  }
+}
+
 if (typeof window !== 'undefined') {
   window.addEventListener('DOMContentLoaded', () => {
     try {
       const saved = sessionStorage.getItem('chkn_sync_subtab');
       if (saved) switchSyncSubTab(saved);
     } catch (_) {}
-    setTimeout(() => { initStorageVault().catch(() => {}); }, 250);
+    setTimeout(() => {
+      initStorageVault().catch(() => {});
+      syncRosterLockButtonUi();
+    }, 300);
   });
 }

@@ -1,5 +1,5 @@
 {
-  "version": "2.7.2",
-  "build": "2026-12-01.15",
-  "notes": "Gọn hóa Tab 9 thành 3 mục con + 1 nút Sao lưu Toàn phần (Drive+Email+Ổ đĩa) & dọn trùng lặp Tab 6-7"
+  "version": "2.7.3",
+  "build": "2026-12-01.16",
+  "notes": "Khóa danh sách cố định Đội CHKN (chặn lọt người ngoài Đội khi nạp file/A-Z/OCR) & nút Dọn người ngoài Đội"
 }

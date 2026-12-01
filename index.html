@@ -116,7 +116,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.7.2</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.7.3</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -730,6 +730,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
       <div class="row center between" style="gap:8px;flex-wrap:wrap">
         <input type="text" id="inpSearchHrTable" oninput="renderMainTable()" placeholder="🔍 Tìm tên, MNV, Tổ, CCCD, môn học, trường A–Z..." style="flex:1;min-width:210px" />
         <div class="row center" style="gap:6px;flex-wrap:wrap">
+          <button type="button" class="btn sm teal" id="btnHrRosterLock" onclick="toggleRosterLockUi()" title="Khi bật khóa: chỉ cập nhật đúng MNV &amp; Họ tên nhân sự Đội CHKN, tự động bỏ qua người ngoài Đội">🔒 Khóa DS Đội</button>
           <button type="button" class="btn primary sm" id="btnHrToggleImport" aria-expanded="false" onclick="toggleHrDrawer('import')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>Nạp dữ liệu ▾</button>
           <button type="button" class="btn teal sm" id="btnHrToggleExport" aria-expanded="false" onclick="toggleHrDrawer('export')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>Xuất hồ sơ ▾</button>
           <button type="button" class="btn sm" id="btnHrToggleFilter" aria-expanded="false" onclick="toggleHrDrawer('filter')">🎛️ Lọc đào tạo ▾</button>
@@ -750,6 +751,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
             <input type="file" id="infoHubFileInput" accept=".xlsx,.xls,.csv,.docx,.pdf,.txt,image/*" multiple onchange="if(this.files && this.files.length){handleInfoHubFilesSelected(this.files);this.value='';}" />
           </label>
           <button type="button" class="btn" onclick="openBulkAvatarPicker()" title="Chọn nhiều file ảnh thẻ 3×4 đã đặt tên theo Họ tên hoặc MNV để tự khớp vào hồ sơ nhân sự"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-image"/></svg>3. Nạp ảnh thẻ 3×4 loạt</button>
+          <button type="button" class="btn sm danger" onclick="pruneNonChknRecordsUi()" title="Lọc giữ lại chỉ quân số Đội CHKN và xóa bỏ người ngoài Đội đã lỡ nạp vào">🧹 Dọn người ngoài Đội CHKN</button>
           <input type="file" id="bulkAvatarInput" accept="image/*" multiple hidden onchange="if(this.files && this.files.length){handleBulkAvatarFilesSelected(this.files);this.value='';}" />
         </div>
       </div>
@@ -2053,7 +2055,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();openTrainingHistoryModal()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-clock"/></svg></span><span><span class="qa-t">Lịch sử cập nhật ĐT (<span class="tr-hist-count-badge">0</span>)</span><span class="qa-s">Xem ai vừa cập nhật &amp; hoàn tác</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('radar')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-alert"/></svg></span><span><span class="qa-t">8. Theo dõi hạn chứng chỉ</span><span class="qa-s">Lọc quá hạn / sắp hết hạn</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('sync')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-cloud"/></svg></span><span><span class="qa-t">9. Lưu trữ &amp; Bảo mật</span><span class="qa-s">Drive, Email sao lưu &amp; Khóa</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.7.2</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.7.3</span></span></button>
       </div>
     </div>
   </div>

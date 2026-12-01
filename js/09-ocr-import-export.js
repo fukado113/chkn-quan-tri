@@ -2227,7 +2227,8 @@ async function smartImportFiles(fileList) {
       if (r.hoTen) mnvByNormName.set(norm(r.hoTen), r.mnv);
     }
 
-    let totalParsed = 0, added = 0, updated = 0;
+    let totalParsed = 0, added = 0, updated = 0, skippedOutside = 0;
+    const rosterLocked = (typeof isRosterLocked === 'function' && isRosterLocked() && mapByMnv.size > 0);
     let totalTrainingCells = 0, trainedProfiles = 0, avatarCount = 0;
     let orderCounter = 0;
     const sources = [];
@@ -2254,8 +2255,13 @@ async function smartImportFiles(fileList) {
         orderCounter++;
         const cleanM = extractCleanMnv(raw.mnv);
         const normN = norm(raw.hoTen);
-        let keyMnv = cleanM;
+        let keyMnv = (cleanM && mapByMnv.has(cleanM)) ? cleanM : '';
         if (!keyMnv && normN && mnvByNormName.has(normN)) keyMnv = mnvByNormName.get(normN);
+        if (!keyMnv && cleanM) keyMnv = cleanM;
+        if (rosterLocked && (!keyMnv || !mapByMnv.has(keyMnv))) {
+          skippedOutside++;
+          continue;
+        }
         if (!keyMnv) keyMnv = nextAutoMnv();
 
         const isExisting = mapByMnv.has(keyMnv);
@@ -2382,9 +2388,14 @@ async function smartImportFiles(fileList) {
     });
 
     markSynced(`Đã quét ${records.length} hồ sơ · ${totalTrainingCells} lượt môn đào tạo`);
+    if (typeof syncRosterLockButtonUi === 'function') syncRosterLockButtonUi();
     if (typeof showToast === 'function') {
       const trToast = totalTrainingCells ? ` & đọc ${totalTrainingCells} lượt môn đào tạo` : '';
-      showToast(`Đã nạp ${totalParsed} nhân sự${trToast} (${layerCounts.size} tầng)!`);
+      if (skippedOutside > 0) {
+        showToast(`🔒 Đã khóa DS Đội CHKN: Cập nhật ${updated} nhân sự Đội${trToast} · Tự động bỏ qua ${skippedOutside} người ngoài Đội!`);
+      } else {
+        showToast(`Đã nạp ${totalParsed} nhân sự${trToast} (${layerCounts.size} tầng)!`);
+      }
     }
   } catch (err) {
     alert('Lỗi khi quét file nạp danh sách: ' + (err.message || err));

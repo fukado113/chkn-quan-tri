@@ -595,12 +595,21 @@ function infoHubValEquals(a, b, fieldKey = '') {
 function renderInfoHubPreview(errors = []) {
   const box = document.getElementById('infoHubPreviewBox');
   if (!box) return;
+  const rosterLocked = (typeof isRosterLocked === 'function' && isRosterLocked() && records.length > 0);
+  let lockedSkippedOutside = 0;
+  if (rosterLocked && infoHubPendingItems.length) {
+    const beforeLen = infoHubPendingItems.length;
+    infoHubPendingItems = infoHubPendingItems.filter(it => !!it.matchedRecord);
+    lockedSkippedOutside = beforeLen - infoHubPendingItems.length;
+  }
+
   if (!infoHubPendingItems.length) {
     box.hidden = false;
-    box.innerHTML =
-      `<div class="msg warn small">⚠️ Chưa bóc tách được thông tin khớp với nhân sự nào từ <b>${esc(infoHubSourceFiles.join(', '))}</b>.` +
-      (errors.length ? `<br>Chi tiết lỗi: ${esc(errors.join(' · '))}` : '<br>Gợi ý: Tệp Excel/Word nên có cột <b>Họ và tên</b> hoặc <b>MNV</b> hoặc <b>CCCD</b>; tệp văn bản/PDF cần có tên nhân sự rõ ràng.') +
-      ` <button type="button" class="btn sm ghost" onclick="clearInfoHubPreview()">Đóng</button></div>`;
+    box.innerHTML = lockedSkippedOutside > 0
+      ? `<div class="msg ok small">🔒 <b>Đã khóa danh sách cố định Đội CHKN:</b> Không có nhân sự nào thuộc Đội Cứu hỏa trong <b>${esc(infoHubSourceFiles.join(', '))}</b> (đã tự động bỏ qua <b>${lockedSkippedOutside} người ngoài Đội</b>). <button type="button" class="btn sm teal" onclick="clearInfoHubPreview()">Đóng</button></div>`
+      : `<div class="msg warn small">⚠️ Chưa bóc tách được thông tin khớp với nhân sự nào từ <b>${esc(infoHubSourceFiles.join(', '))}</b>.` +
+        (errors.length ? `<br>Chi tiết lỗi: ${esc(errors.join(' · '))}` : '<br>Gợi ý: Tệp Excel/Word nên có cột <b>Họ và tên</b> hoặc <b>MNV</b> hoặc <b>CCCD</b>; tệp văn bản/PDF cần có tên nhân sự rõ ràng.') +
+        ` <button type="button" class="btn sm ghost" onclick="clearInfoHubPreview()">Đóng</button></div>`;
     return;
   }
 
@@ -704,6 +713,7 @@ function renderInfoHubPreview(errors = []) {
           ${totalDiff ? `<span class="pill soon">🟡 ${totalDiff} mục khác dữ liệu cũ</span>` : ''}
           ${totalDup ? `<span class="pill">⚪ Bỏ qua ${totalDup} mục trùng (không lưu)</span>` : ''}
           ${unmatchedCount ? `<span class="pill">${unmatchedCount} người ngoài danh sách</span>` : ''}
+          ${lockedSkippedOutside ? `<span class="pill teal">🔒 Đã tự bỏ qua ${lockedSkippedOutside} người ngoài Đội CHKN</span>` : ''}
         </div>
         <button type="button" class="btn sm ghost" onclick="clearInfoHubPreview()">✕ Hủy bỏ</button>
       </div>
@@ -767,9 +777,11 @@ async function commitInfoHubPreview() {
   let createdPeople = 0;
   let updatedFieldsCount = 0;
 
+  const rosterLocked = (typeof isRosterLocked === 'function' && isRosterLocked() && records.length > 0);
   for (const it of selected) {
     let target = it.matchedRecord ? recMap.get(it.matchedRecord.mnv) : null;
     if (!target) {
+      if (rosterLocked) continue;
       const newMnv = it.mnv || `AUTO-${Date.now().toString(36).toUpperCase().slice(-5)}-${Math.floor(Math.random() * 90 + 10)}`;
       target = {
         stt: String(records.length + 1),
