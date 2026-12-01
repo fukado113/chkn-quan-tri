@@ -1,0 +1,115 @@
+name: Build Windows (.exe) & Android (.apk) Apps
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-apk:
+    name: Build Android APK (Capacitor)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java 17 (Android Gradle)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Sync root web app into Capacitor shell
+        run: node scripts/sync-native-assets.mjs
+
+      - name: Install Capacitor & scaffold Android project
+        working-directory: apps/mobile-capacitor
+        run: |
+          npm install
+          npx cap add android
+          npx cap sync android
+
+      - name: Build installable Android APK
+        working-directory: apps/mobile-capacitor/android
+        run: ./gradlew assembleDebug
+
+      - name: Package & publish APK to Release + Artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(node -p "require('./version.json').version")
+          TAG="v$VERSION"
+          OUT="CHKN_QuanTri_v${VERSION}_Android.apk"
+          cp apps/mobile-capacitor/android/app/build/outputs/apk/debug/app-debug.apk "$OUT"
+          echo "apk_file=$OUT" >> "$GITHUB_ENV"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$OUT" --clobber
+          else
+            gh release create "$TAG" "$OUT" --title "Quản trị Đội CHKN $TAG" --notes "Bản cài đặt Android (.apk) & Windows (.exe) tự động đóng gói từ phiên bản $TAG."
+          fi
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CHKN-Android-APK
+          path: CHKN_QuanTri_*_Android.apk
+
+  build-windows-exe:
+    name: Build Windows Setup EXE (Tauri v2)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Sync root web app into Tauri shell
+        run: node scripts/sync-native-assets.mjs
+
+      - name: Install Tauri CLI & generate Windows icon
+        working-directory: apps/desktop-tauri
+        run: |
+          npm install
+          npx tauri icon ../../icons/icon-512.png
+
+      - name: Build Windows NSIS installer (.exe)
+        working-directory: apps/desktop-tauri
+        run: npx tauri build --bundles nsis
+
+      - name: Package & publish Windows EXE to Release + Artifact
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $VERSION = node -p "require('./version.json').version"
+          $TAG = "v$VERSION"
+          $exe = Get-ChildItem -Path "apps\desktop-tauri\src-tauri\target\release\bundle\nsis\*.exe" | Select-Object -First 1
+          if (-not $exe) { throw "Không tìm thấy file .exe sau khi build Tauri." }
+          $OUT = "CHKN_QuanTri_v${VERSION}_Windows_Setup.exe"
+          Copy-Item $exe.FullName $OUT -Force
+          gh release view $TAG 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $TAG $OUT --clobber
+          } else {
+            gh release create $TAG $OUT --title "Quản trị Đội CHKN $TAG" --notes "Bản cài đặt Windows (.exe) & Android (.apk) tự động đóng gói từ phiên bản $TAG."
+          }
+
+      - name: Upload Windows Setup EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CHKN-Windows-EXE
+          path: CHKN_QuanTri_*_Windows_Setup.exe

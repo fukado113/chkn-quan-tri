@@ -1,6 +1,6 @@
 [package]
 name = "chkn-quan-tri"
-version = "2.6.6"
+version = "2.7.1"
 description = "Hệ thống Quản trị Đội CHKN (Windows Desktop)"
 authors = ["Đội CHKN"]
 edition = "2021"

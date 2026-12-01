@@ -1,55 +1,79 @@
 /* ==========================================================================
    MOBILE-FIT OVERRIDES (ANDROID / MÀN HÌNH DỌC <= 768px)
+   - Khóa cứng 100% khung màn hình theo chiều ngang (không kéo dịch trái/phải cả trang).
+   - CHỈ cho phép vuốt ngang bên trong dải nhiều tab (nav.tabs, thanh lọc chip)
+     và khung bảng rộng (chấm công 31 ngày, lịch tháng, bản đồ nhiệt).
    - Chỉ tác động ở @media (max-width: 768px) — giữ nguyên 100% giao diện PC.
-   - Không sửa HTML/JS nghiệp vụ; xóa triệt để tràn ngang trên cả 10 tab.
    ========================================================================== */
 
 @media (max-width: 768px) {
-  /* 1. Khóa tràn ngang toàn trang & bảo đảm mọi flex/grid child co được */
-  html, body {
-    max-width: 100vw !important;
-    overflow-x: clip !important;
+  /* 1. Khóa cứng toàn màn hình: chỉ cho vuốt dọc (pan-y), cấm kéo dịch ngang toàn trang */
+  html {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: hidden !important;
+    overscroll-behavior-x: none !important;
   }
 
-  .app-shell,
-  .app-main,
-  .wrap,
+  body {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: hidden !important;
+    overscroll-behavior-x: none !important;
+    touch-action: pan-y !important;
+    position: relative !important;
+    padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  /* Khóa đúng các khung bố cục thật của index.html (header.top, .top-in, main, .tab-pane, .card) */
+  header.top,
+  .top-in,
+  main,
   .tab-pane,
   .card,
   .panel-band,
-  .hr-mod {
+  .hr-mod,
+  .dash-hero,
+  .dash-grid,
+  .dash-analytics-grid,
+  .stats-bar,
+  .toolbar-strip {
+    width: 100% !important;
     max-width: 100% !important;
     min-width: 0 !important;
     box-sizing: border-box !important;
+    overflow-x: hidden !important;
   }
 
-  .wrap {
-    padding-left: 10px !important;
-    padding-right: 10px !important;
-    padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px)) !important;
+  main {
+    padding-left: 8px !important;
+    padding-right: 8px !important;
   }
 
   .card {
-    padding: 12px !important;
+    padding: 12px 10px !important;
     border-radius: 12px !important;
-    overflow-x: clip !important;
   }
 
+  /* Bảo đảm mọi phần tử con trong flex/grid không đẩy vỡ chiều rộng 100% */
   .card-h,
   .row,
   .row.between,
   .row.center,
   .toolbar,
   .hr-toolbar,
-  .filter-bar {
+  .filter-bar,
+  .toolbar-strip,
+  .stats-bar {
     flex-wrap: wrap !important;
     max-width: 100% !important;
     min-width: 0 !important;
-    gap: 8px !important;
+    gap: 6px !important;
   }
 
   .card-title-group,
-  .field {
+  .field,
+  .team-st-zone .tm-main {
     min-width: 0 !important;
     max-width: 100% !important;
   }
@@ -62,17 +86,40 @@
     box-sizing: border-box !important;
   }
 
-  /* 2. Thanh tiêu đề trên & Thanh điều hướng đáy Android */
+  /* 2. Thanh tiêu đề trên: vừa khít 100%, không tràn mép phải */
   .top-in {
-    padding-left: 10px !important;
-    padding-right: 10px !important;
-    max-width: 100% !important;
+    padding-left: 8px !important;
+    padding-right: 8px !important;
   }
 
   .top-bar {
-    gap: 6px !important;
-    flex-wrap: nowrap !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 4px !important;
+    width: 100% !important;
     max-width: 100% !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+  }
+
+  .top-bar > div:first-child {
+    min-width: 0 !important;
+    flex: 1 1 auto !important;
+    overflow: hidden !important;
+  }
+
+  .top-utils {
+    display: flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+    flex: 0 0 auto !important;
+    max-width: 100% !important;
+  }
+
+  .brand {
+    min-width: 0 !important;
+    overflow: hidden !important;
   }
 
   .brand-text {
@@ -82,16 +129,45 @@
 
   .brand-text h1,
   .brand-title {
-    font-size: 14px !important;
+    font-size: 13.5px !important;
     white-space: nowrap !important;
     overflow: hidden !important;
     text-overflow: ellipsis !important;
   }
 
+  /* 3. CHỈ CÁC HÀNG NHIỀU TAB / DẢI CHIP / BẢNG RỘNG MỚI ĐƯỢC VUỐT NGANG (cô lập hoàn toàn) */
+  nav.tabs,
+  .att-team-legend,
+  .radar-chips,
+  .hm-wrap,
+  #dashHeatmapWrap,
+  #attGridWrap,
+  #schedCalendarWrap,
+  #tab-search .table-wrap,
+  #tab-ocr .table-wrap,
+  #tab-batch .table-wrap,
+  #tab-radar .table-wrap,
+  #tab-sync .table-wrap,
+  #tab-hr .sc,
+  #tab-att .sc {
+    max-width: 100% !important;
+    width: 100% !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    touch-action: pan-x pan-y !important;
+    overscroll-behavior-x: contain !important;
+    box-sizing: border-box !important;
+  }
+
+  /* Thanh điều hướng đáy Android cố định vừa khít 100% */
   .mobile-bnav {
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+    touch-action: pan-y !important;
     padding-bottom: max(6px, env(safe-area-inset-bottom, 0px)) !important;
-    max-width: 100vw !important;
-    overflow-x: hidden !important;
   }
 
   .mobile-bnav button,
@@ -102,44 +178,39 @@
     padding: 4px 2px !important;
   }
 
-  /* 3. Tab 0 — Bảng điều hành (Dashboard) */
-  #tab-dash .kpi-grid,
-  #tab-dash .dash-kpis {
+  /* 4. Tab 0 — Bảng điều hành (Dashboard) */
+  .dash-hero {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 8px !important;
   }
 
-  #tab-dash #dashAnalyticsRow,
-  #tab-dash .dash-grid,
-  #tab-dash .dash-2col {
+  .dash-grid,
+  .dash-analytics-grid {
     display: grid !important;
     grid-template-columns: minmax(0, 1fr) !important;
     gap: 10px !important;
   }
 
-  #dashHeatmapCard {
-    overflow-x: auto !important;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  /* 4. Tab 1 — Tổ trực & Nghỉ phép */
+  /* 5. Tab 1 — Tổ trực & Nghỉ phép */
   #hrTeamBoard,
   .team-board,
   .drive-cfg-grid,
   .grid-2,
   .grid-3,
-  .form-grid {
+  .form-grid,
+  .sv-tier-grid {
     display: grid !important;
     grid-template-columns: minmax(0, 1fr) !important;
     gap: 10px !important;
   }
 
-  /* 5. Tab 2 — Lịch trực 4 Tổ: Biến bảng rộng thành Thẻ Ngày Dọc vừa khít 100% */
+  /* 6. Tab 2 — Lịch trực 4 Tổ: Thẻ ngày dọc vừa khít 100%, không cần kéo ngang */
   #tab-sched .sc,
   #tab-sched .table-wrap {
-    overflow-x: visible !important;
+    overflow-x: hidden !important;
     max-width: 100% !important;
+    touch-action: pan-y !important;
   }
 
   #tblSched {
@@ -165,13 +236,13 @@
     flex-direction: column !important;
     width: 100% !important;
     max-width: 100% !important;
-    border: 1px solid var(--bd, #e2e8f0) !important;
+    border: 1px solid var(--ln, #e2e8f0) !important;
     border-radius: 12px !important;
     padding: 10px !important;
-    background: var(--sf-1, #ffffff) !important;
+    background: var(--sf, #ffffff) !important;
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05) !important;
     box-sizing: border-box !important;
-    gap: 8px !important;
+    gap: 6px !important;
   }
 
   #tblSched tbody td {
@@ -179,12 +250,14 @@
     width: 100% !important;
     min-width: 0 !important;
     max-width: 100% !important;
+    position: static !important;
     padding: 6px 0 !important;
     border: none !important;
-    border-bottom: 1px dashed var(--bd, #e2e8f0) !important;
+    border-bottom: 1px dashed var(--ln, #e2e8f0) !important;
     box-sizing: border-box !important;
     white-space: normal !important;
     word-break: break-word !important;
+    box-shadow: none !important;
   }
 
   #tblSched tbody td:last-child {
@@ -192,92 +265,57 @@
     padding-bottom: 0 !important;
   }
 
-  #tblSched .date-cell {
-    min-width: 0 !important;
-    white-space: normal !important;
-    font-weight: 800 !important;
-    padding-top: 0 !important;
-  }
-
+  #tblSched .date-cell,
   #tblSched .shift-box,
   #tblSched .rest-box,
   #tblSched td.note-cell {
     min-width: 0 !important;
+    max-width: 100% !important;
     width: 100% !important;
-    max-width: 100% !important;
+    white-space: normal !important;
   }
 
-  #schedCalendarWrap {
-    overflow-x: auto !important;
-    -webkit-overflow-scrolling: touch;
-    max-width: 100% !important;
-  }
-
-  /* 6. Tab 3 — Chấm công 31 ngày: Cô lập cuộn ngang bên trong khung bảng */
-  #attGridWrap {
-    width: 100% !important;
-    max-width: 100% !important;
-    overflow-x: auto !important;
-    -webkit-overflow-scrolling: touch;
-    border-radius: 10px !important;
-  }
-
+  /* 7. Tab 3 — Chấm công 31 ngày: Cột tên gọn, chỉ kéo ngang trong khung bảng */
   #attGridWrap table.grid td:nth-child(2),
   #attGridWrap table.grid th:nth-child(2) {
     min-width: 112px !important;
-    max-width: 132px !important;
+    max-width: 130px !important;
     white-space: nowrap !important;
     overflow: hidden !important;
     text-overflow: ellipsis !important;
   }
 
-  /* 7. Tab 5, 6, 7, 8, 9 — Xóa min-width cứng gây tràn ngang trên nút/ô nhập/bảng */
+  /* 8. Tab 5–9: Xóa min-width cứng gây tràn */
   .hr-mod .cmd-input,
   .hr-mod .radar-drop-btn,
-  .hr-mod .radar-drop-menu,
-  .sv-tier-grid {
+  .hr-mod .radar-drop-menu {
     min-width: 0 !important;
     width: 100% !important;
     max-width: 100% !important;
   }
 
-  #tab-search .table-wrap,
-  #tab-ocr .table-wrap,
-  #tab-batch .table-wrap,
-  #tab-radar .table-wrap,
-  #tab-sync .table-wrap,
-  .sc {
-    max-width: 100% !important;
-    overflow-x: auto !important;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  /* 8. Modal & Popup vừa khít màn hình điện thoại */
+  /* 9. Modal & Popup vừa khít màn hình điện thoại */
   .modal-box,
   .cmd-modal-box,
+  .hr-modal,
   .modal-card,
   .modal-dialog {
-    width: calc(100vw - 16px) !important;
-    max-width: calc(100vw - 16px) !important;
-    max-height: calc(100dvh - 24px) !important;
-    margin: 0 auto !important;
-    border-radius: 14px !important;
+    width: 100% !important;
+    max-width: 100vw !important;
+    max-height: calc(100dvh - 20px) !important;
+    box-sizing: border-box !important;
+    overflow-x: hidden !important;
   }
 }
 
 @media (max-width: 420px) {
-  .wrap {
-    padding-left: 8px !important;
-    padding-right: 8px !important;
-  }
-
-  #tab-dash .kpi-grid,
-  #tab-dash .dash-kpis {
-    gap: 6px !important;
+  main {
+    padding-left: 6px !important;
+    padding-right: 6px !important;
   }
 
   .btn {
-    padding-left: 10px !important;
-    padding-right: 10px !important;
+    padding-left: 9px !important;
+    padding-right: 9px !important;
   }
 }

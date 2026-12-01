@@ -1,5 +1,5 @@
 {
-  "version": "2.7.0",
-  "build": "2026-12-01.13",
-  "notes": "Két lưu trữ 3 tầng chống mất dữ liệu, giao diện Android vừa khít màn hình & khung đóng gói App Windows/Android"
+  "version": "2.7.1",
+  "build": "2026-12-01.14",
+  "notes": "Khóa cứng khung màn hình Android không kéo dịch trái/phải & tự động build App Windows .exe + Android .apk trên GitHub Releases"
 }
