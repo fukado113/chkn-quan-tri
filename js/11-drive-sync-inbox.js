@@ -2064,7 +2064,7 @@ async function syncWithDriveAuto(trigger = 'auto', opts = {}) {
       return { ok: true, action: 'noop' };
     }
 
-    // 2. Lần đồng bộ đầu tiên sau nâng cấp (chưa có mốc lastRemoteCoreUpdatedAt)
+    // 2. Lần đồng bộ đầu tiên (chưa có mốc lastRemoteCoreUpdatedAt)
     if (!driveCfg.lastRemoteCoreUpdatedAt && remoteUpdatedAt) {
       const pulled = await pullCoreWithPrevFallback();
       if (pulled.data) {
@@ -2085,23 +2085,48 @@ async function syncWithDriveAuto(trigger = 'auto', opts = {}) {
           await pullTemplateFromDriveIfNeeded(remoteTemplateHash);
           persistDriveCfg();
           setDriveSyncVisualState('idle', `Đã khớp với Drive lúc ${driveCfg.lastSyncAt}`);
-          if (showFeedback && typeof showToast === 'function') showToast('✅ Dữ liệu đã khớp với Google Drive — Tự đồng bộ 2 chiều đã sẵn sàng!');
+          if (showFeedback && typeof showToast === 'function') showToast('✅ Dữ liệu đã khớp với Google Drive!');
           return { ok: true, action: 'aligned' };
         }
-        enterDriveConflictState({
-          reason: 'first-sync',
-          remoteUpdatedAt: pulled.data.updatedAt || remoteUpdatedAt,
-          remoteDeviceLabel: pulled.data.deviceLabel || remoteDeviceLabel,
-          remoteMediaHash,
-          remoteData: pulled.data
-        });
-        return { ok: false, status: 'conflict' };
+        // Chế độ 1 người dùng: nếu máy chưa sửa gì thì tự tải bản mới nhất từ Drive (vẫn qua lá chắn Anti-Wipe),
+        // nếu máy vừa sửa thì bỏ qua bước kéo để tự đẩy bản mới nhất lên Drive ở bước 4.
+        if (!driveCfg.pendingLocalSync) {
+          const wipeRisk = detectDangerousRemoteWipe(pulled.data);
+          if (wipeRisk) {
+            triggerAntiWipeAlert({
+              ...wipeRisk,
+              remoteData: pulled.data,
+              remoteUpdatedAt: pulled.data.updatedAt || remoteUpdatedAt,
+              remoteMediaHash,
+              remoteTemplateHash
+            });
+            return { ok: false, status: 'anti-wipe' };
+          }
+          await applyCoreSyncPayload(pulled.data);
+          if (remoteMediaHash && remoteMediaHash !== driveCfg.lastMediaHash) {
+            try {
+              const mRes = await callDriveBridge('pullMedia');
+              if (mRes && mRes.data) await applyMediaSyncPayload(await unwrapPayloadFromDrive(mRes.data));
+            } catch (_) {}
+          }
+          await pullTemplateFromDriveIfNeeded(remoteTemplateHash);
+          driveCfg.lastSyncAt = fmtSyncClockNow();
+          driveCfg.lastRemoteCoreUpdatedAt = pulled.data.updatedAt || remoteUpdatedAt;
+          driveCfg.lastSyncedCoreHash = remoteHash;
+          driveCfg.pendingLocalSync = false;
+          driveCfg.pendingLocalEditedAt = '';
+          persistDriveCfg();
+          setDriveSyncVisualState('idle', `Đã tự cập nhật từ Drive lúc ${driveCfg.lastSyncAt}`);
+          setDriveBanner(`✅ <b>Đã tự động cập nhật dữ liệu mới nhất từ Drive</b> lúc ${driveCfg.lastSyncAt} (${records.length} hồ sơ, ${state.staff.length} nhân sự trực).`, 'ok');
+          if (showFeedback && typeof showToast === 'function') showToast(`☁️ Đã cập nhật dữ liệu mới từ Drive (${records.length} hồ sơ)`);
+          return { ok: true, action: 'pulled' };
+        }
       }
     }
 
-    // 3. Google Drive có phiên bản mới khác với mốc máy này lần cuối đồng bộ
+    // 3. Google Drive có phiên bản mới khác với mốc máy này lần cuối đồng bộ (chỉ kéo khi máy này không có thay đổi mới chờ đẩy)
     const remoteChanged = !!(remoteUpdatedAt && remoteUpdatedAt !== driveCfg.lastRemoteCoreUpdatedAt);
-    if (remoteChanged) {
+    if (remoteChanged && !driveCfg.pendingLocalSync) {
       const pulled = await pullCoreWithPrevFallback();
       if (pulled.data) {
         const localCore = buildCoreSyncPayload();
@@ -2132,18 +2157,6 @@ async function syncWithDriveAuto(trigger = 'auto', opts = {}) {
             remoteTemplateHash
           });
           return { ok: false, status: 'anti-wipe' };
-        }
-
-        // Cả 2 thiết bị cùng có thay đổi -> mở hộp thoại bảo vệ dữ liệu
-        if (driveCfg.pendingLocalSync) {
-          enterDriveConflictState({
-            reason: 'both-changed',
-            remoteUpdatedAt: pulled.data.updatedAt || remoteUpdatedAt,
-            remoteDeviceLabel: pulled.data.deviceLabel || remoteDeviceLabel,
-            remoteMediaHash,
-            remoteData: pulled.data
-          });
-          return { ok: false, status: 'conflict' };
         }
 
         // Máy này không có thay đổi chưa đẩy -> tự kéo về ngay (hoãn nhẹ nếu đang gõ trong modal)
@@ -2188,7 +2201,7 @@ async function syncWithDriveAuto(trigger = 'auto', opts = {}) {
       }
     }
 
-    // 4. Drive không có bản mới hơn -> nếu máy có thay đổi cục bộ (hoặc Drive chưa có file), tự đẩy lên Drive
+    // 4. Nếu máy có thay đổi cục bộ (hoặc Drive chưa có file), tự đẩy thẳng bản mới nhất lên Drive (không báo xung đột 2 chiều)
     if (driveCfg.pendingLocalSync || !remoteUpdatedAt) {
       const pushSeq = driveLocalEditSeq;
       const core = buildCoreSyncPayload();
@@ -2227,8 +2240,7 @@ async function syncWithDriveAuto(trigger = 'auto', opts = {}) {
           {
             payload: coreWire,
             alsoBackup: shouldDailyBackup,
-            expectedUpdatedAt: driveCfg.lastRemoteCoreUpdatedAt || '',
-            force: !remoteUpdatedAt
+            force: true
           },
           { keepalive }
         );

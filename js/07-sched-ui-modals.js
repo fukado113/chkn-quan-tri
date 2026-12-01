@@ -164,14 +164,14 @@ function openCellOverrideModal(pid, dom, sheetKind){
   const ovKey = `${pid}:${y}-${m}:${dom}:${sheetKind}`;
   const curOv = state.cellOverrides[ovKey];
   const presets = sheetKind === 'm1'
-    ? ['12', '6', '8', 'NB', 'F', 'CT', 'OM', 'TS', 'LE', 'KO', '']
+    ? ['12', '6', '8', 'NB', 'NT', 'F', 'CT', 'OM', 'TS', 'LE', 'KO', '']
     : ['2', '6', '8', ''];
 
   openModal(
     `Chỉnh ô chấm công ${sheetKind === 'm1' ? 'Mẫu 1' : 'Mẫu 3'} – Ngày ${pad2(dom)}/${pad2(m)}/${y}`,
-    `<p>Nhân sự: <b>${esc(person.name)}</b> (${person.team === 5 ? 'Hành chính' : 'Tổ ' + person.team})</p>
+    `<p>Nhân sự: <b>${esc(typeof formatTitleCaseName === 'function' ? formatTitleCaseName(person.name) : person.name)}</b> (${person.team === 5 ? 'Hành chính' : 'Tổ ' + person.team})</p>
      <label class="fld">Giá trị ghi vào ô (để trống nếu muốn xóa trắng ô này):
-       <input id="mdlCellVal" value="${esc(curOv !== undefined ? curOv : '')}" placeholder="Nhập số giờ (12, 6, 8, 4...) hoặc ký hiệu (F, CT, OM, NB...)">
+       <input id="mdlCellVal" value="${esc(curOv !== undefined ? curOv : '')}" placeholder="Nhập số giờ (12, 6, 8, 4...) hoặc ký hiệu (F, CT, OM, NB, NT...)">
      </label>
      <div class="row center">
        <span class="small muted">Chọn nhanh:</span>
@@ -737,7 +737,10 @@ function teamLabelText(t, short = false){
     const custom = state.config && state.config.teamNames && String(state.config.teamNames[n] || '').trim();
     if (custom) return custom;
     const ld = getTeamLeader(n);
-    if (ld) return short ? `Tổ ${n} (${ld.name})` : `Tổ ${n} · TT: ${ld.name}`;
+    if (ld) {
+      const ldName = typeof formatTitleCaseName === 'function' ? formatTitleCaseName(ld.name) : ld.name;
+      return short ? `Tổ ${n} (${ldName})` : `Tổ ${n} · TT: ${ldName}`;
+    }
     return short ? `Tổ ${n}` : `Tổ trực ${n}`;
   }
   if (n === 5) return short ? 'HC' : 'Hành chính (HC)';

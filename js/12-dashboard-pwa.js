@@ -579,8 +579,8 @@ async function triggerPwaInstall() {
   const btn = document.getElementById('btnInstallPwa');
   if (btn) btn.hidden = true;
 }
-const APP_VERSION = '2.3.0';
-const APP_BUILD = '2026-11-29.16';
+const APP_VERSION = '2.3.1';
+const APP_BUILD = '2026-12-01.1';
 const PWA_INDEX_SIG_KEY = 'chkn_pwa_index_sig_v1';
 const isHttpHosted = typeof location !== 'undefined' && /^https?:/i.test(location.protocol || '');
 let swRegistration = null;
@@ -708,31 +708,34 @@ function wireServiceWorkerLifecycle(reg) {
   if (!reg) return;
   swRegistration = reg;
 
+  const confirmAndMarkWaiting = worker => {
+    if (!worker || !navigator.serviceWorker.controller) return;
+    fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(remote => {
+        if (remote && isRemoteVersionStrictlyNewer(remote)) {
+          markUpdateAvailable({
+            version: remote.version,
+            build: remote.build,
+            notes: remote.notes,
+            waitingWorker: worker
+          });
+        }
+      })
+      .catch(() => {});
+  };
+
   const trackInstalling = worker => {
     if (!worker) return;
     worker.addEventListener('statechange', () => {
       if (worker.state === 'installed' && navigator.serviceWorker.controller) {
-        markUpdateAvailable({ waitingWorker: worker });
-        // Đồng thời đọc thêm version.json để hiện số phiên bản & ghi chú chi tiết
-        fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' })
-          .then(r => (r.ok ? r.json() : null))
-          .then(remote => {
-            if (remote && (remote.version || remote.notes)) {
-              markUpdateAvailable({
-                version: remote.version,
-                build: remote.build,
-                notes: remote.notes,
-                waitingWorker: worker
-              });
-            }
-          })
-          .catch(() => {});
+        confirmAndMarkWaiting(worker);
       }
     });
   };
 
   if (reg.waiting && navigator.serviceWorker.controller) {
-    markUpdateAvailable({ waitingWorker: reg.waiting });
+    confirmAndMarkWaiting(reg.waiting);
   }
   if (reg.installing) {
     trackInstalling(reg.installing);
@@ -740,6 +743,32 @@ function wireServiceWorkerLifecycle(reg) {
   reg.addEventListener('updatefound', () => {
     trackInstalling(reg.installing);
   });
+}
+
+function compareSemverStr(a, b) {
+  const pa = String(a || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+  const pb = String(b || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length, 3);
+  for (let i = 0; i < len; i++) {
+    const diff = (pa[i] || 0) - (pb[i] || 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+function isRemoteVersionStrictlyNewer(remote) {
+  if (!remote || typeof remote !== 'object') return false;
+  const rVer = String(remote.version || '').trim();
+  const rBuild = String(remote.build || '').trim();
+  if (rVer) {
+    const cmp = compareSemverStr(rVer, APP_VERSION);
+    if (cmp > 0) return true;
+    if (cmp < 0) return false;
+  }
+  if (rBuild && APP_BUILD) {
+    return rBuild > APP_BUILD;
+  }
+  return false;
 }
 
 async function checkForAppUpdate(manual = false) {
@@ -760,61 +789,40 @@ async function checkForAppUpdate(manual = false) {
     return;
   }
 
-  let foundUpdate = Boolean(updateAvailableInfo);
+  let foundUpdate = false;
+  let remoteMeta = null;
 
-  // Lớp 1: Kiểm tra Service Worker mới (sw.js)
-  if (swRegistration) {
-    try {
-      await swRegistration.update();
-      if (swRegistration.waiting && navigator.serviceWorker.controller) {
-        foundUpdate = true;
-        markUpdateAvailable({ waitingWorker: swRegistration.waiting, forceShowBanner: manual });
-      }
-    } catch (_) {}
-  }
-
-  // Lớp 2: Kiểm tra version.json (luôn bỏ qua cache)
+  // Lớp 1: Kiểm tra version.json (luôn bỏ qua cache) — chỉ báo khi phiên bản/build trên máy chủ THỰC SỰ LỚN HƠN bản đang chạy
   try {
     const resp = await fetch(`./version.json?t=${now}`, { cache: 'no-store' });
     if (resp.ok) {
-      const remote = await resp.json();
-      const verChanged = remote && remote.version && String(remote.version) !== APP_VERSION;
-      const buildChanged = remote && remote.build && String(remote.build) !== APP_BUILD;
-      if (verChanged || buildChanged) {
+      remoteMeta = await resp.json();
+      if (isRemoteVersionStrictlyNewer(remoteMeta)) {
         foundUpdate = true;
         markUpdateAvailable({
-          version: remote.version || '',
-          build: remote.build || '',
-          notes: remote.notes || '',
+          version: remoteMeta.version || '',
+          build: remoteMeta.build || '',
+          notes: remoteMeta.notes || '',
           forceShowBanner: manual
         });
       }
     }
   } catch (_) {}
 
-  // Lớp 3 (dự phòng): So sánh chữ ký HEAD của index.html nếu lần cập nhật không đổi version.json/sw.js
-  if (!foundUpdate) {
+  // Lớp 2: Kiểm tra Service Worker mới (chỉ kích hoạt nếu version.json không phủ định — tránh báo giả do cache edge CDN)
+  if (swRegistration) {
     try {
-      const headResp = await fetch(`./index.html?t=${now}`, { method: 'HEAD', cache: 'no-store' });
-      if (headResp.ok) {
-        const lm = headResp.headers.get('last-modified') || '';
-        const etag = headResp.headers.get('etag') || '';
-        const sig = `${lm}|${etag}`;
-        if (lm || etag) {
-          let saved = null;
-          try { saved = JSON.parse(localStorage.getItem(PWA_INDEX_SIG_KEY) || 'null'); } catch (_) {}
-          if (!saved || saved.appBuild !== APP_BUILD || !saved.sig) {
-            try {
-              localStorage.setItem(PWA_INDEX_SIG_KEY, JSON.stringify({ appBuild: APP_BUILD, sig }));
-            } catch (_) {}
-          } else if (saved.sig !== sig) {
-            foundUpdate = true;
-            markUpdateAvailable({
-              build: sig,
-              notes: 'Phát hiện bản cập nhật mới trên máy chủ. Bấm Cập nhật ngay để tải về.',
-              forceShowBanner: manual
-            });
-          }
+      await swRegistration.update();
+      if (swRegistration.waiting && navigator.serviceWorker.controller) {
+        if (!remoteMeta || isRemoteVersionStrictlyNewer(remoteMeta)) {
+          foundUpdate = true;
+          markUpdateAvailable({
+            version: (remoteMeta && remoteMeta.version) || '',
+            build: (remoteMeta && remoteMeta.build) || '',
+            notes: (remoteMeta && remoteMeta.notes) || '',
+            waitingWorker: swRegistration.waiting,
+            forceShowBanner: manual
+          });
         }
       }
     } catch (_) {}

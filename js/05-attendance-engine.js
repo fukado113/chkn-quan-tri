@@ -156,6 +156,11 @@ function computeMonthAttendance(){
         v1 = lv.code; v3 = null;
       }
 
+      // Mặc định các ngày có mã NB rơi vào Chủ Nhật trong tháng đổi thành NT (Nghỉ tuần)
+      if (wd === 0 && typeof v1 === 'string' && v1.toUpperCase() === 'NB'){
+        v1 = 'NT';
+      }
+
       // Áp dụng ô chỉnh sửa tay (Cell Overrides) nếu người dùng đã click sửa cá biệt
       const ovKey1 = `${p.id}:${y}-${m}:${dom}:m1`;
       const ovKey3 = `${p.id}:${y}-${m}:${dom}:m3`;

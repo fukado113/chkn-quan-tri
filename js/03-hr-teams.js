@@ -22,12 +22,24 @@ function getDuplicateNameGroups(){
   return Array.from(byName.values()).filter(arr => arr.length > 1);
 }
 
+function formatTitleCaseName(raw){
+  const s = String(raw || '').trim().replace(/\s+/g, ' ');
+  if (!s) return '';
+  return s.split(' ').map(w => {
+    if (!w) return '';
+    if (/^[\[\(][A-Z0-9\-]+[\]\)]$/.test(w)) return w;
+    const lower = w.toLocaleLowerCase('vi-VN');
+    return lower.charAt(0).toLocaleUpperCase('vi-VN') + lower.slice(1);
+  }).join(' ');
+}
+
 function staffDisplayName(p, dupSet){
   if (!p) return '';
+  const prettyName = formatTitleCaseName(p.name);
   const isDup = dupSet ? dupSet.has(normVN(p.name)) : getDuplicateNameGroups().some(g => normVN(g[0].name) === normVN(p.name));
-  if (!isDup) return p.name;
+  if (!isDup) return prettyName;
   const tag = p.code ? p.code : (p.team === 5 ? 'HC' : `Tổ ${p.team || '?'}`);
-  return `${p.name} [${tag}]`;
+  return `${prettyName} [${tag}]`;
 }
 
 /* Suy ra pha trực (0..3) từ chuỗi ký hiệu ngày công: 12 = Ngày, 6 = Đêm, 6 = Ra ca, NB = Nghỉ */
