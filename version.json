@@ -1,5 +1,5 @@
 {
-  "version": "2.9.1",
-  "build": "2026-12-02.7",
-  "notes": "Thêm Chế độ Chạy thử An toàn (Safe Sandbox): khóa đẩy Drive thật, giữ Google OCR và 1 chạm quay về dữ liệu gốc"
+  "version": "2.9.2",
+  "build": "2026-12-02.8",
+  "notes": "Tab 6 mở rộng: Gắn nhiều môn đào tạo riêng từng nhân sự trong 1 Quyết định + Thêm môn nhanh + Soi trang gốc PDF & chữ OCR tô vàng"
 }

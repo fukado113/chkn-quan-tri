@@ -1,6 +1,6 @@
-/* Service Worker — CHKN Offline-Ready PWA (v2.9.1) */
-const SW_VERSION = '2.9.1';
-const CACHE_NAME = 'chkn-pwa-v2.9.1';
+/* Service Worker — CHKN Offline-Ready PWA (v2.9.2) */
+const SW_VERSION = '2.9.2';
+const CACHE_NAME = 'chkn-pwa-v2.9.2';
 const APP_SHELL = [
   './',
   './index.html',
@@ -29,7 +29,8 @@ const APP_SHELL = [
   './js/16-equipment-vault.js',
   './js/17-annual-leave-ot.js',
   './js/18-universal-intake.js',
-  './js/19-safe-sandbox.js'
+  './js/19-safe-sandbox.js',
+  './js/20-ocr-multi-subject.js'
 ];
 
 self.addEventListener('install', event => {

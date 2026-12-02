@@ -863,6 +863,9 @@ async function executeUniversalIntakeQueue() {
       }
 
       if (driveOcrPages.length) {
+        if (typeof window !== 'undefined' && ocrItems[0] && ocrItems[0].file) {
+          window.__lastUniversalOcrFile = ocrItems[0].file;
+        }
         if (typeof switchTab === 'function') switchTab('ocr');
         if (typeof updateOcrProgress === 'function') {
           updateOcrProgress(100, `☁️ Google Drive OCR hoàn tất đọc ${driveOcrPages.length} tệp Quyết định siêu chuẩn!`);
