@@ -308,14 +308,49 @@ function classifyIntakeDocument(info) {
 }
 
 /**
- * Soi nhanh nội dung 1 file trực tiếp trên trình duyệt (chỉ đọc vài trang/dòng đầu cho thật nhanh).
+ * Nhận diện nhanh nhân sự thuộc Đội CHKN Đà Nẵng trong văn bản (ưu tiên MNV 6 số trước, rồi Họ tên).
+ * Đặc biệt hữu ích với bảng điểm toàn Tổng công ty ACV (60+ người từ nhiều Cảng).
+ */
+function detectChknStaffMatchesInText(rawText, staffList) {
+  const txt = String(rawText || '');
+  if (!txt || !Array.isArray(staffList) || !staffList.length) return [];
+  const normTxt = uiNorm(txt);
+  const digitsSet = new Set((txt.match(/\b0?\d{5,6}\b/g) || []).map(x => x.replace(/^0+/, '')));
+  const hits = [];
+  const seen = new Set();
+  for (const p of staffList) {
+    if (!p || !p.norm || seen.has(p.norm)) continue;
+    const byCode = p.code && p.code.length >= 4 && digitsSet.has(p.code);
+    const byName = p.norm.length >= 6 && normTxt.includes(p.norm);
+    if (byCode || byName) {
+      seen.add(p.norm);
+      hits.push({ name: p.name, code: p.code, via: byCode ? 'MNV' : 'Tên' });
+    }
+  }
+  return hits;
+}
+
+/**
+ * Soi nhanh nội dung 1 file trực tiếp trên trình duyệt; nếu là PDF scan hoặc ảnh chụp
+ * (không phải ảnh thẻ 3×4) và máy đang có mạng + nối Drive -> chạy Google Drive Pre-OCR
+ * 1 lần duy nhất ngay tại đây để phân loại đúng từ nội dung thật & không quét lại lần 2.
  */
 async function inspectFileForIntake(file) {
   const name = String(file.name || 'file');
   const ext = (name.split('.').pop() || '').toLowerCase();
+  const isImage = ['jpg', 'jpeg', 'png', 'webp', 'bmp'].includes(ext);
   let textSample = '';
   let headerCells = [];
   let jsonObj = null;
+  let preOcrText = '';
+  let driveFileId = '';
+  let usedPreOcr = false;
+
+  const staffList = uiGetStaffList();
+  const fnNorm = uiNorm(name);
+  const looksLikeAvatar = isImage &&
+    !/\b(quyet dinh|qd|phep|nghi phep|don xin|chung chi|gcn|bang cap|lich truc)\b/.test(fnNorm) &&
+    staffList.some(p => (p.code && p.code.length >= 4 && fnNorm.includes(p.code)) || (p.norm.length >= 6 && fnNorm.includes(p.norm)));
 
   try {
     if (ext === 'json') {
@@ -369,15 +404,42 @@ async function inspectFileForIntake(file) {
     // Fallback nhẹ bằng tên file nếu tệp nén/scan đặc biệt
   }
 
+  // Google Drive Pre-OCR 1 lần duy nhất cho PDF scan (chữ rỗng) & Ảnh chụp tài liệu
+  const needsScanOcr = (ext === 'pdf' && textSample.replace(/\s+/g, '').length < 30) || (isImage && !looksLikeAvatar);
+  if (needsScanOcr && uiCanUseGoogleDriveOcr()) {
+    try {
+      renderUniversalIntakeQueue(`☁️ Google Drive OCR đang đọc nội dung thật của "${name}"...`);
+      const gRes = await runGoogleDriveOcrForFile(file);
+      if (gRes && gRes.ok && gRes.text) {
+        preOcrText = gRes.text;
+        textSample = gRes.text.slice(0, 12000);
+        driveFileId = gRes.fileId || '';
+        usedPreOcr = true;
+      } else if (gRes && gRes.fileId) {
+        driveFileId = gRes.fileId;
+      }
+    } catch (_) {
+      // Giữ nguyên luồng fallback an toàn
+    }
+  }
+
+  // Khi đã có văn bản sạch từ Google Pre-OCR cho ảnh chụp, phân loại như văn bản thật thay vì chỉ đoán theo tên ảnh
   const cls = classifyIntakeDocument({
     fileName: name,
-    ext,
+    ext: (isImage && usedPreOcr) ? 'txt' : ext,
     textSample,
     headerCells,
     jsonObj,
-    staffList: uiGetStaffList(),
+    staffList,
     subjectTokens: uiGetSubjectTokens()
   });
+
+  // Giữ subKind gốc cho ảnh chụp khi là Quyết định đào tạo
+  let finalSubKind = cls.subKind;
+  if (cls.type === 'training_decision' && isImage) finalSubKind = 'ocr_image';
+  if (cls.type === 'training_decision' && ext === 'pdf') finalSubKind = 'ocr_pdf';
+
+  const chknMatches = detectChknStaffMatchesInText(preOcrText || textSample, staffList);
 
   return {
     id: 'ui_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
@@ -386,10 +448,14 @@ async function inspectFileForIntake(file) {
     size: file.size || 0,
     ext,
     type: cls.type,
-    subKind: cls.subKind,
-    confidence: cls.confidence,
-    reason: cls.reason,
+    subKind: finalSubKind,
+    confidence: usedPreOcr ? Math.min(99, Math.max(cls.confidence, 92)) : cls.confidence,
+    reason: usedPreOcr ? `☁️ Google OCR đọc sạch · ${cls.reason}` : cls.reason,
     crossLink: cls.crossLink,
+    preOcrText,
+    driveFileId,
+    usedPreOcr,
+    chknMatches,
     selected: true
   };
 }
@@ -528,6 +594,14 @@ function renderUniversalIntakeQueue(statusMsg = '') {
   }
 
   const canDriveOcr = uiCanUseGoogleDriveOcr();
+  const folderHintMap = {
+    training_decision: '06_KhoTaiLieu_TuPhanLoai/QuyetDinh_DaoTao',
+    leave_slip: '06_KhoTaiLieu_TuPhanLoai/Giay_NghiPhep',
+    schedule: '06_KhoTaiLieu_TuPhanLoai/Lich_Truc',
+    personal_info: '06_KhoTaiLieu_TuPhanLoai/ThongTin_CaNhan',
+    equipment: '06_KhoTaiLieu_TuPhanLoai/ThietBi_PCCC'
+  };
+
   box.innerHTML = universalIntakeQueue.map(it => {
     const optsHtml = UNIVERSAL_INTAKE_TYPES.map(t =>
       `<option value="${t.key}" ${t.key === it.type ? 'selected' : ''}>${esc(t.label)}</option>`
@@ -536,20 +610,32 @@ function renderUniversalIntakeQueue(statusMsg = '') {
     if (it.type === 'schedule') {
       crossHtml = `<label class="small" style="display:inline-flex;align-items:center;gap:5px;margin-top:4px;cursor:pointer">
         <input type="checkbox" ${it.crossLink ? 'checked' : ''} onchange="toggleUniversalIntakeItemCrossLink('${esc(it.id)}', this.checked)" />
-        Gom luôn Phép &amp; Tăng cường vào Sổ Năm (Tab 11)
+        Tự đối soát Phép / Ốm / Tăng cường vào Sổ Năm (Tab 11)
       </label>`;
     } else if (it.type === 'training_decision' && (it.subKind === 'ocr_pdf' || it.subKind === 'ocr_image')) {
       const checked = it.crossLink !== false && canDriveOcr;
       if (it.crossLink === undefined) it.crossLink = canDriveOcr;
-      crossHtml = canDriveOcr
-        ? `<label class="small" style="display:inline-flex;align-items:center;gap:5px;margin-top:4px;cursor:pointer;color:var(--teal);font-weight:600">
-            <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleUniversalIntakeItemCrossLink('${esc(it.id)}', this.checked)" />
-            ☁️ Quét bằng Google Drive OCR siêu chuẩn (qua thư mục 05_HopThu_QuyetDinh_DaoTao)
-          </label>`
-        : `<div class="small muted" style="margin-top:4px">↳ Chưa nối Google Drive (Tab 9) hoặc ngoại tuyến → sẽ quét bằng OCR cục bộ trên máy</div>`;
+      crossHtml = it.usedPreOcr
+        ? `<div class="small" style="margin-top:4px;color:var(--teal);font-weight:600">✅ Đã đọc sạch sẵn bằng Google Drive OCR — bấm Xác nhận để duyệt ngay (không quét lại lần 2)</div>`
+        : (canDriveOcr
+          ? `<label class="small" style="display:inline-flex;align-items:center;gap:5px;margin-top:4px;cursor:pointer;color:var(--teal);font-weight:600">
+              <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleUniversalIntakeItemCrossLink('${esc(it.id)}', this.checked)" />
+              ☁️ Quét bằng Google Drive OCR siêu chuẩn
+            </label>`
+          : `<div class="small muted" style="margin-top:4px">↳ Chưa nối Google Drive (Tab 9) hoặc ngoại tuyến → sẽ quét bằng OCR cục bộ trên máy</div>`);
     } else if (it.type === 'leave_slip') {
-      crossHtml = `<div class="small muted" style="margin-top:4px">↳ Tự nhận diện Tổ → mở khung duyệt Lưu Sổ Năm &amp; Chia lịch trực (Tab 11)</div>`;
+      crossHtml = `<div class="small muted" style="margin-top:4px">↳ Tự nhận diện Tổ → mở khung duyệt Lưu Sổ Năm &amp; Chia lịch trực (Tab 11)${it.usedPreOcr ? ' · <b>Đã đọc sạch bằng Google OCR</b>' : ''}</div>`;
+    } else if (it.usedPreOcr) {
+      crossHtml = `<div class="small" style="margin-top:4px;color:var(--teal)">✅ Đã đọc sạch văn bản bằng Google Drive OCR</div>`;
     }
+
+    const chknHtml = (Array.isArray(it.chknMatches) && it.chknMatches.length)
+      ? `<div class="small" style="margin-top:4px;color:var(--teal);font-weight:600">🎯 Khớp ${it.chknMatches.length} nhân sự Đội CHKN Đà Nẵng: ${esc(it.chknMatches.slice(0, 6).map(m => m.name).join(', '))}${it.chknMatches.length > 6 ? '…' : ''}</div>`
+      : '';
+    const archiveHtml = (canDriveOcr && folderHintMap[it.type])
+      ? `<div class="small muted" style="margin-top:2px">📁 Tự lưu bản gốc vào Drive: <code>${esc(folderHintMap[it.type])}</code></div>`
+      : '';
+
     const confCls = it.confidence >= 85 ? 'valid' : (it.confidence >= 70 ? 'soon' : '');
     return `
       <div style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:var(--bg2,transparent)">
@@ -570,7 +656,9 @@ function renderUniversalIntakeQueue(statusMsg = '') {
           <select aria-label="Loại tệp xử lý" onchange="updateUniversalIntakeItemType('${esc(it.id)}', this.value)" style="width:100%">
             ${optsHtml}
           </select>
+          ${chknHtml}
           ${crossHtml}
+          ${archiveHtml}
         </div>
       </div>
     `;
@@ -587,6 +675,45 @@ function uiFeedFilesToInput(inputId, files) {
   }
   inp.dispatchEvent(new Event('change', { bubbles: true }));
   return true;
+}
+
+function uiMakeVirtualTextFile(origName, text) {
+  const safeName = String(origName || 'ocr.txt').replace(/\.[^.]+$/, '') + '_GoogleOCR.txt';
+  if (typeof File === 'function') {
+    return new File([String(text || '')], safeName, { type: 'text/plain;charset=utf-8' });
+  }
+  return {
+    name: safeName,
+    type: 'text/plain',
+    size: String(text || '').length,
+    text: async () => String(text || '')
+  };
+}
+
+/**
+ * Tự động lưu / chuyển file gốc vào đúng thư mục phân loại trên Google Drive (Bridge v2.2).
+ * Nếu người dùng chưa cập nhật Apps Script lên v2.2 -> bỏ qua êm ái, không làm lỗi luồng chính.
+ */
+async function archiveIntakeItemToDrive(item) {
+  if (!item || !uiCanUseGoogleDriveOcr()) return { ok: false, skipped: true };
+  const supported = ['training_decision', 'leave_slip', 'schedule', 'personal_info', 'equipment'];
+  if (!supported.includes(item.type)) return { ok: false, skipped: true };
+  try {
+    const payload = { category: item.type };
+    if (item.driveFileId) {
+      payload.fileId = item.driveFileId;
+    } else {
+      const b64 = await uiFileToBase64(item.file);
+      if (!b64) return { ok: false, skipped: true };
+      payload.fileName = item.name;
+      payload.mimeType = (item.file && item.file.type) || 'application/octet-stream';
+      payload.base64 = b64;
+    }
+    const res = await callDriveBridge('archiveClassifiedFile', payload);
+    return (res && res.ok) ? res : { ok: false };
+  } catch (_) {
+    return { ok: false, fallback: true };
+  }
 }
 
 /**
@@ -654,9 +781,10 @@ async function executeUniversalIntakeQueue() {
       targetTab = 'search';
     }
 
-    // 4. Thông tin / Hồ sơ cá nhân A–Z (Tab 5 Info Hub)
+    // 4. Thông tin / Hồ sơ cá nhân A–Z (Tab 5 Info Hub — tái sử dụng preOcrText nếu có)
     if (byType.has('personal_info')) {
-      const files = byType.get('personal_info').map(x => x.file);
+      const items = byType.get('personal_info');
+      const files = items.map(it => it.preOcrText ? uiMakeVirtualTextFile(it.name, it.preOcrText) : it.file);
       if (typeof switchTab === 'function') switchTab('search');
       if (typeof handleInfoHubFilesSelected === 'function') {
         await handleInfoHubFilesSelected(files);
@@ -665,9 +793,10 @@ async function executeUniversalIntakeQueue() {
       targetTab = 'search';
     }
 
-    // 5. Thiết bị / Phương tiện PCCC (Tab 10)
+    // 5. Thiết bị / Phương tiện PCCC (Tab 10 — tái sử dụng preOcrText nếu có)
     if (byType.has('equipment')) {
-      const files = byType.get('equipment').map(x => x.file);
+      const items = byType.get('equipment');
+      const files = items.map(it => it.preOcrText ? uiMakeVirtualTextFile(it.name, it.preOcrText) : it.file);
       if (typeof switchTab === 'function') switchTab('equip');
       if (typeof handleEquipFilesSelected === 'function') {
         await handleEquipFilesSelected(files);
@@ -676,7 +805,7 @@ async function executeUniversalIntakeQueue() {
       targetTab = 'equip';
     }
 
-    // 6. Quyết định / Kết quả đào tạo (Ưu tiên Google Drive OCR -> Fallback Tesseract Tab 6 / Smart Import Tab 5)
+    // 6. Quyết định / Kết quả đào tạo (Ưu tiên dùng lại preOcrText / Google Drive OCR -> Fallback Tesseract Tab 6)
     if (byType.has('training_decision')) {
       const items = byType.get('training_decision');
       const smartFiles = items.filter(x => x.subKind === 'smart_import').map(x => x.file);
@@ -696,12 +825,25 @@ async function executeUniversalIntakeQueue() {
       const fallbackImgs = [];
 
       for (const it of ocrItems) {
+        if (it.preOcrText) {
+          driveOcrPages.push({
+            page: driveOcrPages.length + 1,
+            text: it.preOcrText,
+            angle: 0,
+            score: 98,
+            source: 'google-drive-ocr'
+          });
+          summaryLogs.push(`☁️ Đã dùng kết quả Google OCR sạch "${it.name}" -> Tab 6`);
+          continue;
+        }
         const wantDriveOcr = it.crossLink !== false && uiCanUseGoogleDriveOcr();
         if (wantDriveOcr) {
           renderUniversalIntakeQueue(`☁️ Đang gửi "${it.name}" lên Google Drive OCR siêu chuẩn...`);
           try {
             const gRes = await runGoogleDriveOcrForFile(it.file);
             if (gRes.ok && gRes.text) {
+              it.preOcrText = gRes.text;
+              if (gRes.fileId) it.driveFileId = gRes.fileId;
               driveOcrPages.push({
                 page: driveOcrPages.length + 1,
                 text: gRes.text,
@@ -744,9 +886,10 @@ async function executeUniversalIntakeQueue() {
       }
     }
 
-    // 7. Đơn / Giấy nghỉ phép (Tab 11 -> tự nhận Tổ + liên kết chia lịch Tab 2)
+    // 7. Đơn / Giấy nghỉ phép (Tab 11 -> tự nhận Tổ + liên kết chia lịch Tab 2, tái sử dụng preOcrText nếu có)
     if (byType.has('leave_slip')) {
-      const files = byType.get('leave_slip').map(x => x.file);
+      const items = byType.get('leave_slip');
+      const files = items.map(it => it.preOcrText ? uiMakeVirtualTextFile(it.name, it.preOcrText) : it.file);
       if (typeof switchTab === 'function') switchTab('annual');
       if (typeof importLeaveSlipToAnnualAndSchedule === 'function') {
         await importLeaveSlipToAnnualAndSchedule(files);
@@ -755,7 +898,7 @@ async function executeUniversalIntakeQueue() {
       targetTab = 'annual';
     }
 
-    // 8. Lịch trực / Phân công ca (Tab 2–3 chấm công + tùy chọn liên kết Sổ Năm Tab 11)
+    // 8. Lịch trực / Phân công ca (Tab 2–3 chấm công + đối soát liên tục vào Sổ Năm Tab 11)
     if (byType.has('schedule')) {
       const items = byType.get('schedule');
       const files = items.map(x => x.file);
@@ -764,7 +907,7 @@ async function executeUniversalIntakeQueue() {
         for (const f of files) {
           await importExternalScheduleToAnnualLedger(f);
         }
-        summaryLogs.push(`📊 Đã tự gom Phép & Tăng cường từ ${files.length} lịch trực vào Sổ Năm (Tab 11)`);
+        summaryLogs.push(`📊 Đã tự đối soát Phép/Ốm/Tăng cường từ ${files.length} lịch trực vào Sổ Năm (Tab 11)`);
       }
       if (typeof switchTab === 'function') switchTab('att');
       if (typeof openImportScheduleModal === 'function') {
@@ -777,13 +920,24 @@ async function executeUniversalIntakeQueue() {
       targetTab = 'att';
     }
 
+    // 9. Tự động lưu bản gốc vào đúng thư mục phân loại trên Google Drive (Bridge v2.2 — êm ái nếu chưa nâng Bridge)
+    let archivedCount = 0;
+    for (const it of chosen) {
+      const arc = await archiveIntakeItemToDrive(it);
+      if (arc && arc.ok) archivedCount++;
+    }
+    if (archivedCount > 0) {
+      summaryLogs.push(`📁 Đã phân loại & lưu ${archivedCount} bản gốc vào thư mục Google Drive`);
+    }
+
     universalIntakeQueue = universalIntakeQueue.filter(x => !x.selected);
     closeUniversalIntakeModal();
     if (targetTab && typeof switchTab === 'function') switchTab(targetTab);
+    renderDashActionStrip();
     if (typeof showToast === 'function' && summaryLogs.length) {
       showToast(`✨ Cổng nạp thông minh đã xử lý:\n${summaryLogs.join(' · ')}`, 'ok');
     }
-    return { ok: true, summaryLogs };
+    return { ok: true, summaryLogs, archivedCount };
   } catch (err) {
     if (typeof showToast === 'function') {
       showToast('⚠️ Lỗi khi điều phối tệp: ' + (err.message || err), 'err');
@@ -793,6 +947,52 @@ async function executeUniversalIntakeQueue() {
     universalIntakeBusy = false;
     renderUniversalIntakeQueue();
   }
+}
+
+/**
+ * Thanh "3 Việc Cần Làm Ngay" trên Tab 0 (Bảng điều hành) — chỉ hiển thị & nhảy nhanh, không sửa logic lõi.
+ */
+function renderDashActionStrip() {
+  const host = document.getElementById('dashActionCenterStrip');
+  if (!host) return;
+
+  let expiringCount = 0;
+  try {
+    if (typeof records !== 'undefined' && Array.isArray(records) && typeof evaluateExpiry === 'function') {
+      const warnDays = (typeof state !== 'undefined' && state.config && Number(state.config.warnDays)) || 30;
+      for (const r of records) {
+        const subs = r && r.subjects ? Object.values(r.subjects) : [];
+        for (const sub of subs) {
+          const st = evaluateExpiry(sub, warnDays);
+          if (st && (st.status === 'expired' || st.status === 'soon')) expiringCount++;
+        }
+      }
+    }
+  } catch (_) {}
+
+  const inboxCount = (typeof pendingInboxItems !== 'undefined' && Array.isArray(pendingInboxItems)) ? pendingInboxItems.length : 0;
+  const schedChanged = typeof hasActiveScheduleChangedSinceAnnualCapture === 'function' && hasActiveScheduleChangedSinceAnnualCapture();
+  const annualDirty = typeof annualDriveDirty !== 'undefined' && !!annualDriveDirty;
+
+  host.innerHTML = `
+    <div class="row center between" style="gap:8px;flex-wrap:wrap">
+      <div class="row center" style="gap:6px;flex-wrap:wrap">
+        <span class="small" style="font-weight:700">⚡ Việc cần làm ngay:</span>
+        <button type="button" class="btn sm ${expiringCount ? 'danger' : 'ghost'}" onclick="switchTab('radar')" title="Xem danh sách chứng chỉ sắp hoặc đã hết hạn">
+          ${expiringCount ? `🔴 ${expiringCount} chứng chỉ sắp/hết hạn` : '🟢 Chứng chỉ đang ổn định'}
+        </button>
+        <button type="button" class="btn sm ${inboxCount ? 'primary' : 'ghost'}" onclick="openInboxModal()" title="Mở Hộp thư Quyết định trên Google Drive">
+          📥 Hộp thư Drive${inboxCount ? ` (${inboxCount} mới)` : ''}
+        </button>
+        <button type="button" class="btn sm ${(schedChanged || annualDirty) ? 'teal' : 'ghost'}" onclick="switchTab('annual')" title="Mở Sổ Phép & Tăng cường xuyên suốt">
+          ${schedChanged ? '⚡ Lịch trực vừa đổi — Đối soát Sổ' : (annualDirty ? '🟡 Sổ Năm chưa nhấn Lưu Drive' : '☁️ Sổ Phép/TC đã khớp')}
+        </button>
+      </div>
+      <button type="button" class="btn sm primary" onclick="openUniversalIntakeModal()" title="Nạp 1 hoặc nhiều file bất kỳ">
+        📥 Nạp mọi file (1 nút)
+      </button>
+    </div>
+  `;
 }
 
 function wireUniversalIntakeDropzone() {
@@ -818,5 +1018,8 @@ function wireUniversalIntakeDropzone() {
 }
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('DOMContentLoaded', wireUniversalIntakeDropzone);
+  window.addEventListener('DOMContentLoaded', () => {
+    wireUniversalIntakeDropzone();
+    setTimeout(renderDashActionStrip, 350);
+  });
 }

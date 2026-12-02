@@ -16,9 +16,11 @@ let annualLedger = {
   version: 1,
   updatedAt: '',
   lastSyncedAt: '',
+  lastCapturedSchedDigest: '',
   leaveEntries: [], // { id, year, date, pid, mnv, name, team, code, doc, source }
   otEntries: [],    // { id, year, date, shift, rName, rMnv, rTeam, aName, why, source }
-  quotaByKey: {}    // normName -> number (default 12)
+  quotaByKey: {},   // normName -> number (default 12)
+  revisionLog: []   // { ts, range, source, addedLv, removedLv, addedOt, removedOt }
 };
 
 let annualSelectedYear = new Date().getFullYear(); // number | 'all'
@@ -108,9 +110,11 @@ function loadAnnualLedger() {
         version: 1,
         updatedAt: String(raw.updatedAt || ''),
         lastSyncedAt: String(raw.lastSyncedAt || ''),
+        lastCapturedSchedDigest: String(raw.lastCapturedSchedDigest || ''),
         leaveEntries: Array.isArray(raw.leaveEntries) ? raw.leaveEntries : [],
         otEntries: Array.isArray(raw.otEntries) ? raw.otEntries : [],
-        quotaByKey: (raw.quotaByKey && typeof raw.quotaByKey === 'object') ? raw.quotaByKey : {}
+        quotaByKey: (raw.quotaByKey && typeof raw.quotaByKey === 'object') ? raw.quotaByKey : {},
+        revisionLog: Array.isArray(raw.revisionLog) ? raw.revisionLog.slice(0, 30) : []
       };
       annualDriveDirty = !!raw._dirty;
     }
@@ -220,6 +224,198 @@ function mergeIntoAnnualLedger(newLeaves, newOts) {
   return { addedLv, addedOt };
 }
 
+/**
+ * Đối soát thông minh theo khoảng ngày (dành cho lịch trực thay đổi liên tục giữa tuần:
+ * VD Thứ 2 chia lịch, Thứ 6 sửa lại do có người ốm OM / nghỉ phép / đổi người tăng cường).
+ * - Giữ nguyên 100% các ngày nằm NGOÀI coveredDates (không mất các tháng trước).
+ * - Trong coveredDates: tự thay thế các dòng từ nguồn lịch trực bằng bản mới nhất,
+ *   gỡ người tăng cường/nghỉ cũ đã hủy, giữ nguyên dòng ghi tay riêng, ghi Nhật ký thay đổi.
+ */
+function reconcileScheduleIntoAnnualLedger(newLeaves, newOts, coveredDates = [], sourceLabel = 'Lịch trực') {
+  const dateSet = new Set((coveredDates || []).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''))));
+  if (!dateSet.size) {
+    const fallback = mergeIntoAnnualLedger(newLeaves, newOts);
+    return { ...fallback, removedLv: 0, removedOt: 0 };
+  }
+
+  const normNewLeaves = [];
+  const seenNewLv = new Set();
+  for (const lv of (newLeaves || [])) {
+    if (!lv || !lv.date || !lv.name) continue;
+    const year = Number(String(lv.date).slice(0, 4)) || annualSelectedYear;
+    const item = {
+      id: 'alv_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+      year,
+      date: lv.date,
+      pid: lv.pid || '',
+      mnv: anClean(lv.mnv || ''),
+      name: anClean(lv.name),
+      team: Number(lv.team) || 0,
+      code: String(lv.code || 'F').trim().toUpperCase(),
+      doc: anClean(lv.doc || ''),
+      source: anClean(lv.source || sourceLabel)
+    };
+    const k = anLeaveKey(item);
+    if (!seenNewLv.has(k)) {
+      seenNewLv.add(k);
+      normNewLeaves.push(item);
+    }
+  }
+
+  const normNewOts = [];
+  const seenNewOt = new Set();
+  for (const ot of (newOts || [])) {
+    if (!ot || !ot.date || !ot.rName) continue;
+    const year = Number(String(ot.date).slice(0, 4)) || annualSelectedYear;
+    const item = {
+      id: 'aot_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+      year,
+      date: ot.date,
+      shift: anClean(ot.shift || 'Ngày'),
+      rName: anClean(ot.rName),
+      rMnv: anClean(ot.rMnv || ''),
+      rTeam: Number(ot.rTeam) || 0,
+      aName: anClean(ot.aName || ''),
+      why: anClean(ot.why || ''),
+      source: anClean(ot.source || sourceLabel)
+    };
+    const k = anOtKey(item);
+    if (!seenNewOt.has(k)) {
+      seenNewOt.add(k);
+      normNewOts.push(item);
+    }
+  }
+
+  const isManualOt = x => String(x.source || '').includes('Ghi trực tiếp');
+  const isOfficialSlip = x => /^Giấy phép/i.test(String(x.source || ''));
+
+  // 1. Đối soát Phép / Ốm trong coveredDates
+  const newLvPersonDate = new Set(normNewLeaves.map(x => `${x.date}|${anNorm(x.name)}`));
+  const keptLeaves = [];
+  const prevLvKeysInScope = new Set();
+  let removedLv = 0;
+
+  for (const cur of annualLedger.leaveEntries) {
+    if (!dateSet.has(cur.date)) {
+      keptLeaves.push(cur);
+      continue;
+    }
+    const k = anLeaveKey(cur);
+    if (seenNewLv.has(k)) {
+      keptLeaves.push(cur);
+      prevLvKeysInScope.add(k);
+      continue;
+    }
+    // Giữ lại giấy phép riêng nếu bản lịch mới không có mã khác ghi đè cùng ngày+người
+    if (isOfficialSlip(cur) && !newLvPersonDate.has(`${cur.date}|${anNorm(cur.name)}`)) {
+      keptLeaves.push(cur);
+      prevLvKeysInScope.add(k);
+      continue;
+    }
+    removedLv++;
+  }
+
+  let addedLv = 0;
+  for (const item of normNewLeaves) {
+    const k = anLeaveKey(item);
+    if (!prevLvKeysInScope.has(k)) {
+      keptLeaves.push(item);
+      prevLvKeysInScope.add(k);
+      addedLv++;
+    }
+  }
+
+  // 2. Đối soát Trực Tăng cường trong coveredDates
+  const keptOts = [];
+  const prevOtKeysInScope = new Set();
+  let removedOt = 0;
+
+  for (const cur of annualLedger.otEntries) {
+    if (!dateSet.has(cur.date)) {
+      keptOts.push(cur);
+      continue;
+    }
+    const k = anOtKey(cur);
+    if (seenNewOt.has(k)) {
+      keptOts.push(cur);
+      prevOtKeysInScope.add(k);
+      continue;
+    }
+    if (isManualOt(cur)) {
+      keptOts.push(cur);
+      prevOtKeysInScope.add(k);
+      continue;
+    }
+    removedOt++;
+  }
+
+  let addedOt = 0;
+  for (const item of normNewOts) {
+    const k = anOtKey(item);
+    if (!prevOtKeysInScope.has(k)) {
+      keptOts.push(item);
+      prevOtKeysInScope.add(k);
+      addedOt++;
+    }
+  }
+
+  const changed = addedLv || removedLv || addedOt || removedOt;
+  if (changed) {
+    annualLedger.leaveEntries = keptLeaves.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name, 'vi'));
+    annualLedger.otEntries = keptOts.sort((a, b) => a.date.localeCompare(b.date) || a.shift.localeCompare(b.shift, 'vi'));
+    const sortedDates = Array.from(dateSet).sort();
+    const rangeTxt = sortedDates.length > 1
+      ? `${anFmtDM(sortedDates[0])}–${anFmtDM(sortedDates[sortedDates.length - 1])}`
+      : anFmtDM(sortedDates[0]);
+    if (!Array.isArray(annualLedger.revisionLog)) annualLedger.revisionLog = [];
+    annualLedger.revisionLog.unshift({
+      ts: new Date().toISOString(),
+      range: rangeTxt,
+      source: anClean(sourceLabel),
+      addedLv,
+      removedLv,
+      addedOt,
+      removedOt
+    });
+    annualLedger.revisionLog = annualLedger.revisionLog.slice(0, 30);
+    saveAnnualLedger();
+  }
+
+  return { addedLv, removedLv, addedOt, removedOt };
+}
+
+function computeActiveScheduleDigest() {
+  if (typeof state === 'undefined' || !state) return '';
+  const leaves = Array.isArray(state.leaves)
+    ? state.leaves.map(l => `${l.pid}|${l.code}|${l.from}|${l.to}`).sort()
+    : [];
+  const subs = [];
+  if (state.schedDays && typeof state.schedDays === 'object') {
+    for (const [iso, day] of Object.entries(state.schedDays)) {
+      if (!day || !Array.isArray(day.shifts)) continue;
+      for (const sh of day.shifts) {
+        for (const s of (sh.subs || [])) {
+          subs.push(`${iso}|${sh.idx}|${s.rPid}|${s.aPid || ''}|${s.why || ''}`);
+        }
+      }
+    }
+  }
+  subs.sort();
+  if (!leaves.length && !subs.length) return '';
+  return anQuickHash(JSON.stringify({ leaves, subs }));
+}
+
+function hasActiveScheduleChangedSinceAnnualCapture() {
+  const cur = computeActiveScheduleDigest();
+  if (!cur) return false;
+  return cur !== String(annualLedger.lastCapturedSchedDigest || '');
+}
+
+async function reconcileAndSyncAnnualNow() {
+  captureCurrentScheduleToAnnualLedger();
+  await saveAndSyncAnnualLedgerToDrive();
+}
+
 function captureCurrentScheduleToAnnualLedger() {
   const staffMap = new Map();
   if (typeof state !== 'undefined' && Array.isArray(state.staff)) {
@@ -227,12 +423,14 @@ function captureCurrentScheduleToAnnualLedger() {
   }
 
   const newLeaves = [];
+  const coveredDates = new Set();
   if (typeof state !== 'undefined' && Array.isArray(state.leaves)) {
     for (const lv of state.leaves) {
       const p = staffMap.get(lv.pid);
       if (!p || !p.name) continue;
       const dates = anExpandDates(lv.from, lv.to);
       for (const iso of dates) {
+        coveredDates.add(iso);
         newLeaves.push({
           date: iso,
           pid: p.id,
@@ -250,6 +448,7 @@ function captureCurrentScheduleToAnnualLedger() {
   const newOts = [];
   if (typeof state !== 'undefined' && state.schedDays && typeof state.schedDays === 'object') {
     for (const [iso, day] of Object.entries(state.schedDays)) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) coveredDates.add(iso);
       if (!day || !Array.isArray(day.shifts)) continue;
       for (const sh of day.shifts) {
         const shiftName = sh.name || (sh.idx === 1 ? 'Đêm' : 'Ngày');
@@ -272,25 +471,36 @@ function captureCurrentScheduleToAnnualLedger() {
     }
   }
 
-  if (!newLeaves.length && !newOts.length) {
+  if (!newLeaves.length && !newOts.length && !coveredDates.size) {
     if (typeof showToast === 'function') showToast('Hiện chưa có dữ liệu Phép hoặc Tăng cường trên Lịch trực (Tab 1–2) để chốt.', 'warn');
-    return { addedLv: 0, addedOt: 0 };
+    return { addedLv: 0, removedLv: 0, addedOt: 0, removedOt: 0 };
   }
 
   // Tự chuyển năm đang xem sang năm của dữ liệu vừa chốt nếu khác
-  const sampleDate = (newLeaves[0] && newLeaves[0].date) || (newOts[0] && newOts[0].date);
-  if (sampleDate) annualSelectedYear = Number(sampleDate.slice(0, 4)) || annualSelectedYear;
+  const sampleDate = (newLeaves[0] && newLeaves[0].date) || (newOts[0] && newOts[0].date) || Array.from(coveredDates)[0];
+  if (sampleDate && annualSelectedYear !== 'all') annualSelectedYear = Number(sampleDate.slice(0, 4)) || annualSelectedYear;
 
-  const { addedLv, addedOt } = mergeIntoAnnualLedger(newLeaves, newOts);
+  const res = reconcileScheduleIntoAnnualLedger(newLeaves, newOts, Array.from(coveredDates), 'Lịch trực trên App');
+  annualLedger.lastCapturedSchedDigest = computeActiveScheduleDigest();
+  if (!res.addedLv && !res.removedLv && !res.addedOt && !res.removedOt) {
+    try { localStorage.setItem(ANNUAL_LEDGER_KEY, JSON.stringify({ ...annualLedger, _dirty: annualDriveDirty })); } catch (_) {}
+  }
   renderAnnualTab();
+  if (typeof renderDashActionStrip === 'function') renderDashActionStrip();
   if (typeof showToast === 'function') {
-    if (addedLv || addedOt) {
-      showToast(`📌 Đã chốt vào Sổ Năm ${annualSelectedYear}: +${addedLv} ngày nghỉ phép, +${addedOt} lượt trực tăng cường!`, 'ok');
+    const hasDiff = res.addedLv || res.removedLv || res.addedOt || res.removedOt;
+    if (hasDiff) {
+      const parts = [];
+      if (res.addedLv) parts.push(`+${res.addedLv} ngày nghỉ/ốm`);
+      if (res.removedLv) parts.push(`gỡ ${res.removedLv} ngày nghỉ đã hủy`);
+      if (res.addedOt) parts.push(`+${res.addedOt} lượt tăng cường`);
+      if (res.removedOt) parts.push(`gỡ ${res.removedOt} lượt TC đã đổi`);
+      showToast(`📌 Đã đối soát lịch trực vào Sổ: ${parts.join(', ')}!`, 'ok');
     } else {
-      showToast(`ℹ️ Toàn bộ dữ liệu Phép & Tăng cường hiện tại đã có sẵn trong Sổ Năm ${annualSelectedYear} (không ghi trùng).`, 'ok');
+      showToast(`ℹ️ Sổ Phép & Tăng cường đã khớp 100% với lịch trực hiện tại.`, 'ok');
     }
   }
-  return { addedLv, addedOt };
+  return res;
 }
 
 function anResolveStaffByName(rawName) {
@@ -447,13 +657,25 @@ async function importExternalScheduleToAnnualLedger(file) {
       }
     }
 
-    if (days[0] && days[0].iso) {
+    if (days[0] && days[0].iso && annualSelectedYear !== 'all') {
       annualSelectedYear = Number(days[0].iso.slice(0, 4)) || annualSelectedYear;
     }
-    const { addedLv, addedOt } = mergeIntoAnnualLedger(newLeaves, newOts);
+    const covered = days.map(d => d.iso).filter(Boolean);
+    const res = reconcileScheduleIntoAnnualLedger(newLeaves, newOts, covered, srcLabel);
     renderAnnualTab();
+    if (typeof renderDashActionStrip === 'function') renderDashActionStrip();
     if (typeof showToast === 'function') {
-      showToast(`📥 Đã đọc ${days.length} ngày từ "${file.name}" vào Sổ Năm ${annualSelectedYear}: +${addedLv} ngày phép, +${addedOt} lượt tăng cường!`, 'ok');
+      const parts = [];
+      if (res.addedLv) parts.push(`+${res.addedLv} ngày nghỉ/ốm`);
+      if (res.removedLv) parts.push(`gỡ ${res.removedLv} ngày nghỉ cũ`);
+      if (res.addedOt) parts.push(`+${res.addedOt} lượt tăng cường`);
+      if (res.removedOt) parts.push(`gỡ ${res.removedOt} lượt TC cũ`);
+      showToast(
+        parts.length
+          ? `📥 Đã đối soát ${days.length} ngày từ "${file.name}": ${parts.join(', ')}!`
+          : `📥 Đã kiểm tra ${days.length} ngày từ "${file.name}" — Sổ đã khớp 100%.`,
+        'ok'
+      );
     }
   } catch (err) {
     alert('Lỗi đọc file lịch trực vào Sổ Năm: ' + (err.message || err));
@@ -989,7 +1211,8 @@ function buildAnnualLedgerSyncSnapshot() {
     updatedAt: annualLedger.updatedAt || new Date().toISOString(),
     leaveEntries: annualLedger.leaveEntries,
     otEntries: annualLedger.otEntries,
-    quotaByKey: annualLedger.quotaByKey || {}
+    quotaByKey: annualLedger.quotaByKey || {},
+    revisionLog: Array.isArray(annualLedger.revisionLog) ? annualLedger.revisionLog.slice(0, 30) : []
   };
 }
 
@@ -1000,9 +1223,11 @@ function applyAnnualLedgerSyncSnapshot(snap) {
     version: 1,
     updatedAt: String(snap.updatedAt || new Date().toISOString()),
     lastSyncedAt: clock,
+    lastCapturedSchedDigest: annualLedger.lastCapturedSchedDigest || '',
     leaveEntries: Array.isArray(snap.leaveEntries) ? snap.leaveEntries : [],
     otEntries: Array.isArray(snap.otEntries) ? snap.otEntries : [],
-    quotaByKey: (snap.quotaByKey && typeof snap.quotaByKey === 'object') ? snap.quotaByKey : {}
+    quotaByKey: (snap.quotaByKey && typeof snap.quotaByKey === 'object') ? snap.quotaByKey : {},
+    revisionLog: Array.isArray(snap.revisionLog) ? snap.revisionLog.slice(0, 30) : []
   };
   annualDriveSyncStatus = 'idle';
   saveAnnualLedger({ fromRemote: true });
@@ -1560,6 +1785,32 @@ function renderAnnualTab() {
           </td>
         </tr>
       `).join('');
+    }
+  }
+  renderAnnualRevisionLogAndReminder();
+}
+
+function renderAnnualRevisionLogAndReminder() {
+  const banner = document.getElementById('annualSchedChangedBanner');
+  if (banner) {
+    const changed = hasActiveScheduleChangedSinceAnnualCapture();
+    banner.hidden = !changed;
+  }
+  const revBox = document.getElementById('annualRevisionLogList');
+  if (revBox) {
+    const logs = Array.isArray(annualLedger.revisionLog) ? annualLedger.revisionLog : [];
+    if (!logs.length) {
+      revBox.innerHTML = '<div class="muted small">Chưa có lịch sử điều chỉnh đối soát.</div>';
+    } else {
+      revBox.innerHTML = logs.slice(0, 12).map(l => {
+        const tm = l.ts ? new Date(l.ts).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : '';
+        const parts = [];
+        if (l.addedLv) parts.push(`+${l.addedLv} nghỉ/ốm`);
+        if (l.removedLv) parts.push(`-${l.removedLv} nghỉ cũ`);
+        if (l.addedOt) parts.push(`+${l.addedOt} TC`);
+        if (l.removedOt) parts.push(`-${l.removedOt} TC cũ`);
+        return `<div class="small" style="padding:4px 0;border-bottom:1px dashed var(--border)"><b>${esc(tm)}</b> · Kỳ <b>${esc(l.range || '')}</b> (${esc(l.source || '')}): ${esc(parts.join(', ') || 'Khớp')}</div>`;
+      }).join('');
     }
   }
 }

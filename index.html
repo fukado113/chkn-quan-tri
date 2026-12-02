@@ -119,7 +119,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.8.8</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.9.0</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -252,6 +252,8 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <span class="s" id="dkpiDriveSub">Bấm để cấu hình cầu nối Drive</span>
       </div>
     </div>
+
+    <div class="card" id="dashActionCenterStrip" style="padding:10px 14px;margin-bottom:12px"></div>
 
     <div class="dash-grid">
       <section class="card">
@@ -922,26 +924,36 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="btn sm tr-hist-open-btn" onclick="openTrainingHistoryModal()" title="Xem lịch sử đã cập nhật những ai & xóa nhanh nếu nhầm"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-clock"/></svg>Lịch sử cập nhật (<span class="tr-hist-count-badge">0</span>)</button>
       </div>
 
-      <!-- Vùng tải tệp trực quan 2 lựa chọn chính -->
-      <div class="ocr-dropzone-grid">
-        <label class="file-btn ocr-drop-card">
-          <span class="ocr-drop-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-file"/></svg></span>
-          <span>
-            <span class="ocr-drop-title">1. Chọn File PDF Scan (15–20 trang)</span>
-            <span class="ocr-drop-sub">Hỗ trợ PDF scan hỗn hợp trang dọc &amp; bảng điểm ngang</span>
-          </span>
-          <input type="file" id="scanPdfInput" accept=".pdf" />
-        </label>
-
-        <label class="file-btn ocr-drop-card">
-          <span class="ocr-drop-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-image"/></svg></span>
-          <span>
-            <span class="ocr-drop-title">2. Chọn Nhiều Ảnh Trang Scan (.jpg/.png)</span>
-            <span class="ocr-drop-sub">Chọn cùng lúc nhiều ảnh chụp Quyết định &amp; danh sách</span>
-          </span>
-          <input type="file" id="scanImagesInput" accept="image/*" multiple />
-        </label>
+      <!-- 1 Nút chính (Google Drive OCR siêu chuẩn) + Gấp gọn nạp thủ công / offline -->
+      <div class="row center between" style="gap:8px;flex-wrap:wrap;margin-bottom:10px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg2,transparent)">
+        <div class="small">
+          <b>☁️ Khuyên dùng:</b> Bấm <b>📥 Nạp file</b> để quét bảng điểm / Quyết định bằng <b>Google Drive OCR</b> siêu chuẩn (tự lưu bản gốc vào thư mục <code>QuyetDinh_DaoTao</code>).
+        </div>
+        <button type="button" class="btn teal" onclick="openUniversalIntakeModal()">📥 Nạp Quyết định / Bảng điểm (Google OCR)</button>
       </div>
+
+      <details class="smart-fold" style="margin-bottom:10px">
+        <summary>📂 Nạp thủ công / Quét Offline trực tiếp trên máy (Tesseract) ▾</summary>
+        <div class="ocr-dropzone-grid" style="margin-top:8px">
+          <label class="file-btn ocr-drop-card">
+            <span class="ocr-drop-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-file"/></svg></span>
+            <span>
+              <span class="ocr-drop-title">1. Chọn File PDF Scan (Offline)</span>
+              <span class="ocr-drop-sub">Hỗ trợ PDF scan hỗn hợp trang dọc &amp; bảng điểm ngang</span>
+            </span>
+            <input type="file" id="scanPdfInput" accept=".pdf" />
+          </label>
+
+          <label class="file-btn ocr-drop-card">
+            <span class="ocr-drop-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-image"/></svg></span>
+            <span>
+              <span class="ocr-drop-title">2. Chọn Nhiều Ảnh Trang Scan (Offline)</span>
+              <span class="ocr-drop-sub">Chọn cùng lúc nhiều ảnh chụp Quyết định &amp; danh sách</span>
+            </span>
+            <input type="file" id="scanImagesInput" accept="image/*" multiple />
+          </label>
+        </div>
+      </details>
 
       <!-- Các công cụ phụ trợ tách riêng gọn gàng -->
       <div class="ocr-sub-toolbar">
@@ -1745,18 +1757,32 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <div class="row center" style="gap:6px;flex-wrap:wrap">
           <select id="selAnnualYear" onchange="setAnnualYear(this.value)" aria-label="Chọn năm tổng kết" style="min-width:130px"></select>
           <button type="button" class="btn teal" id="btnAnnualSaveSync" onclick="saveAndSyncAnnualLedgerToDrive()" title="Lưu Sổ Phép & Tăng cường lên Google Drive và tự động tải về các thiết bị đang đăng nhập">💾 Lưu &amp; Đồng bộ Drive</button>
-          <label class="file-btn primary" title="Tải đơn/giấy nghỉ phép (PDF, Ảnh chụp, Word, Excel) -> tự nhận diện Tổ, lưu Sổ Năm & tự chia lịch trực luôn">
-            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>📄 Up Giấy Phép
-            <input type="file" id="annualSlipFileInput" accept=".pdf,.docx,.xlsx,.xls,.csv,.txt,image/*" multiple onchange="if(this.files && this.files.length){importLeaveSlipToAnnualAndSchedule(this.files);this.value='';}" />
-          </label>
-          <label class="file-btn" title="Nạp file lịch trực các tháng (.xlsx, .xls, .docx, .csv) để gom phép & tăng cường thẳng vào Sổ Năm">
-            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>📥 Nạp lịch trực (Word/Excel)
-            <input type="file" id="annualSchedFileInput" accept=".xlsx,.xls,.docx,.csv" onchange="if(this.files && this.files[0]){importExternalScheduleToAnnualLedger(this.files[0]);this.value='';}" />
-          </label>
-          <button type="button" class="btn sm" onclick="captureCurrentScheduleToAnnualLedger()">📌 Chốt lịch App vào Sổ</button>
+          <button type="button" class="btn primary" onclick="openUniversalIntakeModal()" title="Nạp Giấy phép hoặc Lịch trực qua 1 nút duy nhất (tự Google OCR & lưu thư mục Drive)">📥 Nạp file</button>
+          <button type="button" class="btn sm" onclick="captureCurrentScheduleToAnnualLedger()">📌 Đối soát lịch App vào Sổ</button>
           <button type="button" class="btn sm" onclick="syncAnnualLeavesToActiveSchedule()" title="Đẩy các đợt phép trong Sổ Năm thuộc kỳ lịch hiện tại sang Tab 2 & tự chia lại lịch trực">🔄 Đẩy Phép → Chia Lịch</button>
         </div>
       </div>
+
+      <!-- Nhắc tự động khi Lịch trực ở Tab 1–2 vừa thay đổi -->
+      <div id="annualSchedChangedBanner" class="msg warn small" hidden style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <span>⚡ <b>Lịch trực ở Tab 1–2 vừa có thay đổi</b> (mới sửa phép/ốm hoặc tăng cường) chưa đối soát vào Sổ!</span>
+        <button type="button" class="btn sm teal" onclick="reconcileAndSyncAnnualNow()">⚡ Đối soát Sổ &amp; Lưu Drive ngay (1 chạm)</button>
+      </div>
+
+      <!-- Gấp gọn nút nạp thủ công theo Cách A (giữ 100% tính năng dự phòng) -->
+      <details class="smart-fold" style="margin-top:8px">
+        <summary>📂 Nạp thủ công riêng Giấy phép / Lịch trực ▾</summary>
+        <div class="row center" style="gap:8px;flex-wrap:wrap;margin-top:8px">
+          <label class="file-btn primary" title="Tải đơn/giấy nghỉ phép (PDF, Ảnh chụp, Word, Excel) -> tự nhận diện Tổ, lưu Sổ Năm & tự chia lịch trực luôn">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>📄 Up Giấy Phép thủ công
+            <input type="file" id="annualSlipFileInput" accept=".pdf,.docx,.xlsx,.xls,.csv,.txt,image/*" multiple onchange="if(this.files && this.files.length){importLeaveSlipToAnnualAndSchedule(this.files);this.value='';}" />
+          </label>
+          <label class="file-btn" title="Nạp file lịch trực các tháng (.xlsx, .xls, .docx, .csv) để đối soát phép & tăng cường thẳng vào Sổ Năm">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>📥 Nạp lịch trực thủ công (Word/Excel)
+            <input type="file" id="annualSchedFileInput" accept=".xlsx,.xls,.docx,.csv" onchange="if(this.files && this.files[0]){importExternalScheduleToAnnualLedger(this.files[0]);this.value='';}" />
+          </label>
+        </div>
+      </details>
 
       <!-- Khung xem trước khi Up Giấy Nghỉ Phép -->
       <div id="annualSlipPreviewBox" hidden></div>
@@ -1919,6 +1945,13 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
               <tbody id="annualOtLogBody"></tbody>
             </table>
           </div>
+        </details>
+      </div>
+
+      <div class="card">
+        <details class="smart-fold">
+          <summary>🕒 Lịch sử đối soát thay đổi lịch trực (Thứ 2 → Thứ 6 sửa đổi)</summary>
+          <div id="annualRevisionLogList" style="margin-top:8px"></div>
         </details>
       </div>
     </div>
@@ -2443,7 +2476,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="quick-act-btn" style="border-color:var(--warn)" onclick="closeMobileMoreSheet();switchTab('equip')"><span class="qa-ico">🚒</span><span><span class="qa-t">10. Kho thiết bị (Thử nghiệm)</span><span class="qa-s">Tách riêng · Xe, bể nước, bình, SCBA</span></span></button>
         <button type="button" class="quick-act-btn" style="border-color:var(--warn)" onclick="closeMobileMoreSheet();switchTab('annual')"><span class="qa-ico">📊</span><span><span class="qa-t">11. Phép &amp; Tăng cường năm (Thử nghiệm)</span><span class="qa-s">Sổ năm riêng · Ngày phép &amp; Tăng cường</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();openTrainingHistoryModal()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-clock"/></svg></span><span><span class="qa-t">Lịch sử cập nhật ĐT (<span class="tr-hist-count-badge">0</span>)</span><span class="qa-s">Xem ai vừa cập nhật &amp; hoàn tác</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.8.8</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.9.0</span></span></button>
       </div>
     </div>
   </div>

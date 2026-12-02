@@ -1,5 +1,5 @@
 {
-  "version": "2.8.8",
-  "build": "2026-12-02.5",
-  "notes": "Cổng Nạp file tự động ưu tiên Google Drive OCR (05_HopThu_QuyetDinh_DaoTao) cho PDF/Ảnh Quyết định đào tạo"
+  "version": "2.9.0",
+  "build": "2026-12-02.6",
+  "notes": "Cổng Nạp 1 ô + Google Drive Pre-OCR & tự phân thư mục Drive (Bridge v2.2) + Đối soát lịch trực thay đổi liên tục + Thanh 3 việc cần làm ngay"
 }

@@ -176,4 +176,39 @@ assert.equal(phoneSummary.leaves.length, 8, 'Thiết bị thứ 2 phải tự đ
 await phoneBox.applyCoreSyncPayload({ type: 'chkn_core_sync_v1', records: [{ mnv: '009860' }] });
 assert.equal(phoneBox.buildAnnualSummaryData('all', 'all').ots.length, 3, 'Gói Drive cũ không có Sổ Năm không được xóa dữ liệu Sổ đang có');
 
-console.log('✅ Tất cả 7/7 kịch bản kiểm thử Sổ Năm + Sổ Tăng Cường Xuyên Suốt + Đồng bộ Drive đa thiết bị (Tab 11) đều ĐẠT!');
+// 8. Đối soát lịch trực thay đổi giữa tuần (Thứ 2 chia lịch -> Thứ 6 sửa đổi do ốm OM & đổi người tăng cường)
+sandbox.state.leaves = [
+  { id: 20, pid: 1, code: 'F', from: '2026-07-06', to: '2026-07-06', doc: '' }
+];
+sandbox.state.schedDays = {
+  '2026-07-06': {
+    iso: '2026-07-06',
+    shifts: [{ idx: 0, name: 'Ngày', subs: [{ aPid: 1, rPid: 2, why: 'Thay F (Thứ 2)' }] }]
+  }
+};
+const monRes = sandbox.captureCurrentScheduleToAnnualLedger();
+assert.equal(monRes.addedOt, 1, 'Thứ 2 phải ghi 1 lượt TC của Nguyễn Bội');
+
+// Đến Thứ 6 sửa lại lịch ngày 06/07: Nguyễn Bội bị ốm OM, hủy lượt TC cũ của Nguyễn Bội, đổi sang Nguyễn Thanh Quý trực TC!
+sandbox.state.leaves = [
+  { id: 21, pid: 2, code: 'OM', from: '2026-07-06', to: '2026-07-06', doc: '' }
+];
+sandbox.state.schedDays = {
+  '2026-07-06': {
+    iso: '2026-07-06',
+    shifts: [{ idx: 0, name: 'Ngày', subs: [{ aPid: 2, rPid: 1, why: 'Thay OM (Thứ 6 sửa)' }] }]
+  }
+};
+assert.equal(sandbox.hasActiveScheduleChangedSinceAnnualCapture(), true, 'Phải phát hiện lịch trực vừa thay đổi để hiện nút nhắc đối soát');
+const friRes = sandbox.captureCurrentScheduleToAnnualLedger();
+assert.equal(friRes.removedOt, 1, 'Phải gỡ bỏ lượt TC cũ bị hủy của Nguyễn Bội (không cộng trùng)');
+assert.equal(friRes.addedOt, 1, 'Phải ghi đúng lượt TC mới của Nguyễn Thanh Quý');
+assert.equal(friRes.removedLv, 1, 'Phải gỡ ngày phép F đã hủy ngày 06/07');
+assert.equal(friRes.addedLv, 1, 'Phải ghi ngày ốm OM mới ngày 06/07');
+
+const julyOts = sandbox.buildAnnualSummaryData(2026, '07').ots;
+assert.equal(julyOts.length, 1, 'Ngày 06/07 chỉ được còn đúng 1 lượt TC thực tế (không cộng dồn cả Thứ 2 lẫn Thứ 6)');
+assert.equal(julyOts[0].rName, 'Nguyễn Thanh Quý');
+assert.equal(sandbox.buildAnnualSummaryData('all', 'all').ots.length, 4, 'Các tháng trước (2025, T5, T6) vẫn phải giữ nguyên 100%');
+
+console.log('✅ Tất cả 8/8 kịch bản kiểm thử Sổ Năm + Đối soát Lịch thay đổi liên tục + Đồng bộ Drive đa thiết bị (Tab 11) đều ĐẠT!');

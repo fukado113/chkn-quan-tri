@@ -162,27 +162,30 @@ assert.ok(dispatched.includes('leaveSlip:1'), 'Giấy nghỉ phép phải gọi 
 assert.ok(dispatched.includes('equip:1'), 'Thiết bị PCCC phải gọi handleEquipFilesSelected');
 assert.ok(dispatched.includes('avatars:1'), 'Ảnh thẻ 3×4 phải gọi handleBulkAvatarFilesSelected');
 
-// 10. Kiểm thử tự động chuyển PDF Quyết định sang Google Drive OCR (uploadToInbox) -> analyzeScannedPages
+// 10. Kiểm thử tự động chuyển PDF Quyết định sang Google Drive OCR (uploadToInbox) -> analyzeScannedPages -> tự lưu vào thư mục Drive
 let analyzedPages = null;
-let bridgeActionCalled = '';
+const bridgeActions = [];
 sandbox.btoa = s => Buffer.from(s, 'binary').toString('base64');
 sandbox.Uint8Array = Uint8Array;
 sandbox.isDriveBridgeConfigured = () => true;
 sandbox.updateOcrProgress = () => {};
 sandbox.analyzeScannedPages = pages => { analyzedPages = pages; };
 sandbox.callDriveBridge = async (action, payload) => {
-  bridgeActionCalled = action;
-  assert.equal(payload.fileName, 'QD_3960_CHKNB.pdf');
-  return {
-    ok: true,
-    id: 'drv_123',
-    item: {
+  bridgeActions.push(action);
+  if (action === 'uploadToInbox') {
+    assert.equal(payload.fileName, 'QD_3960_CHKNB.pdf');
+    return {
+      ok: true,
       id: 'drv_123',
-      ocrOk: true,
-      method: 'drive_ocr_vi',
-      text: 'QUYẾT ĐỊNH 3960/QĐ-CHKNB\n015165 Cao Xuân Đạt\n010221 Lê Chí Công'
-    }
-  };
+      item: {
+        id: 'drv_123',
+        ocrOk: true,
+        method: 'drive_ocr_vi',
+        text: 'QUYẾT ĐỊNH 3960/QĐ-CHKNB\n015165 Cao Xuân Đạt\n010221 Lê Chí Công'
+      }
+    };
+  }
+  return { ok: true, folderName: '06_KhoTaiLieu_TuPhanLoai/QuyetDinh_DaoTao' };
 };
 
 vm.runInContext(`
@@ -206,9 +209,51 @@ vm.runInContext(`
 
 const ocrExecRes = await sandbox.executeUniversalIntakeQueue();
 assert.equal(ocrExecRes.ok, true);
-assert.equal(bridgeActionCalled, 'uploadToInbox', 'Phải tự gửi PDF Quyết định lên uploadToInbox để dùng Google Drive OCR');
+assert.ok(bridgeActions.includes('uploadToInbox'), 'Phải tự gửi PDF Quyết định lên uploadToInbox để dùng Google Drive OCR');
+assert.ok(bridgeActions.includes('archiveClassifiedFile'), 'Phải tự lưu bản gốc vào thư mục QuyetDinh_DaoTao sau khi quét');
 assert.ok(Array.isArray(analyzedPages) && analyzedPages.length === 1, 'Phải trả văn bản sạch từ Google OCR thẳng vào analyzeScannedPages');
 assert.equal(analyzedPages[0].source, 'google-drive-ocr');
 assert.ok(analyzedPages[0].text.includes('Cao Xuân Đạt'), 'Văn bản sạch từ Google OCR phải đi qua nguyên vẹn');
 
-console.log('✅ Tất cả 10/10 kịch bản kiểm thử Cổng Nạp Mọi File Thông Minh + Google Drive OCR siêu chuẩn đều ĐẠT!');
+// 11. Kiểm thử Google Drive Pre-OCR 1 lần trên ảnh không có tên rõ ràng (IMG_9999.jpg) -> tự nhận Giấy nghỉ phép + khớp MNV CHKN + tự lưu thư mục Giay_NghiPhep
+let archivedCategory = '';
+let archivedFileId = '';
+sandbox.callDriveBridge = async (action, payload) => {
+  if (action === 'uploadToInbox') {
+    return {
+      ok: true,
+      id: 'drv_img_999',
+      item: {
+        id: 'drv_img_999',
+        ocrOk: true,
+        method: 'drive_ocr_vi',
+        text: 'ĐƠN XIN NGHỈ PHÉP NĂM\nHọ và tên: Nguyễn Thanh Quý (MNV: 009860)\nXin nghỉ phép từ ngày 15/07/2026 đến ngày 17/07/2026.'
+      }
+    };
+  }
+  if (action === 'archiveClassifiedFile') {
+    archivedCategory = payload.category;
+    archivedFileId = payload.fileId;
+    return { ok: true, folderName: '06_KhoTaiLieu_TuPhanLoai/Giay_NghiPhep' };
+  }
+  return { ok: true };
+};
+
+const preOcrItem = await sandbox.inspectFileForIntake({
+  name: 'IMG_9999.jpg',
+  type: 'image/jpeg',
+  size: 12345,
+  arrayBuffer: async () => new Uint8Array([255, 216, 255]).buffer
+});
+assert.equal(preOcrItem.usedPreOcr, true, 'Ảnh tài liệu phải tự chạy Google Drive Pre-OCR 1 lần');
+assert.equal(preOcrItem.type, 'leave_slip', 'Từ nội dung Pre-OCR phải tự nhận đúng là Giấy nghỉ phép dù tên file là IMG_9999.jpg');
+assert.equal(preOcrItem.chknMatches.length, 1, 'Phải tự khớp được nhân sự Đội CHKN Đà Nẵng theo MNV/Tên');
+assert.equal(preOcrItem.chknMatches[0].name, 'Nguyễn Thanh Quý');
+
+vm.runInContext('universalIntakeQueue = [preOcrItem];', Object.assign(sandbox, { preOcrItem }));
+const arcExec = await sandbox.executeUniversalIntakeQueue();
+assert.equal(arcExec.ok, true);
+assert.equal(archivedCategory, 'leave_slip', 'Phải tự lưu bản gốc vào thư mục phân loại leave_slip (Giay_NghiPhep)');
+assert.equal(archivedFileId, 'drv_img_999', 'Phải di chuyển đúng fileId đã Pre-OCR thay vì tải lên 2 lần');
+
+console.log('✅ Tất cả 11/11 kịch bản kiểm thử Cổng Nạp 1 Ô Duy Nhất + Google Drive Pre-OCR + Lưu Thư Mục Tự Phân Loại đều ĐẠT!');

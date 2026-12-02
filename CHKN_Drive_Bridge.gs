@@ -21,14 +21,24 @@
 
 const SECRET_PIN = 'CHKN2026'; // <-- ĐỔI MÃ PIN BÍ MẬT CỦA RIÊNG BẠN TẠI ĐÂY
 const ROOT_FOLDER_NAME = 'CHKN_QuanTri_DuLieu';
-const BRIDGE_VERSION = '2.1';
+const BRIDGE_VERSION = '2.2';
 
 const SUBFOLDERS = {
   sync: '01_DongBo_HeThong',
   backup: '02_SaoLuu_DinhKy',
   schedExport: '03_Xuat_LichTruc_ChamCong',
   hrExport: '04_Xuat_HoSo_DaoTao',
-  inbox: '05_HopThu_QuyetDinh_DaoTao'
+  inbox: '05_HopThu_QuyetDinh_DaoTao',
+  archiveRoot: '06_KhoTaiLieu_TuPhanLoai'
+};
+
+const ARCHIVE_SUBFOLDERS = {
+  training_decision: 'QuyetDinh_DaoTao',
+  leave_slip: 'Giay_NghiPhep',
+  schedule: 'Lich_Truc',
+  personal_info: 'ThongTin_CaNhan',
+  equipment: 'ThietBi_PCCC',
+  other: 'TaiLieu_Khac'
 };
 
 const CORE_FILENAME = 'CHKN_Core_Latest.json';
@@ -962,6 +972,53 @@ function doPost(e) {
     if (action === 'sendEmailBackupNow') {
       const res = sendEmailBackupCore(dirs, 'manual', req.recipients, req.includeMedia, actorLabel, actorId);
       return jsonOut(res);
+    }
+
+    if (action === 'archiveClassifiedFile') {
+      const catKey = ARCHIVE_SUBFOLDERS[String(req.category || '')] ? String(req.category) : 'other';
+      const archiveRoot = getOrCreateFolder(dirs.root, SUBFOLDERS.archiveRoot);
+      const targetFolderName = ARCHIVE_SUBFOLDERS[catKey];
+      const targetFolder = getOrCreateFolder(archiveRoot, targetFolderName);
+      let finalFile = null;
+
+      if (req.fileId) {
+        const existingFile = DriveApp.getFileById(String(req.fileId));
+        try {
+          existingFile.moveTo(targetFolder);
+        } catch (mvErr) {
+          targetFolder.addFile(existingFile);
+          try { dirs.inbox.removeFile(existingFile); } catch (_) {}
+        }
+        finalFile = existingFile;
+        // Làm sạch khỏi hàng chờ Inbox để không báo lại là file mới
+        try { scanInboxTrigger(false); } catch (_) {}
+      } else if (req.base64) {
+        const fileName = String(req.fileName || ('TaiLieu_' + Date.now()));
+        const mimeType = String(req.mimeType || 'application/octet-stream');
+        const bytes = Utilities.base64Decode(String(req.base64));
+        const blob = Utilities.newBlob(bytes, mimeType, fileName);
+        finalFile = targetFolder.createFile(blob);
+      } else {
+        return jsonOut({ ok: false, error: 'Thiếu fileId hoặc base64 để phân loại lưu trữ.' });
+      }
+
+      appendAuditLog(
+        dirs,
+        'archive_file',
+        'Lưu "' + finalFile.getName() + '" vào ' + SUBFOLDERS.archiveRoot + '/' + targetFolderName,
+        actorLabel,
+        actorId
+      );
+      return jsonOut({
+        ok: true,
+        bridgeVersion: BRIDGE_VERSION,
+        category: catKey,
+        folderName: SUBFOLDERS.archiveRoot + '/' + targetFolderName,
+        folderUrl: targetFolder.getUrl(),
+        fileId: finalFile.getId(),
+        fileName: finalFile.getName(),
+        fileUrl: finalFile.getUrl()
+      });
     }
 
     return jsonOut({ ok: false, error: 'Lệnh không hợp lệ: ' + action });
