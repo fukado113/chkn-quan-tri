@@ -1,5 +1,5 @@
 {
-  "version": "2.8.4",
-  "build": "2026-12-02.1",
-  "notes": "Gỡ mục đồ họa 2D ở Tab 10 & tạo phân hệ tách riêng 11. Sổ Tổng kết Phép năm & Trực tăng cường"
+  "version": "2.8.5",
+  "build": "2026-12-02.2",
+  "notes": "Sửa đọc lịch trực file Word ở Tab 11, thêm Up Giấy Phép tự nhận diện Tổ & liên kết chia lịch trực tự động (tách riêng 100%)"
 }

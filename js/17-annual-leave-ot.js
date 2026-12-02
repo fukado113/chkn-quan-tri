@@ -265,6 +265,36 @@ function captureCurrentScheduleToAnnualLedger() {
   return { addedLv, addedOt };
 }
 
+function anResolveStaffByName(rawName) {
+  const n = anNorm(rawName);
+  if (!n) return null;
+  const list = (typeof state !== 'undefined' && Array.isArray(state.staff)) ? state.staff : [];
+  for (const p of list) {
+    if (p && p.name && anNorm(p.name) === n) return p;
+  }
+  for (const p of list) {
+    if (!p || !p.name) continue;
+    const pn = anNorm(p.name);
+    if (pn.endsWith(' ' + n) || n.endsWith(' ' + pn)) return p;
+  }
+  return null;
+}
+
+function anDetectMainShiftTeam(presentEntries) {
+  const counts = new Map();
+  for (const en of presentEntries) {
+    const p = anResolveStaffByName(en.name);
+    if (p && p.team >= 1 && p.team <= 4) {
+      counts.set(p.team, (counts.get(p.team) || 0) + 1);
+    }
+  }
+  let bestTeam = 0, bestCnt = 0;
+  for (const [t, c] of counts.entries()) {
+    if (c > bestCnt) { bestTeam = t; bestCnt = c; }
+  }
+  return bestCnt >= 2 ? bestTeam : 0;
+}
+
 async function importExternalScheduleToAnnualLedger(file) {
   if (!file) return;
   if (typeof parseExternalScheduleDoc !== 'function') {
@@ -272,36 +302,29 @@ async function importExternalScheduleToAnnualLedger(file) {
     return;
   }
   try {
+    // Lưu ý: parseExternalScheduleDoc trả về trực tiếp MẢNG [{ dn, iso, ngay, dem, raca, khac }]
     const parsed = await parseExternalScheduleDoc(file);
-    if (!parsed || !Array.isArray(parsed.days) || !parsed.days.length) {
-      alert('Không đọc được ngày lịch trực nào từ tệp này. Hãy kiểm tra định dạng bảng lịch trực.');
+    const days = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.days) ? parsed.days : []);
+    if (!days.length) {
+      alert('Không đọc được ngày lịch trực nào từ tệp Word/Excel này. Hãy kiểm tra file có bảng chứa cột "Ca ngày" và "Ca đêm".');
       return;
     }
-
-    const staffByNorm = new Map();
-    if (typeof state !== 'undefined' && Array.isArray(state.staff)) {
-      state.staff.forEach(p => { if (p && p.name) staffByNorm.set(anNorm(p.name), p); });
-    }
-    const resolvePerson = rawName => {
-      const n = anNorm(rawName);
-      if (staffByNorm.has(n)) return staffByNorm.get(n);
-      for (const [k, p] of staffByNorm.entries()) {
-        if (k.endsWith(' ' + n) || n.endsWith(' ' + k)) return p;
-      }
-      return null;
-    };
 
     const newLeaves = [];
     const newOts = [];
     const srcLabel = `File: ${file.name}`;
 
-    for (const d of parsed.days) {
+    for (const d of days) {
       if (!d || !d.iso) continue;
-      // 1. Trích xuất phép từ cột Khác / Ghi chú
-      if (typeof parseLeaveNoteEntries === 'function' && d.khac) {
-        const lvs = parseLeaveNoteEntries(d.khac) || [];
+      const dayTxt = d.ngay || d.day || '';
+      const nightTxt = d.dem || d.night || '';
+      const noteTxt = d.khac || '';
+
+      // 1. Trích xuất phép từ cột Khác / Ghi chú (hỗ trợ chuẩn định dạng file Word lịch trực)
+      if (typeof parseLeaveNoteEntries === 'function' && noteTxt) {
+        const lvs = parseLeaveNoteEntries(noteTxt) || [];
         for (const lv of lvs) {
-          const p = lv.pid && typeof state !== 'undefined' ? (state.staff.find(x => x.id === lv.pid) || resolvePerson(lv.name)) : resolvePerson(lv.name);
+          const p = anResolveStaffByName(lv.name);
           const nm = p ? p.name : anClean(lv.name || '');
           if (!nm) continue;
           newLeaves.push({
@@ -317,41 +340,409 @@ async function importExternalScheduleToAnnualLedger(file) {
         }
       }
 
-      // 2. Trích xuất người trực tăng cường (TC) từ Ca Ngày & Ca Đêm
-      const scanShift = (cellText, shiftName) => {
+      // 2. Quét Ca Ngày & Ca Đêm: lấy cả người vắng (F/OM/CT...) và người trực tăng cường (TC hoặc trực chéo tổ)
+      const scanShiftText = (cellText, shiftName) => {
         if (!cellText || typeof parseShiftCellEntries !== 'function') return;
-        const entries = parseShiftCellEntries(cellText) || [];
-        for (const en of entries) {
-          if (!en || !en.isSub) continue;
-          const p = en.pid && typeof state !== 'undefined' ? (state.staff.find(x => x.id === en.pid) || resolvePerson(en.name)) : resolvePerson(en.name);
-          const nm = p ? p.name : anClean(en.name || '');
+        const parsedCell = parseShiftCellEntries(cellText) || { present: [], absent: [] };
+        const present = Array.isArray(parsedCell.present) ? parsedCell.present : [];
+        const absent = Array.isArray(parsedCell.absent) ? parsedCell.absent : [];
+
+        // Người ghi vắng trực tiếp trong ô ca
+        for (const ab of absent) {
+          const p = anResolveStaffByName(ab.name);
+          const nm = p ? p.name : anClean(ab.name || '');
           if (!nm) continue;
-          newOts.push({
+          newLeaves.push({
             date: d.iso,
-            shift: shiftName,
-            rName: nm,
-            rMnv: p ? (p.code || '') : '',
-            rTeam: p ? (p.team || 0) : 0,
-            aName: anClean(en.replacesName || ''),
-            why: 'Tăng cường (từ lịch tải lên)',
+            pid: p ? p.id : '',
+            mnv: p ? (p.code || '') : '',
+            name: nm,
+            team: p ? (p.team || 0) : 0,
+            code: ab.absCode || 'F',
+            doc: '',
             source: srcLabel
           });
         }
+
+        // Xác định tổ chính của ca để nhận diện tự động người trực tăng cường từ tổ khác
+        const mainTeam = anDetectMainShiftTeam(present);
+        const rawLines = String(cellText).split(/\r?\n/);
+
+        for (const en of present) {
+          const p = anResolveStaffByName(en.name);
+          const nm = p ? p.name : anClean(en.name || '');
+          if (!nm) continue;
+          const matchingLine = rawLines.find(l => anNorm(l).includes(anNorm(en.name))) || '';
+          const hasTcTag = /(?:\(\s*tc\s*\)|\[\s*tc\s*\]|\bt[ăa]ng\s*c[ươu][ờo]ng\b|\btr[ựư]c\s*thay\b|\btc\b)/i.test(matchingLine);
+          const isCrossTeam = !!(mainTeam && p && p.team >= 1 && p.team <= 4 && p.team !== mainTeam);
+          if (hasTcTag || isCrossTeam) {
+            newOts.push({
+              date: d.iso,
+              shift: shiftName,
+              rName: nm,
+              rMnv: p ? (p.code || '') : '',
+              rTeam: p ? (p.team || 0) : 0,
+              aName: '',
+              why: hasTcTag ? 'Tăng cường (ghi TC trên lịch)' : `Tăng cường cho Tổ ${mainTeam}`,
+              source: srcLabel
+            });
+          }
+        }
       };
-      scanShift(d.day, 'Ngày');
-      scanShift(d.night, 'Đêm');
+
+      scanShiftText(dayTxt, 'Ngày');
+      scanShiftText(nightTxt, 'Đêm');
+
+      // 3. Quét thêm dòng ghi chú tăng cường dạng "TC: Nguyễn A thay Trần B" trong cột Ghi chú
+      if (noteTxt) {
+        for (const line of String(noteTxt).split(/\r?\n/)) {
+          const mTc = /(?:t[ăa]ng\s*c[ươu][ờo]ng|\btc\b)[^:;\n]*[:\-–]?\s*([^\(\n]+?)\s+(?:thay(?:\s*cho)?|→|->)\s+([^\(\n,;]+)/i.exec(line);
+          if (mTc) {
+            const rp = anResolveStaffByName(mTc[1]);
+            const ap = anResolveStaffByName(mTc[2]);
+            const rName = rp ? rp.name : anClean(mTc[1]);
+            const aName = ap ? ap.name : anClean(mTc[2]);
+            if (rName) {
+              newOts.push({
+                date: d.iso,
+                shift: /đ[êe]m/i.test(line) ? 'Đêm' : 'Ngày',
+                rName,
+                rMnv: rp ? (rp.code || '') : '',
+                rTeam: rp ? (rp.team || 0) : 0,
+                aName,
+                why: 'Tăng cường (từ ghi chú lịch)',
+                source: srcLabel
+              });
+            }
+          }
+        }
+      }
     }
 
-    if (parsed.days[0] && parsed.days[0].iso) {
-      annualSelectedYear = Number(parsed.days[0].iso.slice(0, 4)) || annualSelectedYear;
+    if (days[0] && days[0].iso) {
+      annualSelectedYear = Number(days[0].iso.slice(0, 4)) || annualSelectedYear;
     }
     const { addedLv, addedOt } = mergeIntoAnnualLedger(newLeaves, newOts);
     renderAnnualTab();
     if (typeof showToast === 'function') {
-      showToast(`📥 Đã đọc "${file.name}" vào Sổ Năm ${annualSelectedYear}: +${addedLv} ngày phép, +${addedOt} lượt tăng cường!`, 'ok');
+      showToast(`📥 Đã đọc ${days.length} ngày từ "${file.name}" vào Sổ Năm ${annualSelectedYear}: +${addedLv} ngày phép, +${addedOt} lượt tăng cường!`, 'ok');
     }
   } catch (err) {
     alert('Lỗi đọc file lịch trực vào Sổ Năm: ' + (err.message || err));
+  }
+}
+
+/* ==========================================================================
+   NẠP GIẤY NGHỈ PHÉP (WORD / PDF / ẢNH / EXCEL) -> TỰ NHẬN DIỆN TỔ -> CHIA LỊCH
+   ========================================================================== */
+let annualPendingSlips = [];
+
+function anParseDateToIso(dayStr, monthStr, yearStr) {
+  const d = Number(dayStr), m = Number(monthStr);
+  let y = yearStr ? Number(yearStr) : annualSelectedYear;
+  if (y < 100) y += 2000;
+  if (!d || !m || m < 1 || m > 12 || d < 1 || d > 31) return '';
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCDate() !== d) return '';
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+function parseLeaveSlipText(rawText, sourceName = '') {
+  const text = String(rawText || '').replace(/\u00a0/g, ' ');
+  const normText = anNorm(text);
+  const staffList = (typeof state !== 'undefined' && Array.isArray(state.staff))
+    ? state.staff.filter(p => p && p.active !== false)
+    : [];
+
+  // 1. Xác định loại nghỉ phép từ nội dung giấy
+  let code = 'F';
+  if (/(nghi\s*om|benh\s*vien|dieu\s*tri|\bom\b)/.test(normText)) code = 'OM';
+  else if (/(cong\s*tac|cu\s*di\s*hoc|huan\s*luyen|dao\s*tao|tap\s*huan|\bct\b)/.test(normText)) code = 'CT';
+  else if (/(thai\s*san|\bts\b)/.test(normText)) code = 'TS';
+  else if (/(khong\s*luong|\bko\b)/.test(normText)) code = 'KO';
+  else if (/(viec\s*rieng|doi\s*ca|\bdc\b)/.test(normText)) code = 'DC';
+
+  // 2. Bắt số công văn / quyết định (nếu có)
+  const docM = /(?:số|cv|qđ|giấy\s*phép)\s*[:.]?\s*([0-9]{1,5}\s*\/[A-ZĐ0-9\-]+)/i.exec(text);
+  const doc = docM ? anClean(docM[1]) : anClean(sourceName.replace(/\.[^.]+$/, ''));
+
+  // 3. Bắt khoảng ngày nghỉ ("từ ngày DD/MM/YYYY đến ngày DD/MM/YYYY" hoặc "từ DD/MM đến DD/MM/YYYY")
+  let fromIso = '', toIso = '';
+  const rangeRx = /t[ừu]\s*(?:ng[àa]y\s*)?(\d{1,2})\s*[\/\-\.]\s*(\d{1,2})(?:\s*[\/\-\.]\s*(\d{2,4}))?\s*(?:đ[ếe]n|t[ớo]i|[-–—])\s*(?:h[ếe]t\s*)?(?:ng[àa]y\s*)?(\d{1,2})\s*[\/\-\.]\s*(\d{1,2})(?:\s*[\/\-\.]\s*(\d{2,4}))?/i;
+  const rm = rangeRx.exec(text);
+  if (rm) {
+    const yrEnd = rm[6] || rm[3] || String(annualSelectedYear);
+    const yrStart = rm[3] || yrEnd;
+    fromIso = anParseDateToIso(rm[1], rm[2], yrStart);
+    toIso = anParseDateToIso(rm[4], rm[5], yrEnd);
+  } else {
+    const singleRx = /ng[àa]y\s*(\d{1,2})\s*[\/\-\.]\s*(\d{1,2})\s*[\/\-\.]\s*(\d{2,4})/i;
+    const sm = singleRx.exec(text);
+    if (sm) {
+      fromIso = anParseDateToIso(sm[1], sm[2], sm[3]);
+      toIso = fromIso;
+    }
+  }
+
+  // 4. Tìm tất cả nhân sự Đội CHKN có tên hoặc MNV xuất hiện trong giấy phép
+  const matchedStaff = [];
+  const seenIds = new Set();
+  for (const p of staffList) {
+    const pn = anNorm(p.name);
+    const mnv = anClean(p.code || '').replace(/^0+/, '');
+    const hitName = pn && pn.length >= 5 && normText.includes(pn);
+    const hitMnv = mnv && mnv.length >= 4 && new RegExp(`\\b0*${mnv}\\b`).test(text);
+    if ((hitName || hitMnv) && !seenIds.has(p.id)) {
+      seenIds.add(p.id);
+      matchedStaff.push(p);
+    }
+  }
+
+  return matchedStaff.map(p => ({
+    checked: true,
+    pid: p.id,
+    mnv: p.code || '',
+    name: p.name,
+    team: p.team || 0,
+    code,
+    from: fromIso || (typeof todayIso !== 'undefined' ? todayIso : new Date().toISOString().slice(0, 10)),
+    to: toIso || fromIso || (typeof todayIso !== 'undefined' ? todayIso : new Date().toISOString().slice(0, 10)),
+    doc,
+    source: `Giấy phép: ${sourceName}`
+  }));
+}
+
+async function extractTextFromAnySlipFile(file) {
+  const lower = String(file.name || '').toLowerCase();
+  if (lower.endsWith('.docx')) {
+    const JSZipLib = typeof ensureLib === 'function' ? await ensureLib('JSZip') : window.JSZip;
+    if (!JSZipLib) throw new Error('Chưa tải được thư viện đọc Word (JSZip).');
+    const zip = await JSZipLib.loadAsync(await file.arrayBuffer());
+    const xml = await zip.file('word/document.xml')?.async('string');
+    if (!xml) return '';
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    return Array.from(doc.getElementsByTagName('w:p')).map(p =>
+      Array.from(p.getElementsByTagName('w:t')).map(t => t.textContent || '').join('')
+    ).join('\n');
+  }
+  if (lower.endsWith('.xlsx') || lower.endsWith('.xls') || lower.endsWith('.csv')) {
+    const XLSXLib = typeof ensureLib === 'function' ? await ensureLib('XLSX') : window.XLSX;
+    if (!XLSXLib) throw new Error('Chưa tải được thư viện đọc Excel (XLSX).');
+    const wb = XLSXLib.read(await file.arrayBuffer(), { type: 'array' });
+    return wb.SheetNames.map(s => XLSXLib.utils.sheet_to_csv(wb.Sheets[s])).join('\n');
+  }
+  if (lower.endsWith('.pdf')) {
+    const pdfLib = typeof ensureLib === 'function' ? await ensureLib('pdfjsLib') : window.pdfjsLib;
+    if (!pdfLib) throw new Error('Chưa tải được thư viện đọc PDF.');
+    const pdf = await pdfLib.getDocument({ data: await file.arrayBuffer() }).promise;
+    let txt = '';
+    for (let i = 1; i <= Math.min(pdf.numPages, 5); i++) {
+      const page = await pdf.getPage(i);
+      const tc = await page.getTextContent();
+      txt += tc.items.map(it => it.str || '').join(' ') + '\n';
+    }
+    if (txt.trim().length < 20 && typeof ensureLib === 'function') {
+      const Tess = await ensureLib('Tesseract');
+      if (Tess) {
+        const page = await pdf.getPage(1);
+        const vp = page.getViewport({ scale: 2 });
+        const cvs = document.createElement('canvas');
+        cvs.width = vp.width; cvs.height = vp.height;
+        await page.render({ canvasContext: cvs.getContext('2d'), viewport: vp }).promise;
+        const r = await Tess.recognize(cvs, 'vie');
+        txt = (r && r.data && r.data.text) ? r.data.text : txt;
+      }
+    }
+    return txt;
+  }
+  if (/\.(png|jpe?g|webp|bmp)$/i.test(lower)) {
+    const Tess = typeof ensureLib === 'function' ? await ensureLib('Tesseract') : window.Tesseract;
+    if (!Tess) throw new Error('Chưa tải được bộ OCR ảnh (Tesseract).');
+    const r = await Tess.recognize(file, 'vie');
+    return (r && r.data && r.data.text) ? r.data.text : '';
+  }
+  return file.text();
+}
+
+async function importLeaveSlipToAnnualAndSchedule(fileList) {
+  const files = Array.from(fileList || []);
+  if (!files.length) return;
+  const box = document.getElementById('annualSlipPreviewBox');
+  if (box) {
+    box.hidden = false;
+    box.innerHTML = '<div class="msg info small">⏳ Đang đọc giấy nghỉ phép &amp; tự nhận diện nhân sự, Tổ trực, ngày nghỉ…</div>';
+  }
+  const found = [];
+  const errors = [];
+  for (const f of files) {
+    try {
+      const txt = await extractTextFromAnySlipFile(f);
+      const slips = parseLeaveSlipText(txt, f.name);
+      found.push(...slips);
+    } catch (err) {
+      errors.push(`${f.name}: ${err.message || err}`);
+    }
+  }
+  annualPendingSlips = found;
+  renderAnnualSlipPreview(errors);
+}
+
+function renderAnnualSlipPreview(errors = []) {
+  const box = document.getElementById('annualSlipPreviewBox');
+  if (!box) return;
+  if (!annualPendingSlips.length) {
+    box.hidden = false;
+    box.innerHTML = `<div class="msg warn small">⚠️ Chưa nhận diện được nhân sự thuộc Đội CHKN trong giấy phép vừa tải.${errors.length ? '<br>' + esc(errors.join(' · ')) : ' Hãy đảm bảo danh sách nhân sự ở Tab 1 đã nạp và giấy phép có rõ Họ tên + ngày nghỉ (DD/MM/YYYY).'} <button type="button" class="btn sm ghost" onclick="clearAnnualSlipPreview()">Đóng</button></div>`;
+    return;
+  }
+
+  const rowsHtml = annualPendingSlips.map((s, i) => {
+    const teamLbl = s.team === 5 ? 'Hành chính' : (s.team ? `Tổ ${s.team}` : 'Chưa phân tổ');
+    const daysCnt = anExpandDates(s.from, s.to).length;
+    return `
+      <tr>
+        <td style="text-align:center"><input type="checkbox" ${s.checked ? 'checked' : ''} onchange="annualPendingSlips[${i}].checked=this.checked" /></td>
+        <td><b>${esc(s.name)}</b><div class="small muted">${esc(s.mnv)}</div></td>
+        <td style="white-space:nowrap"><span class="pill teal">${esc(teamLbl)}</span></td>
+        <td>
+          <select onchange="annualPendingSlips[${i}].code=this.value" style="min-width:68px">
+            ${['F','OM','CT','TS','DC','KO'].map(c => `<option value="${c}" ${s.code===c?'selected':''}>${c}</option>`).join('')}
+          </select>
+        </td>
+        <td><input type="date" value="${esc(s.from)}" onchange="annualPendingSlips[${i}].from=this.value;renderAnnualSlipPreview()" /></td>
+        <td><input type="date" value="${esc(s.to)}" onchange="annualPendingSlips[${i}].to=this.value;renderAnnualSlipPreview()" /></td>
+        <td style="white-space:nowrap"><b>${daysCnt} ngày</b></td>
+      </tr>
+    `;
+  }).join('');
+
+  box.hidden = false;
+  box.innerHTML = `
+    <div class="panel-band" style="border:1px solid var(--teal);margin-top:10px">
+      <div class="row center between" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <b>📄 Đã nhận diện ${annualPendingSlips.length} đơn nghỉ phép &amp; tự khớp Tổ trực:</b>
+        <div class="row center" style="gap:6px;flex-wrap:wrap">
+          <button type="button" class="btn sm" onclick="commitAnnualSlips(false)">✅ Chỉ lưu vào Sổ Phép Năm</button>
+          <button type="button" class="btn sm teal" onclick="commitAnnualSlips(true)">⚡ Lưu Sổ Năm + Tự động Chia Lịch trực luôn</button>
+          <button type="button" class="btn sm ghost" onclick="clearAnnualSlipPreview()">✕ Hủy</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:36px">Chọn</th>
+              <th>Nhân sự Đội CHKN</th>
+              <th>Tổ (Tự nhận diện)</th>
+              <th>Loại</th>
+              <th>Từ ngày</th>
+              <th>Đến ngày</th>
+              <th>Số ngày</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function clearAnnualSlipPreview() {
+  annualPendingSlips = [];
+  const box = document.getElementById('annualSlipPreviewBox');
+  if (box) { box.hidden = true; box.innerHTML = ''; }
+}
+
+function commitAnnualSlips(alsoUpdateSchedule = false) {
+  const chosen = annualPendingSlips.filter(s => s.checked && s.from && s.to);
+  if (!chosen.length) {
+    if (typeof showToast === 'function') showToast('Chưa chọn đợt phép hợp lệ nào.', 'warn');
+    return;
+  }
+
+  const newLeaves = [];
+  for (const s of chosen) {
+    for (const iso of anExpandDates(s.from, s.to)) {
+      newLeaves.push({
+        date: iso, pid: s.pid, mnv: s.mnv, name: s.name, team: s.team,
+        code: s.code, doc: s.doc, source: s.source
+      });
+    }
+  }
+  if (chosen[0].from) annualSelectedYear = Number(chosen[0].from.slice(0, 4)) || annualSelectedYear;
+  const { addedLv } = mergeIntoAnnualLedger(newLeaves, []);
+
+  let schedMsg = '';
+  if (alsoUpdateSchedule && typeof state !== 'undefined' && Array.isArray(state.leaves)) {
+    let pushedToSched = 0;
+    for (const s of chosen) {
+      if (!s.pid) continue;
+      const dup = state.leaves.some(x => x.pid === s.pid && x.code === s.code && x.from === s.from && x.to === s.to);
+      if (!dup) {
+        const nextId = typeof uid === 'function' ? uid() : Date.now();
+        state.leaves.push({ id: nextId, pid: s.pid, code: s.code, from: s.from, to: s.to, doc: s.doc || '' });
+        pushedToSched++;
+      }
+    }
+    if (typeof generateSchedule === 'function') generateSchedule(true);
+    if (typeof saveState === 'function') saveState();
+    if (typeof renderAll === 'function') renderAll();
+    // Đồng bộ lại các lượt tăng cường vừa tự chia ngược vào Sổ Năm
+    const { addedOt } = captureCurrentScheduleToAnnualLedger();
+    schedMsg = ` · Đã gắn ${pushedToSched} đợt phép vào Lịch trực & tự chia lại lịch (+${addedOt} lượt tăng cường)!`;
+  }
+
+  clearAnnualSlipPreview();
+  renderAnnualTab();
+  if (typeof showToast === 'function') {
+    showToast(`✅ Đã lưu +${addedLv} ngày phép vào Sổ Năm ${annualSelectedYear}${schedMsg}`, 'ok');
+  }
+}
+
+function syncAnnualLeavesToActiveSchedule() {
+  if (typeof state === 'undefined' || !Array.isArray(state.staff) || !state.staff.length) {
+    if (typeof showToast === 'function') showToast('Chưa có danh sách nhân sự ở Tab 1 để chia lịch.', 'warn');
+    return;
+  }
+  const yr = Number(annualSelectedYear);
+  const startIso = (state.config && state.config.schedStart) ? state.config.schedStart : `${yr}-01-01`;
+  const daysNum = (state.config && Number(state.config.schedDays)) ? Number(state.config.schedDays) : 30;
+  const startDates = anExpandDates(startIso, `${yr}-12-31`).slice(0, daysNum);
+  const endIso = startDates[startDates.length - 1] || startIso;
+
+  const relevant = annualLedger.leaveEntries.filter(x => x.date >= startIso && x.date <= endIso);
+  if (!relevant.length) {
+    if (typeof showToast === 'function') showToast(`Không có ngày phép nào trong Sổ Năm nằm trong kỳ lịch hiện tại (${anFmtDMY(startIso)} – ${anFmtDMY(endIso)}).`, 'warn');
+    return;
+  }
+
+  // Gom ngày liên tiếp theo (nhân sự + mã nghỉ) rồi gắn vào state.leaves
+  const grouped = new Map();
+  for (const lv of relevant) {
+    const p = anResolveStaffByName(lv.name);
+    if (!p) continue;
+    const k = `${p.id}|${lv.code}`;
+    if (!grouped.has(k)) grouped.set(k, { pid: p.id, code: lv.code, dates: [], doc: lv.doc || '' });
+    grouped.get(k).dates.push(lv.date);
+  }
+
+  let addedToSched = 0;
+  for (const g of grouped.values()) {
+    for (const r of anGroupConsecutiveDates(g.dates)) {
+      const dup = state.leaves.some(x => x.pid === g.pid && x.code === g.code && x.from === r.from && x.to === r.to);
+      if (!dup) {
+        state.leaves.push({ id: typeof uid === 'function' ? uid() : Date.now(), pid: g.pid, code: g.code, from: r.from, to: r.to, doc: g.doc });
+        addedToSched++;
+      }
+    }
+  }
+
+  if (typeof generateSchedule === 'function') generateSchedule(true);
+  if (typeof saveState === 'function') saveState();
+  if (typeof renderAll === 'function') renderAll();
+  captureCurrentScheduleToAnnualLedger();
+  if (typeof showToast === 'function') {
+    showToast(`🔄 Đã đồng bộ ${addedToSched} đợt phép từ Sổ Năm sang Lịch trực (${anFmtDM(startIso)}–${anFmtDM(endIso)}) & chia lại lịch!`, 'ok');
   }
 }
 

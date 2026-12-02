@@ -66,4 +66,43 @@ assert.equal(p2.otTotal, 1);
 assert.equal(p2.otDay, 1);
 assert.equal(p2.otNight, 0);
 
-console.log('✅ Tất cả 3/3 kịch bản kiểm thử Sổ Tổng kết Phép & Tăng cường Năm (Tab 11) đều ĐẠT!');
+// 4. Đọc giấy nghỉ phép -> Tự nhận diện đúng Tổ 4, khoảng ngày 10/05–12/05/2026 & tự gắn vào state.leaves + chia lịch
+let genCalled = 0;
+sandbox.generateSchedule = () => { genCalled++; };
+sandbox.uid = () => 999;
+const slips = sandbox.parseLeaveSlipText(
+  'ĐƠN XIN NGHỈ PHÉP NĂM\nHọ và tên: Nguyễn Thanh Quý (MNV: 009860)\nXin nghỉ phép từ ngày 10/05/2026 đến ngày 12/05/2026.\nSố: 125/GP-CHKN',
+  'DonPhep_Quy.pdf'
+);
+assert.equal(slips.length, 1, 'Phải nhận diện đúng 1 nhân sự Đội CHKN trong đơn phép');
+assert.equal(slips[0].team, 4, 'Phải tự biết Nguyễn Thanh Quý thuộc Tổ 4');
+assert.equal(slips[0].code, 'F');
+assert.equal(slips[0].from, '2026-05-10');
+assert.equal(slips[0].to, '2026-05-12');
+
+vm.runInContext(`annualPendingSlips = ${JSON.stringify(slips)}; commitAnnualSlips(true);`, sandbox);
+assert.equal(genCalled, 1, 'Phải tự động gọi generateSchedule(true) khi bấm Lưu + Chia lịch');
+assert.ok(sandbox.state.leaves.some(l => l.pid === 1 && l.from === '2026-05-10' && l.to === '2026-05-12'), 'Phải tự gắn đợt phép vào state.leaves');
+
+const summaryAfter = sandbox.buildAnnualSummaryData(2026);
+const p1After = summaryAfter.rows.find(r => r.name === 'Nguyễn Thanh Quý');
+assert.equal(p1After.fUsed, 6, 'Tổng phép F phải tăng từ 3 lên 6 ngày');
+assert.equal(p1After.fRemain, 6);
+
+// 5. Đọc file Word lịch trực (parseExternalScheduleDoc trả về mảng [{ iso, ngay, dem, khac }])
+sandbox.parseExternalScheduleDoc = async () => ([
+  {
+    iso: '2026-06-01',
+    ngay: 'Nguyễn Bội (TC)\nNguyễn Thanh Quý',
+    dem: '',
+    khac: 'Nghỉ phép: Nguyễn Thanh Quý'
+  }
+]);
+sandbox.parseLeaveNoteEntries = () => ([{ name: 'Nguyễn Thanh Quý', code: 'F', doc: '' }]);
+sandbox.parseShiftCellEntries = () => ({ present: [{ name: 'Nguyễn Bội' }, { name: 'Nguyễn Thanh Quý' }], absent: [] });
+await sandbox.importExternalScheduleToAnnualLedger({ name: 'LichTruc_T6_2026.docx' });
+const summaryWord = sandbox.buildAnnualSummaryData(2026);
+assert.equal(summaryWord.rows.find(r => r.name === 'Nguyễn Thanh Quý').fUsed, 7, 'Phải đọc thêm được ngày phép 01/06 từ file Word');
+assert.equal(summaryWord.rows.find(r => r.name === 'Nguyễn Bội').otTotal, 2, 'Phải đọc thêm được lượt TC 01/06 từ file Word');
+
+console.log('✅ Tất cả 5/5 kịch bản kiểm thử Sổ Năm + Đọc Lịch Word + Up Giấy Phép Tự Chia Lịch (Tab 11) đều ĐẠT!');
