@@ -1,5 +1,5 @@
 {
-  "version": "2.9.5",
-  "build": "2026-12-02.11",
-  "notes": "Sửa triệt để lệch trang PDF bằng neo INLINE_IMAGE 1-1 trên Bridge v2.4 + bỏ cắt giữa trang + cảnh báo dòng Giáo viên"
+  "version": "2.9.6",
+  "build": "2026-12-02.12",
+  "notes": "Phương án 1: Chụp ảnh từng trang PDF -> Google Drive OCR từng trang song song (Bridge v2.5 ocrImageTemp) -> Show thẳng ảnh chụp 1-1 chuẩn 100%"
 }

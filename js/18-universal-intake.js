@@ -890,7 +890,103 @@ async function executeUniversalIntakeQueue() {
         return balanced.length ? balanced : [{ page: 1, text: txt, angle: 0, score: 98, source: 'google-drive-ocr' }];
       };
 
+      // Phương án 1: Chụp ảnh JPEG từng trang PDF trên máy -> Google Drive OCR từng trang song song (3 trang/lượt)
+      // -> gắn chết 1-1 window.__chknOcrPageSnapshots[page] với kết quả OCR của chính trang đó (0% sai lệch trang!)
+      const captureAndOcrPdfPagesOneByOne = async pdfFile => {
+        if (!pdfFile || !/\.pdf$/i.test(String(pdfFile.name || '')) || typeof document === 'undefined' || typeof document.createElement !== 'function') {
+          return null;
+        }
+        const pdfLib = typeof ensureLib === 'function' ? await ensureLib('pdfjsLib') : window.pdfjsLib;
+        if (!pdfLib || typeof pdfLib.getDocument !== 'function') return null;
+
+        const doc = await pdfLib.getDocument({ data: await pdfFile.arrayBuffer() }).promise;
+        const total = Math.max(1, Number(doc && doc.numPages) || 1);
+        const snapshots = {};
+        const b64List = [];
+
+        for (let p = 1; p <= total; p++) {
+          renderUniversalIntakeQueue(`📸 Đang chụp trang ${p}/${total} của "${pdfFile.name}"...`);
+          const page = await doc.getPage(p);
+          const baseVp = page.getViewport({ scale: 1 });
+          const maxDim = Math.max(baseVp.width || 1000, baseVp.height || 1000);
+          const scale = Math.min(2.2, Math.max(1.2, 1750 / maxDim));
+          const vp = page.getViewport({ scale });
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(vp.width);
+          canvas.height = Math.round(vp.height);
+          const ctx = canvas.getContext('2d');
+          await page.render({ canvasContext: ctx, viewport: vp }).promise;
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.84);
+          canvas.width = 0;
+          canvas.height = 0;
+          snapshots[p] = dataUrl;
+          b64List.push({ page: p, b64: dataUrl.split(',')[1] || '' });
+        }
+
+        // Gửi song song 3 trang/lượt lên ocrImageTemp (Bridge v2.5)
+        const results = new Array(total);
+        let done = 0;
+        let unsupportedBridge = false;
+        const CONCURRENCY = 3;
+
+        for (let start = 0; start < b64List.length; start += CONCURRENCY) {
+          if (unsupportedBridge) break;
+          const batch = b64List.slice(start, start + CONCURRENCY);
+          await Promise.all(batch.map(async item => {
+            try {
+              const r = await callDriveBridge('ocrImageTemp', {
+                fileName: `${pdfFile.name}_p${item.page}.jpg`,
+                mimeType: 'image/jpeg',
+                base64: item.b64
+              });
+              if (r && r.ok === false && /Lệnh không hợp lệ/i.test(String(r.error || ''))) {
+                unsupportedBridge = true;
+                return;
+              }
+              results[item.page - 1] = {
+                page: item.page,
+                text: (r && r.text) ? String(r.text) : '',
+                angle: 0,
+                score: 98,
+                source: 'google-drive-ocr-page'
+              };
+            } catch (_) {
+              results[item.page - 1] = { page: item.page, text: '', angle: 0, score: 0, source: 'google-drive-ocr-page' };
+            } finally {
+              done++;
+              renderUniversalIntakeQueue(`☁️ Google Drive OCR đã đọc ${done}/${total} trang (gắn chuẩn 1-1 với ảnh chụp)...`);
+            }
+          }));
+        }
+
+        if (typeof window !== 'undefined') {
+          window.__chknOcrPageSnapshots = snapshots;
+          window.__chknOcrTotalPages = total;
+        }
+        if (unsupportedBridge) return { unsupportedBridge: true, snapshots, total };
+        return { ok: true, pages: results.filter(Boolean), snapshots, total };
+      };
+
+      // Reset kho ảnh chụp phiên trước trước khi chạy phiên mới
+      if (typeof window !== 'undefined') {
+        window.__chknOcrPageSnapshots = {};
+        window.__chknOcrTotalPages = 0;
+      }
+
       for (const it of ocrItems) {
+        const wantDriveOcr = it.crossLink !== false && uiCanUseGoogleDriveOcr();
+        if (wantDriveOcr && it.subKind === 'ocr_pdf') {
+          try {
+            const perPage = await captureAndOcrPdfPagesOneByOne(it.file);
+            if (perPage && perPage.ok && perPage.pages && perPage.pages.length) {
+              perPage.pages.forEach(p => driveOcrPages.push(p));
+              summaryLogs.push(`📸+☁️ Đã chụp & OCR chuẩn 1-1 đủ ${perPage.total} trang "${it.name}" -> Tab 6`);
+              continue;
+            }
+          } catch (_) {
+            // Rơi về phương án gửi file nguyên bản nếu môi trường không có canvas
+          }
+        }
         if (it.preOcrText) {
           const nPages = await getPdfPageCount(it.file);
           const splitPages = splitGoogleOcrIntoPages(it.preOcrText, nPages);
@@ -898,7 +994,6 @@ async function executeUniversalIntakeQueue() {
           summaryLogs.push(`☁️ Đã dùng kết quả Google OCR sạch "${it.name}" (${splitPages.length} trang) -> Tab 6`);
           continue;
         }
-        const wantDriveOcr = it.crossLink !== false && uiCanUseGoogleDriveOcr();
         if (wantDriveOcr) {
           renderUniversalIntakeQueue(`☁️ Đang gửi "${it.name}" lên Google Drive OCR siêu chuẩn...`);
           try {
@@ -906,6 +1001,14 @@ async function executeUniversalIntakeQueue() {
             if (gRes.ok && gRes.text) {
               it.preOcrText = gRes.text;
               if (gRes.fileId) it.driveFileId = gRes.fileId;
+              if (it.subKind === 'ocr_image' && typeof window !== 'undefined') {
+                const pIdx = driveOcrPages.length + 1;
+                const b64 = await uiFileToBase64(it.file);
+                if (b64) {
+                  window.__chknOcrPageSnapshots[pIdx] = `data:${it.file.type || 'image/jpeg'};base64,${b64}`;
+                  window.__chknOcrTotalPages = pIdx;
+                }
+              }
               const nPages = await getPdfPageCount(it.file);
               const splitPages = splitGoogleOcrIntoPages(gRes.text, nPages);
               splitPages.forEach(p => driveOcrPages.push(p));

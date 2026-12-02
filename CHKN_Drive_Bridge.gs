@@ -21,7 +21,7 @@
 
 const SECRET_PIN = 'CHKN2026'; // <-- ĐỔI MÃ PIN BÍ MẬT CỦA RIÊNG BẠN TẠI ĐÂY
 const ROOT_FOLDER_NAME = 'CHKN_QuanTri_DuLieu';
-const BRIDGE_VERSION = '2.4';
+const BRIDGE_VERSION = '2.5';
 
 const SUBFOLDERS = {
   sync: '01_DongBo_HeThong',
@@ -983,6 +983,28 @@ function doPost(e) {
       const queue = scanInboxTrigger();
       const item = (queue.items && queue.items[created.getId()]) || null;
       return jsonOut({ ok: true, id: created.getId(), name: created.getName(), url: created.getUrl(), item: item });
+    }
+
+    // OCR nhanh 1 ảnh trang chụp từ PDF rồi xóa ngay file tạm (không làm rác Hộp thư Drive)
+    if (action === 'ocrImageTemp') {
+      const fileName = String(req.fileName || ('__CHKN_PAGE_' + Date.now() + '.jpg'));
+      const mimeType = String(req.mimeType || 'image/jpeg');
+      const bytes = Utilities.base64Decode(String(req.base64 || ''));
+      const blob = Utilities.newBlob(bytes, mimeType, fileName);
+      const tempFile = dirs.inbox.createFile(blob);
+      let ocrRes = { ok: false, text: '', method: 'fallback_client' };
+      try {
+        ocrRes = extractTextWithDriveOcr(tempFile);
+      } finally {
+        try { tempFile.setTrashed(true); } catch (_) {}
+      }
+      return jsonOut({
+        ok: !!(ocrRes && ocrRes.ok),
+        bridgeVersion: BRIDGE_VERSION,
+        method: (ocrRes && ocrRes.method) || '',
+        text: (ocrRes && ocrRes.text) || '',
+        error: (ocrRes && ocrRes.error) || ''
+      });
     }
 
     if (action === 'markInboxDone') {
