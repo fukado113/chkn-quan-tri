@@ -1,7 +1,9 @@
 /* ==========================================================================
-   18. CỔNG NẠP MỌI FILE THÔNG MINH — 1 NÚT DUY NHẤT (THỬ NGHIỆM TÁCH RIÊNG)
-       - Không xóa hay chỉnh sửa bất kỳ nút nạp file cũ nào ở Tab 1–11.
-       - Không can thiệp vào 11 tệp nghiệp vụ lõi hay js/11-drive-sync-inbox.js.
+   18. CỔNG NẠP & CHỤP NHANH 360° — 1 Ô DUY NHẤT (CHÍNH THỨC v3.0.0)
+       - Thay thế các nút tải file trùng lặp ở Tab 1, 5, 6, 10, 11 bằng 1 cổng
+         thống nhất + nút 📸 Chụp giấy tờ trực tiếp (camera sau + nén 1280px).
+       - Giữ nguyên toàn bộ thẻ <input type="file"> gốc ẩn trong DOM, không
+         can thiệp vào 11 tệp nghiệp vụ lõi hay js/11-drive-sync-inbox.js.
        - Tự soi nhanh cấu trúc/nội dung file (.xlsx, .xls, .docx, .pdf, ảnh,
          .csv, .txt, .json, .chknbackup) -> phân loại 8 nhóm dữ liệu Đội CHKN
          -> hiển thị bảng kiểm duyệt (cho phép đổi loại & tick liên kết chéo)
@@ -535,6 +537,74 @@ async function handleUniversalIntakeFiles(fileList) {
   universalIntakeQueue = [...universalIntakeQueue, ...inspected];
   universalIntakeBusy = false;
   renderUniversalIntakeQueue();
+}
+
+/**
+ * Nén ảnh chụp trực tiếp từ Camera điện thoại (thường 4–8MB) xuống ~1280px JPEG 0.76 (~110KB)
+ * để tải lên Google Drive OCR siêu nhanh trong 1–2 giây mà vẫn nét căng chữ viết tay.
+ */
+async function uiCompressCapturedPhoto(file, maxTargetDim = 1280, quality = 0.76) {
+  if (!file || typeof document === 'undefined' || typeof Image === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) {
+    return file;
+  }
+  try {
+    const objUrl = URL.createObjectURL(file);
+    const img = await new Promise((resolve, reject) => {
+      const im = new Image();
+      im.onload = () => resolve(im);
+      im.onerror = reject;
+      im.src = objUrl;
+    });
+    URL.revokeObjectURL(objUrl);
+
+    const w = img.naturalWidth || img.width || 0;
+    const h = img.naturalHeight || img.height || 0;
+    if (!w || !h) return file;
+    const scale = Math.min(1, maxTargetDim / Math.max(w, h));
+    const tw = Math.round(w * scale);
+    const th = Math.round(h * scale);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = tw;
+    canvas.height = th;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, tw, th);
+
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+    canvas.width = 0;
+    canvas.height = 0;
+    if (!blob) return file;
+
+    const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+    const cleanName = (file.name && !/^image\./i.test(file.name)) ? file.name.replace(/\.[^.]+$/, '.jpg') : `ChupNhanh_${stamp}.jpg`;
+    return typeof File === 'function' ? new File([blob], cleanName, { type: 'image/jpeg' }) : file;
+  } catch (_) {
+    return file;
+  }
+}
+
+function triggerQuickCameraCapture() {
+  const inp = document.getElementById('universalCameraInput');
+  if (inp) {
+    inp.click();
+    return;
+  }
+  openUniversalIntakeModal();
+}
+
+async function handleQuickCameraFiles(fileList) {
+  const rawFiles = Array.from(fileList || []).filter(Boolean);
+  if (!rawFiles.length) return;
+  openUniversalIntakeModal();
+  universalIntakeBusy = true;
+  renderUniversalIntakeQueue(`📸 Đang nén ảnh chụp cho nét & nhẹ rồi gửi Google OCR...`);
+
+  const compressed = [];
+  for (const f of rawFiles) {
+    compressed.push(await uiCompressCapturedPhoto(f, 1280, 0.76));
+  }
+  universalIntakeBusy = false;
+  await handleUniversalIntakeFiles(compressed);
 }
 
 function uiCanUseGoogleDriveOcr() {

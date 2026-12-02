@@ -1,5 +1,5 @@
 {
-  "version": "2.9.7",
-  "build": "2026-12-02.13",
-  "notes": "Sửa đọc Giấy nghỉ phép Mẫu M02b (bỏ người ký duyệt, bắt đủ Từ-Đến) + Tăng tốc chụp & OCR Quyết định gấp 3-4 lần (Pipeline 5 luồng)"
+  "version": "3.0.0",
+  "build": "2026-12-02.14",
+  "notes": "Chính thức hóa Cổng Nạp & Chụp Nhanh 360° (thay thế các nút tải file trùng lặp) + Tab 6 duyệt nhiều môn & soi ảnh 1-1"
 }

@@ -1,11 +1,11 @@
 /* ==========================================================================
-   20. DUYỆT NHIỀU MÔN THEO TỪNG NHÂN SỰ & SOI TRANG GỐC PDF (TAB 6 — TÁCH RIÊNG)
+   20. DUYỆT NHIỀU MÔN THEO TỪNG NHÂN SỰ & SOI ẢNH CHỤP 1-1 (TAB 6 — CHÍNH THỨC v3.0.0)
        - Không sửa 1 byte nào của js/09-ocr-import-export.js (11 tệp lõi đóng băng).
        - Bọc mỏng renderOcrMatchesTable & commitOcrResultsToDb hoàn toàn trong file này:
          1) Thanh chọn nhanh 4–5 môn trong 1 Quyết định + thêm nhanh môn mới ngay tại chỗ.
-         2) Gắn chip chọn môn riêng cho từng nhân sự (người 3 môn, người 1 môn...).
-         3) Nút "👁️ Xem Tr.X" ngay từng dòng nhân sự -> mở đối chiếu Kiểu A:
-            2 khung song song trên PC (trái: ảnh trang PDF gốc có xoay/lật trang;
+         2) Gắn chip chọn môn riêng cho từng nhân sự (người 3 môn, người 1 môn...) + cảnh báo Giáo viên.
+         3) Nút "👁️ Tr.X" ngay từng dòng nhân sự -> mở đối chiếu Kiểu A:
+            2 khung song song trên PC (trái: ảnh trang PDF đã chụp 1-1 có xoay/lật trang;
             phải: đoạn chữ OCR tô vàng tên/MNV + tiêu đề môn học gần nhất) / 2 tab trên Android.
    ========================================================================== */
 'use strict';

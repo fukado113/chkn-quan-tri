@@ -92,6 +92,10 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="btn sm primary" id="btnUniversalUpload" onclick="openUniversalIntakeModal()" title="Nạp 1 hoặc nhiều file bất kỳ — ứng dụng tự nhận diện Lịch trực, Giấy phép, Quyết định, Hồ sơ, Ảnh thẻ, Thiết bị...">
           <svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg><span class="qs-txt">Nạp file</span>
         </button>
+        <button type="button" class="btn sm teal" id="btnQuickCamera" onclick="triggerQuickCameraCapture()" title="Chụp nhanh giấy nghỉ phép, Quyết định, CCCD, hồ sơ trên tay bằng Camera sau">
+          📸 <span class="qs-txt">Chụp</span>
+        </button>
+        <input type="file" id="universalCameraInput" accept="image/*" capture="environment" hidden onchange="if(this.files && this.files.length){handleQuickCameraFiles(this.files);this.value='';}" />
         <button type="button" class="btn sm bell-btn" id="btnInboxBell" onclick="openInboxModal()" title="Hộp thư Quyết định đào tạo tự động trên Google Drive">
           <svg class="ico ico-sm" aria-hidden="true"><use href="#i-inbox"/></svg><span class="qs-txt">Hộp thư QĐ</span>
           <span class="bell-badge" id="bdgInbox" hidden>0</span>
@@ -119,7 +123,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.9.7</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v3.0.0</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -389,7 +393,8 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
           <button class="btn teal" type="button" id="btnAddStaff">+ Thêm nhân sự</button>
           <button class="btn primary" type="button" id="btnOpenTeamAdmin" onclick="openTeamAdminModal('order')" title="Cập nhật thứ tự 4 Tổ theo tên Tổ trưởng, hoán đổi toàn bộ 2 Tổ hoặc điều chuyển lâu dài nhân sự">⚙ Sắp xếp &amp; Đổi tên Tổ</button>
           <button class="btn" type="button" id="btnSwapStaff" title="Đổi chéo tổ cho 2 nhân sự giữa hai tổ khác nhau">⇄ Hoán đổi người giữa 2 Tổ</button>
-          <button class="btn" type="button" id="btnPickRoster"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>Nạp từ Excel</button>
+          <button class="btn primary" type="button" onclick="openUniversalIntakeModal()" title="Nạp danh sách Tổ trực, Lịch trực hoặc Giấy nghỉ phép qua Cổng Nạp 360°">📥 Nạp file</button>
+          <button class="btn" type="button" id="btnPickRoster" hidden>Nạp từ Excel</button>
           <input type="file" id="inpRosterFile" accept=".xlsx,.xls,.csv" hidden>
         </div>
       </div>
@@ -766,20 +771,15 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         </div>
       </div>
 
-      <!-- NGĂN KÉO 1: NẠP DỮ LIỆU (ẨN GỌN KHI CHƯA BẤM) -->
+      <!-- NGĂN KÉO 1: NẠP DỮ LIỆU (THỐNG NHẤT VỀ CỔNG NẠP 360° — GIỮ NGUYÊN INPUT ẨN CHO LÕI) -->
       <div id="hrDrawerImport" class="panel-band" hidden style="margin-top:8px">
         <div class="small" style="font-weight:700;color:var(--teal);margin-bottom:8px">📥 Nạp dữ liệu vào Hồ sơ nhân sự (A–Z)</div>
         <div class="row center" style="gap:8px;flex-wrap:wrap">
-          <label class="file-btn primary" title="Nạp bảng danh sách nhân sự & đào tạo gốc của đơn vị (Word / Excel)">
-            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>1. Nạp danh sách &amp; Hồ sơ đào tạo gốc (Word / Excel)
-            <input type="file" id="smartRosterInput" accept=".xlsx,.xls,.csv,.docx" multiple />
-          </label>
-          <label class="file-btn teal" title="Tải mọi tệp bất kỳ (Excel, CSV, Word, PDF, Ảnh, TXT) để bổ sung thông tin A–Z vào hồ sơ nhân sự">
-            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>2. Nạp hồ sơ cá nhân tổng hợp (CCCD, SĐT, địa chỉ… từ mọi file)
-            <input type="file" id="infoHubFileInput" accept=".xlsx,.xls,.csv,.docx,.pdf,.txt,image/*" multiple onchange="if(this.files && this.files.length){handleInfoHubFilesSelected(this.files);this.value='';}" />
-          </label>
-          <button type="button" class="btn" onclick="openBulkAvatarPicker()" title="Chọn nhiều file ảnh thẻ 3×4 đã đặt tên theo Họ tên hoặc MNV để tự khớp vào hồ sơ nhân sự"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-image"/></svg>3. Nạp ảnh thẻ 3×4 hàng loạt</button>
+          <button type="button" class="btn primary" onclick="openUniversalIntakeModal()" title="Nạp file Excel/Word/PDF hồ sơ, trích ngang, chứng chỉ hoặc ảnh thẻ 3×4 qua 1 cổng duy nhất">📥 Nạp mọi file / Hồ sơ / Ảnh thẻ</button>
+          <button type="button" class="btn teal" onclick="triggerQuickCameraCapture()" title="Chụp nhanh CCCD, bằng lái, chứng chỉ hoặc giấy tờ cá nhân trên tay">📸 Chụp giấy tờ cá nhân</button>
           <button type="button" class="btn sm danger" onclick="pruneNonChknRecordsUi()" title="Lọc giữ lại chỉ quân số Đội CHKN và xóa bỏ người ngoài Đội đã lỡ nạp vào">🧹 Dọn người ngoài Đội CHKN</button>
+          <input type="file" id="smartRosterInput" accept=".xlsx,.xls,.csv,.docx" multiple hidden />
+          <input type="file" id="infoHubFileInput" accept=".xlsx,.xls,.csv,.docx,.pdf,.txt,image/*" multiple hidden onchange="if(this.files && this.files.length){handleInfoHubFilesSelected(this.files);this.value='';}" />
           <input type="file" id="bulkAvatarInput" accept="image/*" multiple hidden onchange="if(this.files && this.files.length){handleBulkAvatarFilesSelected(this.files);this.value='';}" />
         </div>
       </div>
@@ -933,16 +933,19 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="btn sm tr-hist-open-btn" onclick="openTrainingHistoryModal()" title="Xem lịch sử đã cập nhật những ai & xóa nhanh nếu nhầm"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-clock"/></svg>Lịch sử cập nhật (<span class="tr-hist-count-badge">0</span>)</button>
       </div>
 
-      <!-- 1 Nút chính (Google Drive OCR siêu chuẩn) + Gấp gọn nạp thủ công / offline -->
+      <!-- Cổng Nạp & Chụp Nhanh Chính thức (Google Drive OCR 1-1) + Dự phòng Offline -->
       <div class="row center between" style="gap:8px;flex-wrap:wrap;margin-bottom:10px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg2,transparent)">
         <div class="small">
-          <b>☁️ Khuyên dùng:</b> Bấm <b>📥 Nạp file</b> để quét bảng điểm / Quyết định bằng <b>Google Drive OCR</b> siêu chuẩn (tự lưu bản gốc vào thư mục <code>QuyetDinh_DaoTao</code>).
+          <b>☁️ Quét Quyết định &amp; Bảng điểm (Chính thức):</b> Tự chụp từng trang PDF &amp; đọc bằng <b>Google Drive OCR</b> chuẩn 1-1, hỗ trợ gắn nhiều môn riêng từng người.
         </div>
-        <button type="button" class="btn teal" onclick="openUniversalIntakeModal()">📥 Nạp Quyết định / Bảng điểm (Google OCR)</button>
+        <div class="row center" style="gap:6px;flex-wrap:wrap">
+          <button type="button" class="btn teal" onclick="openUniversalIntakeModal()">📥 Nạp Quyết định / Bảng điểm</button>
+          <button type="button" class="btn primary" onclick="triggerQuickCameraCapture()">📸 Chụp nhanh</button>
+        </div>
       </div>
 
       <details class="smart-fold" style="margin-bottom:10px">
-        <summary>📂 Nạp thủ công / Quét Offline trực tiếp trên máy (Tesseract) ▾</summary>
+        <summary>📴 Quét Offline dự phòng khi mất mạng (Tesseract) ▾</summary>
         <div class="ocr-dropzone-grid" style="margin-top:8px">
           <label class="file-btn ocr-drop-card">
             <span class="ocr-drop-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-file"/></svg></span>
@@ -1674,10 +1677,9 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
           <p class="muted small" style="margin:4px 0 0">Phân hệ chạy độc lập (không ảnh hưởng dữ liệu Tab 0–9). Tải lên file Excel, Word, PDF hoặc TXT về xe chữa cháy, bể/trụ nước, bình chữa cháy, SCBA — hệ thống tự phân loại và rút gọn thông số vắn tắt.</p>
         </div>
         <div class="row center" style="gap:6px;flex-wrap:wrap">
-          <label class="file-btn primary" title="Tải nhiều file thiết bị (.xlsx, .xls, .csv, .docx, .pdf, .txt) để tự động nhận diện & cập nhật vắn tắt">
-            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>📥 Nạp tài liệu thiết bị (Excel/Word/PDF)
-            <input type="file" id="equipFilesInput" accept=".xlsx,.xls,.csv,.docx,.pdf,.txt" multiple onchange="if(this.files && this.files.length){handleEquipFilesSelected(this.files);this.value='';}" />
-          </label>
+          <button type="button" class="btn primary" onclick="openUniversalIntakeModal()" title="Nạp tài liệu thiết bị Excel/Word/PDF qua Cổng Nạp 360°">📥 Nạp file</button>
+          <button type="button" class="btn sm" onclick="triggerQuickCameraCapture()" title="Chụp nhanh tài liệu thiết bị trên tay">📸 Chụp</button>
+          <input type="file" id="equipFilesInput" accept=".xlsx,.xls,.csv,.docx,.pdf,.txt" multiple hidden onchange="if(this.files && this.files.length){handleEquipFilesSelected(this.files);this.value='';}" />
           <button type="button" class="btn sm teal" onclick="openEquipEditModal('')">+ Thêm tay</button>
           <button type="button" class="btn sm" onclick="copyEquipZaloSummary()">📋 Copy Zalo</button>
           <button type="button" class="btn sm" onclick="exportEquipXlsx()">⬇️ Xuất Excel</button>
@@ -1766,7 +1768,8 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <div class="row center" style="gap:6px;flex-wrap:wrap">
           <select id="selAnnualYear" onchange="setAnnualYear(this.value)" aria-label="Chọn năm tổng kết" style="min-width:130px"></select>
           <button type="button" class="btn teal" id="btnAnnualSaveSync" onclick="saveAndSyncAnnualLedgerToDrive()" title="Lưu Sổ Phép & Tăng cường lên Google Drive và tự động tải về các thiết bị đang đăng nhập">💾 Lưu &amp; Đồng bộ Drive</button>
-          <button type="button" class="btn primary" onclick="openUniversalIntakeModal()" title="Nạp Giấy phép hoặc Lịch trực qua 1 nút duy nhất (tự Google OCR & lưu thư mục Drive)">📥 Nạp file</button>
+          <button type="button" class="btn primary" onclick="openUniversalIntakeModal()" title="Nạp Giấy phép hoặc Lịch trực qua Cổng Nạp 360°">📥 Nạp file</button>
+          <button type="button" class="btn sm" onclick="triggerQuickCameraCapture()" title="Chụp nhanh Giấy nghỉ phép Mẫu M02b trên tay">📸 Chụp giấy phép</button>
           <button type="button" class="btn sm" onclick="captureCurrentScheduleToAnnualLedger()">📌 Đối soát lịch App vào Sổ</button>
           <button type="button" class="btn sm" onclick="syncAnnualLeavesToActiveSchedule()" title="Đẩy các đợt phép trong Sổ Năm thuộc kỳ lịch hiện tại sang Tab 2 & tự chia lại lịch trực">🔄 Đẩy Phép → Chia Lịch</button>
         </div>
@@ -1778,20 +1781,8 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="btn sm teal" onclick="reconcileAndSyncAnnualNow()">⚡ Đối soát Sổ &amp; Lưu Drive ngay (1 chạm)</button>
       </div>
 
-      <!-- Gấp gọn nút nạp thủ công theo Cách A (giữ 100% tính năng dự phòng) -->
-      <details class="smart-fold" style="margin-top:8px">
-        <summary>📂 Nạp thủ công riêng Giấy phép / Lịch trực ▾</summary>
-        <div class="row center" style="gap:8px;flex-wrap:wrap;margin-top:8px">
-          <label class="file-btn primary" title="Tải đơn/giấy nghỉ phép (PDF, Ảnh chụp, Word, Excel) -> tự nhận diện Tổ, lưu Sổ Năm & tự chia lịch trực luôn">
-            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>📄 Up Giấy Phép thủ công
-            <input type="file" id="annualSlipFileInput" accept=".pdf,.docx,.xlsx,.xls,.csv,.txt,image/*" multiple onchange="if(this.files && this.files.length){importLeaveSlipToAnnualAndSchedule(this.files);this.value='';}" />
-          </label>
-          <label class="file-btn" title="Nạp file lịch trực các tháng (.xlsx, .xls, .docx, .csv) để đối soát phép & tăng cường thẳng vào Sổ Năm">
-            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>📥 Nạp lịch trực thủ công (Word/Excel)
-            <input type="file" id="annualSchedFileInput" accept=".xlsx,.xls,.docx,.csv" onchange="if(this.files && this.files[0]){importExternalScheduleToAnnualLedger(this.files[0]);this.value='';}" />
-          </label>
-        </div>
-      </details>
+      <input type="file" id="annualSlipFileInput" accept=".pdf,.docx,.xlsx,.xls,.csv,.txt,image/*" multiple hidden onchange="if(this.files && this.files.length){importLeaveSlipToAnnualAndSchedule(this.files);this.value='';}" />
+      <input type="file" id="annualSchedFileInput" accept=".xlsx,.xls,.docx,.csv" hidden onchange="if(this.files && this.files[0]){importExternalScheduleToAnnualLedger(this.files[0]);this.value='';}" />
 
       <!-- Khung xem trước khi Up Giấy Nghỉ Phép -->
       <div id="annualSlipPreviewBox" hidden></div>
@@ -2485,7 +2476,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="quick-act-btn" style="border-color:var(--warn)" onclick="closeMobileMoreSheet();switchTab('equip')"><span class="qa-ico">🚒</span><span><span class="qa-t">10. Kho thiết bị (Thử nghiệm)</span><span class="qa-s">Tách riêng · Xe, bể nước, bình, SCBA</span></span></button>
         <button type="button" class="quick-act-btn" style="border-color:var(--warn)" onclick="closeMobileMoreSheet();switchTab('annual')"><span class="qa-ico">📊</span><span><span class="qa-t">11. Phép &amp; Tăng cường năm (Thử nghiệm)</span><span class="qa-s">Sổ năm riêng · Ngày phép &amp; Tăng cường</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();openTrainingHistoryModal()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-clock"/></svg></span><span><span class="qa-t">Lịch sử cập nhật ĐT (<span class="tr-hist-count-badge">0</span>)</span><span class="qa-s">Xem ai vừa cập nhật &amp; hoàn tác</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.9.7</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v3.0.0</span></span></button>
       </div>
     </div>
   </div>
@@ -2543,24 +2534,27 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
   </div>
 </div>
 
-<!-- CỔNG NẠP MỌI FILE THÔNG MINH — 1 NÚT DUY NHẤT (THỬ NGHIỆM TÁCH RIÊNG) -->
+<!-- CỔNG NẠP & CHỤP NHANH 360° — 1 Ô DUY NHẤT (CHÍNH THỨC) -->
 <div class="cmd-modal-bd" id="universalIntakeModal" onclick="if(event.target===this) closeUniversalIntakeModal()">
-  <div class="cmd-modal-box" style="max-width:680px" role="dialog" aria-modal="true" aria-label="Cổng nạp mọi file thông minh">
+  <div class="cmd-modal-box" style="max-width:680px" role="dialog" aria-modal="true" aria-label="Cổng nạp và chụp nhanh 360 độ">
     <div class="cmd-modal-hd">
       <div class="row center" style="gap:8px;flex-wrap:wrap">
-        <strong>📥 Cổng Nạp Mọi File Thông Minh</strong>
-        <span class="badge warn">Thử nghiệm tách riêng</span>
+        <strong>📥 Cổng Nạp &amp; Chụp Nhanh 360°</strong>
+        <span class="pill valid" style="font-size:11px">Chính thức</span>
       </div>
       <button type="button" class="btn sm ghost" onclick="closeUniversalIntakeModal()">✕</button>
     </div>
     <div class="cmd-modal-body" style="display:flex;flex-direction:column;gap:10px;max-height:76vh;overflow-y:auto">
-      <div id="universalIntakeDropzone" style="border:2px dashed var(--border);border-radius:12px;padding:16px;text-align:center;background:var(--bg2,transparent)">
-        <div style="font-weight:700;margin-bottom:4px">Chọn hoặc kéo thả 1 hoặc nhiều file bất kỳ vào đây</div>
-        <div class="small muted" style="margin-bottom:10px">Hỗ trợ: Lịch trực · Đơn/Giấy nghỉ phép · Quyết định/Kết quả đào tạo · Hồ sơ cá nhân · Danh sách Tổ · Ảnh thẻ 3×4 · Thiết bị PCCC · File sao lưu (.xlsx, .docx, .pdf, ảnh, .json, .chknbackup)</div>
-        <label class="file-btn teal" style="display:inline-flex">
-          <svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>📂 Chọn nhiều file cùng lúc
-          <input type="file" id="universalIntakeFileInput" accept=".xlsx,.xls,.csv,.docx,.pdf,.txt,.json,.chknbackup,image/*" multiple onchange="if(this.files && this.files.length){handleUniversalIntakeFiles(this.files);this.value='';}" />
-        </label>
+      <div id="universalIntakeDropzone" style="border:2px dashed var(--border);border-radius:12px;padding:14px;text-align:center;background:var(--bg2,transparent)">
+        <div style="font-weight:700;margin-bottom:4px">Chọn file, kéo thả, hoặc chụp trực tiếp giấy tờ trên tay</div>
+        <div class="small muted" style="margin-bottom:10px">Tự nhận diện: Lịch trực · Giấy nghỉ phép (M02b) · Quyết định/Bảng điểm · Hồ sơ cá nhân · Ảnh thẻ 3×4 · Thiết bị PCCC · File sao lưu</div>
+        <div class="row center" style="gap:8px;justify-content:center;flex-wrap:wrap">
+          <label class="file-btn teal" style="display:inline-flex">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>📂 Chọn nhiều file cùng lúc
+            <input type="file" id="universalIntakeFileInput" accept=".xlsx,.xls,.csv,.docx,.pdf,.txt,.json,.chknbackup,image/*" multiple onchange="if(this.files && this.files.length){handleUniversalIntakeFiles(this.files);this.value='';}" />
+          </label>
+          <button type="button" class="btn primary" onclick="triggerQuickCameraCapture()" title="Mở Camera sau điện thoại để chụp 1 tờ hoặc bấm chụp tiếp nhiều trang liên tiếp">📸 Chụp giấy tờ / Chụp thêm trang</button>
+        </div>
       </div>
 
       <div id="universalIntakeStatus" class="small muted"></div>
