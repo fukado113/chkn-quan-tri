@@ -156,8 +156,34 @@ async function main() {
           }
         }
       }
+      // Kiểm tra thêm hộp thoại Cổng Nạp & Chụp Nhanh 360° (#universalIntakeModal)
+      await evalJs('if (typeof openUniversalIntakeModal === "function") openUniversalIntakeModal();');
+      await new Promise(r => setTimeout(r, 150));
+      const modalRep = await evalJs(`(() => {
+        const vw = window.innerWidth;
+        const box = document.querySelector('#universalIntakeModal .cmd-modal-box');
+        const dz = document.getElementById('universalIntakeDropzone');
+        const inp = document.getElementById('universalIntakeFileInput');
+        if (!box || !dz || !inp) return { ok: false, reason: 'missing_dom' };
+        const boxRect = box.getBoundingClientRect();
+        const dzRect = dz.getBoundingClientRect();
+        const inpSt = getComputedStyle(inp);
+        return {
+          ok: boxRect.right <= vw + 1 && box.scrollWidth <= box.clientWidth + 1 && dz.scrollWidth <= dz.clientWidth + 1 && dzRect.right <= vw + 1 && inpSt.display === 'none',
+          vw,
+          boxRight: Math.round(boxRect.right),
+          boxOverflow: box.scrollWidth - box.clientWidth,
+          dzOverflow: dz.scrollWidth - dz.clientWidth,
+          inpDisplay: inpSt.display
+        };
+      })()`);
+      await evalJs('if (typeof closeUniversalIntakeModal === "function") closeUniversalIntakeModal();');
+      if (!modalRep || !modalRep.ok) {
+        failed = true;
+        console.error(`❌ [${vp.width}x${vp.height}] Hộp thoại #universalIntakeModal TRÀN NGANG:`, JSON.stringify(modalRep));
+      }
       if (!failed) {
-        console.log(`✅ [${vp.width}x${vp.height}] Đủ 10/10 tab vừa khít 100% (0px tràn ngang)`);
+        console.log(`✅ [${vp.width}x${vp.height}] Đủ 12/12 tab + Hộp thoại Cổng Nạp 360° vừa khít 100% (0px tràn ngang)`);
       }
     }
   } finally {

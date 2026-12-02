@@ -1,5 +1,5 @@
 {
-  "version": "3.0.0",
-  "build": "2026-12-02.14",
-  "notes": "Chính thức hóa Cổng Nạp & Chụp Nhanh 360° (thay thế các nút tải file trùng lặp) + Tab 6 duyệt nhiều môn & soi ảnh 1-1"
+  "version": "3.0.1",
+  "build": "2026-12-02.15",
+  "notes": "Sửa lỗi tràn ngang trên điện thoại trong hộp thoại Cổng Nạp & Chụp Nhanh 360°"
 }

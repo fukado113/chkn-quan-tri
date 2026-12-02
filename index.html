@@ -123,7 +123,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v3.0.0</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v3.0.1</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -2476,7 +2476,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="quick-act-btn" style="border-color:var(--warn)" onclick="closeMobileMoreSheet();switchTab('equip')"><span class="qa-ico">🚒</span><span><span class="qa-t">10. Kho thiết bị (Thử nghiệm)</span><span class="qa-s">Tách riêng · Xe, bể nước, bình, SCBA</span></span></button>
         <button type="button" class="quick-act-btn" style="border-color:var(--warn)" onclick="closeMobileMoreSheet();switchTab('annual')"><span class="qa-ico">📊</span><span><span class="qa-t">11. Phép &amp; Tăng cường năm (Thử nghiệm)</span><span class="qa-s">Sổ năm riêng · Ngày phép &amp; Tăng cường</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();openTrainingHistoryModal()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-clock"/></svg></span><span><span class="qa-t">Lịch sử cập nhật ĐT (<span class="tr-hist-count-badge">0</span>)</span><span class="qa-s">Xem ai vừa cập nhật &amp; hoàn tác</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v3.0.0</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v3.0.1</span></span></button>
       </div>
     </div>
   </div>
@@ -2536,38 +2536,38 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
 
 <!-- CỔNG NẠP & CHỤP NHANH 360° — 1 Ô DUY NHẤT (CHÍNH THỨC) -->
 <div class="cmd-modal-bd" id="universalIntakeModal" onclick="if(event.target===this) closeUniversalIntakeModal()">
-  <div class="cmd-modal-box" style="max-width:680px" role="dialog" aria-modal="true" aria-label="Cổng nạp và chụp nhanh 360 độ">
+  <div class="cmd-modal-box" style="max-width:680px;width:100%;box-sizing:border-box;overflow-x:hidden" role="dialog" aria-modal="true" aria-label="Cổng nạp và chụp nhanh 360 độ">
     <div class="cmd-modal-hd">
-      <div class="row center" style="gap:8px;flex-wrap:wrap">
+      <div class="row center" style="gap:8px;flex-wrap:wrap;min-width:0">
         <strong>📥 Cổng Nạp &amp; Chụp Nhanh 360°</strong>
         <span class="pill valid" style="font-size:11px">Chính thức</span>
       </div>
       <button type="button" class="btn sm ghost" onclick="closeUniversalIntakeModal()">✕</button>
     </div>
-    <div class="cmd-modal-body" style="display:flex;flex-direction:column;gap:10px;max-height:76vh;overflow-y:auto">
-      <div id="universalIntakeDropzone" style="border:2px dashed var(--border);border-radius:12px;padding:14px;text-align:center;background:var(--bg2,transparent)">
+    <div class="cmd-modal-body" style="display:flex;flex-direction:column;gap:10px;max-height:76vh;overflow-y:auto;overflow-x:hidden">
+      <div id="universalIntakeDropzone" style="border:2px dashed var(--border);border-radius:12px;padding:14px 12px;text-align:center;background:var(--bg2,transparent);box-sizing:border-box;max-width:100%;overflow:hidden">
         <div style="font-weight:700;margin-bottom:4px">Chọn file, kéo thả, hoặc chụp trực tiếp giấy tờ trên tay</div>
-        <div class="small muted" style="margin-bottom:10px">Tự nhận diện: Lịch trực · Giấy nghỉ phép (M02b) · Quyết định/Bảng điểm · Hồ sơ cá nhân · Ảnh thẻ 3×4 · Thiết bị PCCC · File sao lưu</div>
-        <div class="row center" style="gap:8px;justify-content:center;flex-wrap:wrap">
-          <label class="file-btn teal" style="display:inline-flex">
-            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>📂 Chọn nhiều file cùng lúc
-            <input type="file" id="universalIntakeFileInput" accept=".xlsx,.xls,.csv,.docx,.pdf,.txt,.json,.chknbackup,image/*" multiple onchange="if(this.files && this.files.length){handleUniversalIntakeFiles(this.files);this.value='';}" />
+        <div class="small muted" style="margin-bottom:12px;line-height:1.45">Tự nhận diện: Lịch trực · Giấy nghỉ phép (M02b) · Quyết định/Bảng điểm · Hồ sơ cá nhân · Ảnh thẻ 3×4 · Thiết bị PCCC · File sao lưu</div>
+        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;width:100%">
+          <label class="btn teal" style="flex:1 1 200px;justify-content:center;cursor:pointer;margin:0;box-sizing:border-box">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg><span>📂 Chọn nhiều file cùng lúc</span>
+            <input type="file" id="universalIntakeFileInput" accept=".xlsx,.xls,.csv,.docx,.pdf,.txt,.json,.chknbackup,image/*" multiple hidden onchange="if(this.files && this.files.length){handleUniversalIntakeFiles(this.files);this.value='';}" />
           </label>
-          <button type="button" class="btn primary" onclick="triggerQuickCameraCapture()" title="Mở Camera sau điện thoại để chụp 1 tờ hoặc bấm chụp tiếp nhiều trang liên tiếp">📸 Chụp giấy tờ / Chụp thêm trang</button>
+          <button type="button" class="btn primary" style="flex:1 1 200px;justify-content:center;box-sizing:border-box" onclick="triggerQuickCameraCapture()" title="Mở Camera sau điện thoại để chụp 1 tờ hoặc bấm chụp tiếp nhiều trang liên tiếp">📸 Chụp giấy tờ / Thêm trang</button>
         </div>
       </div>
 
       <div id="universalIntakeStatus" class="small muted"></div>
       <div id="universalIntakeList"></div>
 
-      <div class="row center between" style="gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--border)">
-        <div class="row center" style="gap:6px;flex-wrap:wrap">
+      <div style="display:flex;flex-direction:column;gap:8px;padding-top:8px;border-top:1px solid var(--border)">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
           <button type="button" class="btn sm ghost" id="btnIntakeSafeSandbox" onclick="toggleSafeSandboxMode()" title="Bật chế độ chạy thử an toàn — khóa đẩy lên Drive thật & quay về nguyên trạng chỉ bằng 1 chạm">🧪 Bật Chạy thử An toàn</button>
           <button type="button" class="btn sm ghost" onclick="clearUniversalIntakeQueue()">🗑️ Xóa hàng chờ</button>
         </div>
-        <div class="row center" style="gap:6px">
-          <button type="button" class="btn sm" onclick="closeUniversalIntakeModal()">Đóng</button>
-          <button type="button" class="btn teal" id="btnRunUniversalIntake" onclick="executeUniversalIntakeQueue()" disabled>✅ Xác nhận xử lý</button>
+        <div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;width:100%">
+          <button type="button" class="btn sm" style="min-width:84px;justify-content:center" onclick="closeUniversalIntakeModal()">Đóng</button>
+          <button type="button" class="btn teal" id="btnRunUniversalIntake" style="flex:1;max-width:260px;justify-content:center" onclick="executeUniversalIntakeQueue()" disabled>✅ Xác nhận xử lý</button>
         </div>
       </div>
     </div>
