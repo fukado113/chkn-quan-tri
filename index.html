@@ -89,6 +89,9 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
           <span style="display:inline-flex;align-items:center;gap:7px"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg><span class="qs-txt">Tìm nhanh nhân sự, môn học...</span></span>
           <span class="qs-kbd">Ctrl+K</span>
         </button>
+        <button type="button" class="btn sm primary" id="btnUniversalUpload" onclick="openUniversalIntakeModal()" title="Nạp 1 hoặc nhiều file bất kỳ — ứng dụng tự nhận diện Lịch trực, Giấy phép, Quyết định, Hồ sơ, Ảnh thẻ, Thiết bị...">
+          <svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg><span class="qs-txt">Nạp file</span>
+        </button>
         <button type="button" class="btn sm bell-btn" id="btnInboxBell" onclick="openInboxModal()" title="Hộp thư Quyết định đào tạo tự động trên Google Drive">
           <svg class="ico ico-sm" aria-hidden="true"><use href="#i-inbox"/></svg><span class="qs-txt">Hộp thư QĐ</span>
           <span class="bell-badge" id="bdgInbox" hidden>0</span>
@@ -116,7 +119,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.8.6</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.8.7</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -2440,7 +2443,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="quick-act-btn" style="border-color:var(--warn)" onclick="closeMobileMoreSheet();switchTab('equip')"><span class="qa-ico">🚒</span><span><span class="qa-t">10. Kho thiết bị (Thử nghiệm)</span><span class="qa-s">Tách riêng · Xe, bể nước, bình, SCBA</span></span></button>
         <button type="button" class="quick-act-btn" style="border-color:var(--warn)" onclick="closeMobileMoreSheet();switchTab('annual')"><span class="qa-ico">📊</span><span><span class="qa-t">11. Phép &amp; Tăng cường năm (Thử nghiệm)</span><span class="qa-s">Sổ năm riêng · Ngày phép &amp; Tăng cường</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();openTrainingHistoryModal()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-clock"/></svg></span><span><span class="qa-t">Lịch sử cập nhật ĐT (<span class="tr-hist-count-badge">0</span>)</span><span class="qa-s">Xem ai vừa cập nhật &amp; hoàn tác</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.8.6</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.8.7</span></span></button>
       </div>
     </div>
   </div>
@@ -2498,6 +2501,40 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
   </div>
 </div>
 
+<!-- CỔNG NẠP MỌI FILE THÔNG MINH — 1 NÚT DUY NHẤT (THỬ NGHIỆM TÁCH RIÊNG) -->
+<div class="cmd-modal-bd" id="universalIntakeModal" onclick="if(event.target===this) closeUniversalIntakeModal()">
+  <div class="cmd-modal-box" style="max-width:680px" role="dialog" aria-modal="true" aria-label="Cổng nạp mọi file thông minh">
+    <div class="cmd-modal-hd">
+      <div class="row center" style="gap:8px;flex-wrap:wrap">
+        <strong>📥 Cổng Nạp Mọi File Thông Minh</strong>
+        <span class="badge warn">Thử nghiệm tách riêng</span>
+      </div>
+      <button type="button" class="btn sm ghost" onclick="closeUniversalIntakeModal()">✕</button>
+    </div>
+    <div class="cmd-modal-body" style="display:flex;flex-direction:column;gap:10px;max-height:76vh;overflow-y:auto">
+      <div id="universalIntakeDropzone" style="border:2px dashed var(--border);border-radius:12px;padding:16px;text-align:center;background:var(--bg2,transparent)">
+        <div style="font-weight:700;margin-bottom:4px">Chọn hoặc kéo thả 1 hoặc nhiều file bất kỳ vào đây</div>
+        <div class="small muted" style="margin-bottom:10px">Hỗ trợ: Lịch trực · Đơn/Giấy nghỉ phép · Quyết định/Kết quả đào tạo · Hồ sơ cá nhân · Danh sách Tổ · Ảnh thẻ 3×4 · Thiết bị PCCC · File sao lưu (.xlsx, .docx, .pdf, ảnh, .json, .chknbackup)</div>
+        <label class="file-btn teal" style="display:inline-flex">
+          <svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>📂 Chọn nhiều file cùng lúc
+          <input type="file" id="universalIntakeFileInput" accept=".xlsx,.xls,.csv,.docx,.pdf,.txt,.json,.chknbackup,image/*" multiple onchange="if(this.files && this.files.length){handleUniversalIntakeFiles(this.files);this.value='';}" />
+        </label>
+      </div>
+
+      <div id="universalIntakeStatus" class="small muted"></div>
+      <div id="universalIntakeList"></div>
+
+      <div class="row center between" style="gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--border)">
+        <button type="button" class="btn sm ghost" onclick="clearUniversalIntakeQueue()">🗑️ Xóa hàng chờ</button>
+        <div class="row center" style="gap:6px">
+          <button type="button" class="btn sm" onclick="closeUniversalIntakeModal()">Đóng</button>
+          <button type="button" class="btn teal" id="btnRunUniversalIntake" onclick="executeUniversalIntakeQueue()" disabled>✅ Xác nhận xử lý</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Toast notifications -->
 <div class="toast-wrap" id="toastWrap" aria-live="polite"></div>
 <script src="./js/01-core-state.js"></script>
@@ -2516,6 +2553,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
 <script src="./js/15-storage-vault.js"></script>
 <script src="./js/16-equipment-vault.js"></script>
 <script src="./js/17-annual-leave-ot.js"></script>
+<script src="./js/18-universal-intake.js"></script>
 <script src="./js/12-dashboard-pwa.js"></script>
 </body>
 </html>

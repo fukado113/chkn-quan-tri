@@ -1,0 +1,729 @@
+/* ==========================================================================
+   18. CỔNG NẠP MỌI FILE THÔNG MINH — 1 NÚT DUY NHẤT (THỬ NGHIỆM TÁCH RIÊNG)
+       - Không xóa hay chỉnh sửa bất kỳ nút nạp file cũ nào ở Tab 1–11.
+       - Không can thiệp vào 11 tệp nghiệp vụ lõi hay js/11-drive-sync-inbox.js.
+       - Tự soi nhanh cấu trúc/nội dung file (.xlsx, .xls, .docx, .pdf, ảnh,
+         .csv, .txt, .json, .chknbackup) -> phân loại 8 nhóm dữ liệu Đội CHKN
+         -> hiển thị bảng kiểm duyệt (cho phép đổi loại & tick liên kết chéo)
+         -> điều phối gọi lại đúng hàm xử lý gốc của từng phân hệ.
+   ========================================================================== */
+'use strict';
+
+const UNIVERSAL_INTAKE_TYPES = [
+  { key: 'schedule',          label: '📅 Lịch trực / Phân công ca (Tab 2–3)',      tab: 'att' },
+  { key: 'leave_slip',        label: '📄 Đơn / Giấy nghỉ phép (Tab 11 + Tab 2)',   tab: 'annual' },
+  { key: 'training_decision', label: '🎓 Quyết định / Kết quả đào tạo (Tab 5–6)',  tab: 'ocr' },
+  { key: 'personal_info',     label: '👤 Thông tin / Hồ sơ cá nhân A–Z (Tab 5)',   tab: 'search' },
+  { key: 'team_roster',       label: '👥 Danh sách Tổ trực 4 Tổ (Tab 1)',          tab: 'hr' },
+  { key: 'avatars',           label: '🖼️ Ảnh thẻ 3×4 nhân sự (Tab 5)',            tab: 'search' },
+  { key: 'equipment',         label: '🚒 Thiết bị / Phương tiện PCCC (Tab 10)',    tab: 'equip' },
+  { key: 'backup_or_template',label: '📦 Sao lưu / Biểu mẫu hệ thống (Tab 4/9/11)',tab: 'sync' }
+];
+
+let universalIntakeQueue = []; // [{ id, file, name, size, ext, type, subKind, confidence, reason, crossLink, selected }]
+let universalIntakeBusy = false;
+
+function uiNorm(s) {
+  return String(s ?? '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function uiFmtSize(bytes) {
+  const b = Number(bytes) || 0;
+  if (b < 1024) return `${b} B`;
+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+  return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function uiGetStaffList() {
+  const list = [];
+  const seen = new Set();
+  const pushItem = (name, code) => {
+    const n = uiNorm(name);
+    if (!n || seen.has(n)) return;
+    seen.add(n);
+    list.push({ name: String(name || '').trim(), norm: n, code: String(code || '').trim().replace(/^0+/, '') });
+  };
+  if (typeof state !== 'undefined' && Array.isArray(state.staff)) {
+    state.staff.forEach(p => p && pushItem(p.name, p.code));
+  }
+  if (typeof records !== 'undefined' && Array.isArray(records)) {
+    records.forEach(r => r && pushItem(r.name, r.mnv));
+  }
+  return list;
+}
+
+function uiGetSubjectTokens() {
+  if (typeof subjectCatalog === 'undefined' || !Array.isArray(subjectCatalog)) return [];
+  return subjectCatalog.map(s => uiNorm(typeof s === 'string' ? s : (s && (s.name || s.label || s.code)))).filter(x => x.length >= 3);
+}
+
+/**
+ * Bộ phân loại thuần logic (pure) cho 8 nhóm tệp của Đội CHKN.
+ * Trả về: { type, subKind, confidence, reason, crossLink }
+ */
+function classifyIntakeDocument(info) {
+  const fileName = String(info.fileName || '');
+  const ext = String(info.ext || '').toLowerCase().replace(/^\./, '');
+  const fnNorm = uiNorm(fileName);
+  const textNorm = uiNorm(info.textSample || '');
+  const headerNorm = uiNorm((info.headerCells || []).join(' '));
+  const combined = `${fnNorm} ${headerNorm} ${textNorm}`.trim();
+  const staffList = Array.isArray(info.staffList) ? info.staffList : [];
+  const subjectTokens = Array.isArray(info.subjectTokens) ? info.subjectTokens : [];
+
+  // 1. Tệp sao lưu .chknbackup
+  if (ext === 'chknbackup') {
+    return {
+      type: 'backup_or_template',
+      subKind: 'recovery_kit',
+      confidence: 99,
+      reason: 'Gói khôi phục toàn phần (.chknbackup)',
+      crossLink: false
+    };
+  }
+
+  // 2. Tệp JSON (Sổ Năm vs Sao lưu tổng)
+  if (ext === 'json') {
+    const j = info.jsonObj;
+    if (j && (j.schema === 'chkn-annual-ledger-v1' || (Array.isArray(j.leaveEntries) && Array.isArray(j.otEntries)))) {
+      return {
+        type: 'backup_or_template',
+        subKind: 'annual_json',
+        confidence: 98,
+        reason: 'Bản sao lưu Sổ Phép & Tăng cường (Tab 11)',
+        crossLink: false
+      };
+    }
+    return {
+      type: 'backup_or_template',
+      subKind: 'universal_json',
+      confidence: 96,
+      reason: 'Bản sao lưu dữ liệu hệ thống (.json)',
+      crossLink: false
+    };
+  }
+
+  // 3. Tệp Ảnh (.jpg/.jpeg/.png/.webp)
+  if (['jpg', 'jpeg', 'png', 'webp', 'bmp'].includes(ext)) {
+    // 3a. Khớp MNV hoặc Họ tên nhân sự -> Ảnh thẻ 3x4
+    const matchedStaff = staffList.find(p => {
+      if (p.code && p.code.length >= 4 && fnNorm.includes(p.code)) return true;
+      if (p.norm.length >= 6 && fnNorm.includes(p.norm)) return true;
+      return false;
+    });
+    const looksLikeDocImg = /\b(quyet dinh|qd|phep|nghi phep|don xin|chung chi|gcn|bang cap|lich truc)\b/.test(fnNorm);
+    if (matchedStaff && !looksLikeDocImg) {
+      return {
+        type: 'avatars',
+        subKind: 'avatar',
+        confidence: 95,
+        reason: `Tên ảnh khớp nhân sự Đội CHKN (${matchedStaff.name})`,
+        crossLink: false
+      };
+    }
+    if (/\b(nghi phep|giay phep|don xin nghi|phep nam)\b/.test(fnNorm)) {
+      return {
+        type: 'leave_slip',
+        subKind: 'slip_image',
+        confidence: 91,
+        reason: 'Ảnh chụp Đơn / Giấy nghỉ phép -> nhận diện Tổ & chia lịch',
+        crossLink: true
+      };
+    }
+    return {
+      type: 'training_decision',
+      subKind: 'ocr_image',
+      confidence: looksLikeDocImg ? 92 : 76,
+      reason: looksLikeDocImg
+        ? 'Ảnh chụp Quyết định / Chứng chỉ đào tạo -> Quét OCR (Tab 6)'
+        : 'Ảnh tài liệu -> mặc định Quét OCR Quyết định (có thể đổi sang Giấy phép / Ảnh thẻ)',
+      crossLink: false
+    };
+  }
+
+  // 4. Tính điểm cho các tệp văn bản / bảng (.xlsx, .xls, .csv, .docx, .pdf, .txt)
+  const scores = {
+    schedule: 0,
+    leave_slip: 0,
+    training_decision: 0,
+    personal_info: 0,
+    team_roster: 0,
+    equipment: 0,
+    unit_template: 0
+  };
+  const reasons = {
+    schedule: [],
+    leave_slip: [],
+    training_decision: [],
+    personal_info: [],
+    team_roster: [],
+    equipment: [],
+    unit_template: []
+  };
+
+  const addScore = (cat, pts, why) => {
+    scores[cat] += pts;
+    if (why && !reasons[cat].includes(why)) reasons[cat].push(why);
+  };
+
+  // --- Mẫu chấm công đơn vị (.xlsx) ---
+  if (ext === 'xlsx') {
+    const hasDayCols = /\b1\b.*\b15\b.*\b28\b/.test(headerNorm) || /\bcham cong\b/.test(combined);
+    const hasUnitTplWords = /\b(mau cham cong|bang cham cong|tong cong|cong ngay|cong dem)\b/.test(combined);
+    if (hasDayCols && hasUnitTplWords && !/\b(ca ngay|ca dem|ra ca)\b/.test(combined)) {
+      addScore('unit_template', 85, 'Cấu trúc Biểu mẫu bảng chấm công 31 ngày của đơn vị');
+    }
+  }
+
+  // --- Lịch trực / Phân công ca ---
+  if (/\b(lich truc|phan cong truc|bang truc|truc ca)\b/.test(fnNorm)) addScore('schedule', 45, 'Tên file là Lịch trực');
+  if (/\b(ca ngay|ca dem|ra ca)\b/.test(combined)) addScore('schedule', 45, 'Có cột Ca Ngày / Ca Đêm / Ra ca');
+  if (/\b(lich truc|phan cong ca truc|truc chi huy|truc 4 to)\b/.test(textNorm)) addScore('schedule', 25, 'Nội dung phân công ca trực');
+  if (/\b(0?[1-9]|[12]\d|3[01])\/(0?[1-9]|1[0-2])\b/.test(String(info.textSample || ''))) {
+    const dateHits = (String(info.textSample || '').match(/\b(0?[1-9]|[12]\d|3[01])\/(0?[1-9]|1[0-2])\b/g) || []).length;
+    if (dateHits >= 5) addScore('schedule', 25, `Thấy ${dateHits} mốc ngày trực`);
+  }
+
+  // --- Đơn / Giấy nghỉ phép ---
+  if (/\b(nghi phep|giay phep|don xin nghi|phep nam)\b/.test(fnNorm)) addScore('leave_slip', 50, 'Tên file là Đơn / Giấy nghỉ phép');
+  if (/\b(don xin nghi phep|giay nghi phep|xin nghi phep|nghi phep nam|kinh gui.*nghi phep)\b/.test(textNorm)) {
+    addScore('leave_slip', 55, 'Nội dung Đơn / Giấy nghỉ phép');
+  }
+  if (/\b(tu ngay|den ngay|so ngay nghi)\b/.test(textNorm) && /\b(phep|nghi om|nghi bu|nghi viec rieng)\b/.test(textNorm)) {
+    addScore('leave_slip', 30, 'Có khoảng ngày nghỉ phép');
+  }
+
+  // --- Quyết định / Kết quả đào tạo & Chứng chỉ ---
+  if (/\b(quyet dinh|qd|dao tao|huan luyen|chung chi|gcn|ket qua)\b/.test(fnNorm)) {
+    addScore('training_decision', 40, 'Tên file Quyết định / Đào tạo / Chứng chỉ');
+  }
+  if (/\b(quyet dinh|cong nhan ket qua|cap giay chung nhan|khoa huan luyen|hoan thanh khoa|chuong trinh huan luyen)\b/.test(textNorm)) {
+    addScore('training_decision', 45, 'Nội dung Quyết định / Kết quả huấn luyện');
+  }
+  if (/\b(ngay cap|het han|hieu luc|so chung chi|so gcn|mon hoc|huan luyen dinh ky)\b/.test(combined)) {
+    addScore('training_decision', 35, 'Có cột Ngày cấp / Hết hạn / Chứng chỉ');
+  }
+  const subjHits = subjectTokens.filter(tk => textNorm.includes(tk)).length;
+  if (subjHits >= 2) addScore('training_decision', 25, `Khớp ${subjHits} môn đào tạo CHKN`);
+
+  // --- Thông tin / Hồ sơ cá nhân (A–Z) ---
+  if (/\b(trich ngang|ly lich|ho so|thong tin ca nhan|nhan su|danh ba)\b/.test(fnNorm)) {
+    addScore('personal_info', 40, 'Tên file Hồ sơ / Trích ngang nhân sự');
+  }
+  const hrFieldWords = ['cccd', 'cmnd', 'ngay sinh', 'dien thoai', 'sdt', 'email', 'trinh do', 'dia chi', 'que quan', 'ngay vao', 'dan toc', 'ton giao', 'so the', 'bang lai'];
+  const hrHits = hrFieldWords.filter(w => combined.includes(w)).length;
+  if (hrHits >= 2) addScore('personal_info', 30 + hrHits * 10, `Có ${hrHits} trường thông tin cá nhân (CCCD, Ngày sinh, SĐT...)`);
+  if (/\b(mnv|ma nhan vien|ma nv)\b/.test(headerNorm) && /\b(ho va ten|ho ten)\b/.test(headerNorm)) {
+    addScore('personal_info', 25, 'Có cột MNV & Họ tên');
+  }
+
+  // --- Danh sách Tổ trực (Tab 1) ---
+  if (['xlsx', 'xls', 'csv'].includes(ext)) {
+    if (/\b(danh sach to|phan to|to truc|doi hinh)\b/.test(fnNorm)) addScore('team_roster', 45, 'Tên file Danh sách Tổ trực');
+    if (/\b(to truc|chuc danh|vai tro)\b/.test(headerNorm) && /\b(ho va ten|ho ten)\b/.test(headerNorm) && hrHits < 2 && scores.training_decision < 30) {
+      addScore('team_roster', 40, 'Bảng phân Tổ & Chức danh trực');
+    }
+  }
+
+  // --- Thiết bị / Phương tiện PCCC (Tab 10) ---
+  if (/\b(thiet bi|phuong tien|pccc|cnch|xe chua chay|qd 238|nd 105|phu luc ttb)\b/.test(fnNorm)) {
+    addScore('equipment', 50, 'Tên file Thiết bị / Phương tiện PCCC');
+  }
+  const eqWords = ['xe chua chay', 'rosenbauer', 'panther', 'lang phun', 'voi chua chay', 'may bom', 'binh bot', 'scba', 'mat na phong doc', 'may cat', 'may phat dien', 'thang chua chay', 'phuong tien pccc'];
+  const eqHits = eqWords.filter(w => combined.includes(w)).length;
+  if (eqHits >= 2) addScore('equipment', 35 + eqHits * 12, `Phát hiện ${eqHits} từ khóa phương tiện / thiết bị PCCC`);
+
+  // PDF scan không có lớp chữ -> mặc định Quét OCR Quyết định (Tab 6)
+  if (ext === 'pdf' && textNorm.length < 25 && Math.max(...Object.values(scores)) < 35) {
+    return {
+      type: 'training_decision',
+      subKind: 'ocr_pdf',
+      confidence: 78,
+      reason: 'PDF dạng ảnh scan -> chuyển sang Quét OCR Quyết định (có thể đổi sang Giấy phép)',
+      crossLink: false
+    };
+  }
+
+  // Chọn loại có điểm cao nhất
+  let bestKey = 'personal_info';
+  let bestScore = -1;
+  for (const [k, sc] of Object.entries(scores)) {
+    if (sc > bestScore) {
+      bestScore = sc;
+      bestKey = k;
+    }
+  }
+
+  if (bestKey === 'unit_template' && bestScore >= 60) {
+    return {
+      type: 'backup_or_template',
+      subKind: 'unit_template',
+      confidence: Math.min(97, bestScore),
+      reason: reasons.unit_template.join(' · ') || 'Biểu mẫu chấm công Excel đơn vị',
+      crossLink: false
+    };
+  }
+
+  if (bestScore < 20) {
+    // Fallback an toàn theo đuôi file
+    if (ext === 'pdf') {
+      return {
+        type: 'training_decision',
+        subKind: 'ocr_pdf',
+        confidence: 65,
+        reason: 'PDF chung -> mặc định Quét OCR Quyết định (chọn lại nếu là Giấy phép / Hồ sơ)',
+        crossLink: false
+      };
+    }
+    return {
+      type: 'personal_info',
+      subKind: 'info_hub',
+      confidence: 60,
+      reason: 'Tệp tài liệu chung -> mặc định gom vào Thông tin Tổng hợp (Tab 5)',
+      crossLink: false
+    };
+  }
+
+  let subKind = ext;
+  if (bestKey === 'training_decision') {
+    subKind = ext === 'pdf' ? 'ocr_pdf' : (['xlsx', 'xls', 'csv', 'docx'].includes(ext) ? 'smart_import' : 'ocr_image');
+  } else if (bestKey === 'schedule') {
+    subKind = 'external_schedule';
+  } else if (bestKey === 'leave_slip') {
+    subKind = 'leave_slip';
+  }
+
+  return {
+    type: bestKey,
+    subKind,
+    confidence: Math.min(98, Math.max(65, 50 + Math.round(bestScore * 0.5))),
+    reason: reasons[bestKey].slice(0, 2).join(' · ') || 'Nhận diện theo cấu trúc tệp',
+    crossLink: bestKey === 'schedule' || bestKey === 'leave_slip'
+  };
+}
+
+/**
+ * Soi nhanh nội dung 1 file trực tiếp trên trình duyệt (chỉ đọc vài trang/dòng đầu cho thật nhanh).
+ */
+async function inspectFileForIntake(file) {
+  const name = String(file.name || 'file');
+  const ext = (name.split('.').pop() || '').toLowerCase();
+  let textSample = '';
+  let headerCells = [];
+  let jsonObj = null;
+
+  try {
+    if (ext === 'json') {
+      const raw = await file.text();
+      jsonObj = JSON.parse(raw);
+    } else if (ext === 'txt' || ext === 'csv') {
+      const raw = await file.text();
+      textSample = raw.slice(0, 6000);
+      headerCells = raw.split(/\r?\n/).slice(0, 5).join(' ').split(/[,\t;]+/).slice(0, 30);
+    } else if (ext === 'docx') {
+      const JSZipLib = typeof ensureLib === 'function' ? await ensureLib('JSZip') : window.JSZip;
+      if (JSZipLib) {
+        const zip = await JSZipLib.loadAsync(await file.arrayBuffer());
+        const docXml = zip.file('word/document.xml');
+        if (docXml) {
+          const xmlStr = await docXml.async('string');
+          textSample = xmlStr
+            .replace(/<\/w:p>/g, '\n')
+            .replace(/<\/w:tc>/g, ' | ')
+            .replace(/<[^>]+>/g, ' ')
+            .replace(/\s+/g, ' ')
+            .slice(0, 8000);
+        }
+      }
+    } else if (ext === 'xlsx' || ext === 'xls') {
+      const XLSXLib = typeof ensureLib === 'function' ? await ensureLib('XLSX') : window.XLSX;
+      if (XLSXLib) {
+        const wb = XLSXLib.read(await file.arrayBuffer(), { type: 'array', sheetRows: 45 });
+        const firstSheet = wb.SheetNames[0];
+        if (firstSheet) {
+          const rows = XLSXLib.utils.sheet_to_json(wb.Sheets[firstSheet], { header: 1, defval: '' });
+          headerCells = rows.slice(0, 8).flat().map(c => String(c || '').trim()).filter(Boolean).slice(0, 60);
+          textSample = rows.slice(0, 40).map(r => r.join(' ')).join('\n').slice(0, 8000);
+        }
+      }
+    } else if (ext === 'pdf') {
+      const pdfLib = typeof ensureLib === 'function' ? await ensureLib('pdfjsLib') : window.pdfjsLib;
+      if (pdfLib && typeof pdfLib.getDocument === 'function') {
+        const doc = await pdfLib.getDocument({ data: await file.arrayBuffer() }).promise;
+        const maxPages = Math.min(doc.numPages || 1, 2);
+        const parts = [];
+        for (let p = 1; p <= maxPages; p++) {
+          const page = await doc.getPage(p);
+          const tc = await page.getTextContent();
+          parts.push((tc.items || []).map(it => it.str || '').join(' '));
+        }
+        textSample = parts.join('\n').slice(0, 8000);
+      }
+    }
+  } catch (_) {
+    // Fallback nhẹ bằng tên file nếu tệp nén/scan đặc biệt
+  }
+
+  const cls = classifyIntakeDocument({
+    fileName: name,
+    ext,
+    textSample,
+    headerCells,
+    jsonObj,
+    staffList: uiGetStaffList(),
+    subjectTokens: uiGetSubjectTokens()
+  });
+
+  return {
+    id: 'ui_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+    file,
+    name,
+    size: file.size || 0,
+    ext,
+    type: cls.type,
+    subKind: cls.subKind,
+    confidence: cls.confidence,
+    reason: cls.reason,
+    crossLink: cls.crossLink,
+    selected: true
+  };
+}
+
+function openUniversalIntakeModal() {
+  const bd = document.getElementById('universalIntakeModal');
+  if (!bd) return;
+  bd.classList.add('open');
+  renderUniversalIntakeQueue();
+}
+
+function closeUniversalIntakeModal() {
+  const bd = document.getElementById('universalIntakeModal');
+  if (bd) bd.classList.remove('open');
+}
+
+function clearUniversalIntakeQueue() {
+  universalIntakeQueue = [];
+  renderUniversalIntakeQueue();
+}
+
+async function handleUniversalIntakeFiles(fileList) {
+  const files = Array.from(fileList || []).filter(Boolean);
+  if (!files.length) return;
+  openUniversalIntakeModal();
+  universalIntakeBusy = true;
+  renderUniversalIntakeQueue(`🔍 Đang soi cấu trúc ${files.length} tệp để tự phân loại...`);
+
+  const inspected = [];
+  for (const f of files) {
+    inspected.push(await inspectFileForIntake(f));
+  }
+  universalIntakeQueue = [...universalIntakeQueue, ...inspected];
+  universalIntakeBusy = false;
+  renderUniversalIntakeQueue();
+}
+
+function updateUniversalIntakeItemType(id, newType) {
+  const item = universalIntakeQueue.find(x => x.id === id);
+  if (!item) return;
+  item.type = newType;
+  if (newType === 'training_decision') {
+    item.subKind = item.ext === 'pdf' ? 'ocr_pdf' : (['jpg', 'jpeg', 'png', 'webp', 'bmp'].includes(item.ext) ? 'ocr_image' : 'smart_import');
+  } else if (newType === 'schedule') {
+    item.subKind = 'external_schedule';
+    item.crossLink = true;
+  } else if (newType === 'leave_slip') {
+    item.subKind = 'leave_slip';
+    item.crossLink = true;
+  } else if (newType === 'backup_or_template') {
+    item.subKind = item.ext === 'chknbackup' ? 'recovery_kit' : (item.ext === 'xlsx' ? 'unit_template' : 'universal_json');
+  }
+  item.reason = 'Người dùng đã chọn thủ công';
+  renderUniversalIntakeQueue();
+}
+
+function toggleUniversalIntakeItemCrossLink(id, checked) {
+  const item = universalIntakeQueue.find(x => x.id === id);
+  if (item) item.crossLink = !!checked;
+}
+
+function toggleUniversalIntakeItemSelected(id, checked) {
+  const item = universalIntakeQueue.find(x => x.id === id);
+  if (item) item.selected = !!checked;
+  renderUniversalIntakeQueue();
+}
+
+function removeUniversalIntakeItem(id) {
+  universalIntakeQueue = universalIntakeQueue.filter(x => x.id !== id);
+  renderUniversalIntakeQueue();
+}
+
+function renderUniversalIntakeQueue(statusMsg = '') {
+  const box = document.getElementById('universalIntakeList');
+  const statusEl = document.getElementById('universalIntakeStatus');
+  const btnRun = document.getElementById('btnRunUniversalIntake');
+  if (statusEl) {
+    statusEl.textContent = statusMsg || (
+      universalIntakeQueue.length
+        ? `Đã nhận diện ${universalIntakeQueue.length} tệp — kiểm tra nhanh bên dưới rồi bấm "Xác nhận xử lý".`
+        : 'Chọn hoặc kéo thả bất kỳ file nào (Lịch trực, Giấy phép, Quyết định đào tạo, Hồ sơ nhân sự, Ảnh thẻ 3×4, Thiết bị, Sao lưu...).'
+    );
+  }
+  const selectedCount = universalIntakeQueue.filter(x => x.selected).length;
+  if (btnRun) {
+    btnRun.disabled = universalIntakeBusy || !selectedCount;
+    btnRun.textContent = selectedCount ? `✅ Xác nhận xử lý (${selectedCount} tệp)` : '✅ Xác nhận xử lý';
+  }
+  if (!box) return;
+
+  if (!universalIntakeQueue.length) {
+    box.innerHTML = `<div class="muted small" style="text-align:center;padding:18px">Chưa có tệp nào trong hàng chờ. Bạn có thể chọn cùng lúc nhiều tệp khác loại!</div>`;
+    return;
+  }
+
+  box.innerHTML = universalIntakeQueue.map(it => {
+    const optsHtml = UNIVERSAL_INTAKE_TYPES.map(t =>
+      `<option value="${t.key}" ${t.key === it.type ? 'selected' : ''}>${esc(t.label)}</option>`
+    ).join('');
+    let crossHtml = '';
+    if (it.type === 'schedule') {
+      crossHtml = `<label class="small" style="display:inline-flex;align-items:center;gap:5px;margin-top:4px;cursor:pointer">
+        <input type="checkbox" ${it.crossLink ? 'checked' : ''} onchange="toggleUniversalIntakeItemCrossLink('${esc(it.id)}', this.checked)" />
+        Gom luôn Phép &amp; Tăng cường vào Sổ Năm (Tab 11)
+      </label>`;
+    } else if (it.type === 'leave_slip') {
+      crossHtml = `<div class="small muted" style="margin-top:4px">↳ Tự nhận diện Tổ → mở khung duyệt Lưu Sổ Năm &amp; Chia lịch trực (Tab 11)</div>`;
+    }
+    const confCls = it.confidence >= 85 ? 'valid' : (it.confidence >= 70 ? 'soon' : '');
+    return `
+      <div style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:var(--bg2,transparent)">
+        <div class="row center between" style="gap:8px;flex-wrap:wrap">
+          <label class="row center" style="gap:8px;cursor:pointer;flex:1;min-width:180px">
+            <input type="checkbox" ${it.selected ? 'checked' : ''} onchange="toggleUniversalIntakeItemSelected('${esc(it.id)}', this.checked)" />
+            <div>
+              <div style="font-weight:700;word-break:break-word">${esc(it.name)}</div>
+              <div class="small muted">${uiFmtSize(it.size)} · ${esc(it.reason)}</div>
+            </div>
+          </label>
+          <div class="row center" style="gap:6px">
+            <span class="pill ${confCls}" style="font-size:11px">${it.confidence}%</span>
+            <button type="button" class="btn sm ghost" onclick="removeUniversalIntakeItem('${esc(it.id)}')" title="Bỏ tệp này">✕</button>
+          </div>
+        </div>
+        <div style="margin-top:8px">
+          <select aria-label="Loại tệp xử lý" onchange="updateUniversalIntakeItemType('${esc(it.id)}', this.value)" style="width:100%">
+            ${optsHtml}
+          </select>
+          ${crossHtml}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function uiFeedFilesToInput(inputId, files) {
+  const inp = document.getElementById(inputId);
+  if (!inp || !files || !files.length) return false;
+  if (typeof DataTransfer !== 'undefined') {
+    const dt = new DataTransfer();
+    for (const f of files) dt.items.add(f);
+    inp.files = dt.files;
+  }
+  inp.dispatchEvent(new Event('change', { bubbles: true }));
+  return true;
+}
+
+/**
+ * Điều phối xử lý từng nhóm file bằng chính các hàm gốc đã kiểm chứng của App.
+ */
+async function executeUniversalIntakeQueue() {
+  const chosen = universalIntakeQueue.filter(x => x.selected);
+  if (!chosen.length || universalIntakeBusy) return;
+
+  universalIntakeBusy = true;
+  renderUniversalIntakeQueue('⏳ Đang chuyển tệp tới đúng phân hệ xử lý...');
+
+  const byType = new Map();
+  for (const item of chosen) {
+    if (!byType.has(item.type)) byType.set(item.type, []);
+    byType.get(item.type).push(item);
+  }
+
+  const summaryLogs = [];
+  let targetTab = '';
+
+  try {
+    // 1. Tệp sao lưu / Biểu mẫu hệ thống
+    if (byType.has('backup_or_template')) {
+      for (const it of byType.get('backup_or_template')) {
+        if (it.subKind === 'recovery_kit' && typeof importFullRecoveryKitFile === 'function') {
+          await importFullRecoveryKitFile(it.file);
+          summaryLogs.push(`📦 Khôi phục gói .chknbackup (${it.name})`);
+          targetTab = 'sync';
+        } else if (it.subKind === 'annual_json' && typeof importAnnualLedgerJson === 'function') {
+          await importAnnualLedgerJson(it.file);
+          summaryLogs.push(`📊 Khôi phục Sổ Năm (${it.name})`);
+          targetTab = 'annual';
+        } else if (it.subKind === 'unit_template') {
+          uiFeedFilesToInput('inpTemplateFile', [it.file]);
+          summaryLogs.push(`📋 Nạp Biểu mẫu chấm công đơn vị (${it.name})`);
+          targetTab = 'exp';
+        } else if (typeof importUniversalJsonFile === 'function') {
+          await importUniversalJsonFile(it.file);
+          summaryLogs.push(`📦 Khôi phục bản sao lưu JSON (${it.name})`);
+          targetTab = 'sync';
+        }
+      }
+    }
+
+    // 2. Danh sách Tổ trực (Tab 1)
+    if (byType.has('team_roster')) {
+      const files = byType.get('team_roster').map(x => x.file);
+      if (typeof switchTab === 'function') switchTab('hr');
+      uiFeedFilesToInput('inpRosterFile', [files[0]]);
+      summaryLogs.push(`👥 Nạp Danh sách Tổ trực (Tab 1: ${files[0].name})`);
+      targetTab = 'hr';
+    }
+
+    // 3. Ảnh thẻ 3×4 (Tab 5)
+    if (byType.has('avatars')) {
+      const files = byType.get('avatars').map(x => x.file);
+      if (typeof switchTab === 'function') switchTab('search');
+      if (typeof handleBulkAvatarFilesSelected === 'function') {
+        await handleBulkAvatarFilesSelected(files);
+      } else {
+        uiFeedFilesToInput('bulkAvatarInput', files);
+      }
+      summaryLogs.push(`🖼️ Nạp ${files.length} ảnh thẻ 3×4 (Tab 5)`);
+      targetTab = 'search';
+    }
+
+    // 4. Thông tin / Hồ sơ cá nhân A–Z (Tab 5 Info Hub)
+    if (byType.has('personal_info')) {
+      const files = byType.get('personal_info').map(x => x.file);
+      if (typeof switchTab === 'function') switchTab('search');
+      if (typeof handleInfoHubFilesSelected === 'function') {
+        await handleInfoHubFilesSelected(files);
+      }
+      summaryLogs.push(`👤 Gom ${files.length} tệp Thông tin cá nhân vào Info Hub (Tab 5)`);
+      targetTab = 'search';
+    }
+
+    // 5. Thiết bị / Phương tiện PCCC (Tab 10)
+    if (byType.has('equipment')) {
+      const files = byType.get('equipment').map(x => x.file);
+      if (typeof switchTab === 'function') switchTab('equip');
+      if (typeof handleEquipFilesSelected === 'function') {
+        await handleEquipFilesSelected(files);
+      }
+      summaryLogs.push(`🚒 Nạp ${files.length} tệp Thiết bị PCCC (Tab 10)`);
+      targetTab = 'equip';
+    }
+
+    // 6. Quyết định / Kết quả đào tạo (Tab 5 Smart Import hoặc Tab 6 OCR)
+    if (byType.has('training_decision')) {
+      const items = byType.get('training_decision');
+      const smartFiles = items.filter(x => x.subKind === 'smart_import').map(x => x.file);
+      const pdfFiles = items.filter(x => x.subKind === 'ocr_pdf').map(x => x.file);
+      const imgFiles = items.filter(x => x.subKind === 'ocr_image').map(x => x.file);
+
+      if (smartFiles.length && typeof smartImportFiles === 'function') {
+        if (typeof switchTab === 'function') switchTab('search');
+        await smartImportFiles(smartFiles);
+        summaryLogs.push(`🎓 Nạp ${smartFiles.length} file danh sách đào tạo (Tab 5)`);
+        targetTab = 'search';
+      }
+      if (pdfFiles.length) {
+        if (typeof switchTab === 'function') switchTab('ocr');
+        uiFeedFilesToInput('scanPdfInput', [pdfFiles[0]]);
+        summaryLogs.push(`🎓 Chuyển PDF Quyết định sang Quét OCR (Tab 6: ${pdfFiles[0].name})`);
+        targetTab = 'ocr';
+      }
+      if (imgFiles.length) {
+        if (typeof switchTab === 'function') switchTab('ocr');
+        uiFeedFilesToInput('scanImagesInput', imgFiles);
+        summaryLogs.push(`🎓 Chuyển ${imgFiles.length} ảnh Quyết định sang Quét OCR (Tab 6)`);
+        targetTab = 'ocr';
+      }
+    }
+
+    // 7. Đơn / Giấy nghỉ phép (Tab 11 -> tự nhận Tổ + liên kết chia lịch Tab 2)
+    if (byType.has('leave_slip')) {
+      const files = byType.get('leave_slip').map(x => x.file);
+      if (typeof switchTab === 'function') switchTab('annual');
+      if (typeof importLeaveSlipToAnnualAndSchedule === 'function') {
+        await importLeaveSlipToAnnualAndSchedule(files);
+      }
+      summaryLogs.push(`📄 Đọc ${files.length} Giấy nghỉ phép -> nhận diện Tổ & liên kết chia lịch (Tab 11)`);
+      targetTab = 'annual';
+    }
+
+    // 8. Lịch trực / Phân công ca (Tab 2–3 chấm công + tùy chọn liên kết Sổ Năm Tab 11)
+    if (byType.has('schedule')) {
+      const items = byType.get('schedule');
+      const files = items.map(x => x.file);
+      const wantAnnual = items.some(x => x.crossLink);
+      if (wantAnnual && typeof importExternalScheduleToAnnualLedger === 'function') {
+        for (const f of files) {
+          await importExternalScheduleToAnnualLedger(f);
+        }
+        summaryLogs.push(`📊 Đã tự gom Phép & Tăng cường từ ${files.length} lịch trực vào Sổ Năm (Tab 11)`);
+      }
+      if (typeof switchTab === 'function') switchTab('att');
+      if (typeof openImportScheduleModal === 'function') {
+        openImportScheduleModal({ fromAttendance: true });
+        setTimeout(() => {
+          uiFeedFilesToInput('mdlExtSchedFiles', files);
+        }, 50);
+      }
+      summaryLogs.push(`📅 Mở đối chiếu ${files.length} lịch trực -> Tự chấm công (Tab 3)`);
+      targetTab = 'att';
+    }
+
+    universalIntakeQueue = universalIntakeQueue.filter(x => !x.selected);
+    closeUniversalIntakeModal();
+    if (targetTab && typeof switchTab === 'function') switchTab(targetTab);
+    if (typeof showToast === 'function' && summaryLogs.length) {
+      showToast(`✨ Cổng nạp thông minh đã xử lý:\n${summaryLogs.join(' · ')}`, 'ok');
+    }
+    return { ok: true, summaryLogs };
+  } catch (err) {
+    if (typeof showToast === 'function') {
+      showToast('⚠️ Lỗi khi điều phối tệp: ' + (err.message || err), 'err');
+    }
+    return { ok: false, error: err.message || String(err) };
+  } finally {
+    universalIntakeBusy = false;
+    renderUniversalIntakeQueue();
+  }
+}
+
+function wireUniversalIntakeDropzone() {
+  const dz = document.getElementById('universalIntakeDropzone');
+  if (!dz || dz.dataset.wired) return;
+  dz.dataset.wired = '1';
+  ['dragenter', 'dragover'].forEach(ev => {
+    dz.addEventListener(ev, e => {
+      e.preventDefault();
+      dz.style.borderColor = 'var(--teal)';
+    });
+  });
+  ['dragleave', 'drop'].forEach(ev => {
+    dz.addEventListener(ev, e => {
+      e.preventDefault();
+      dz.style.borderColor = '';
+    });
+  });
+  dz.addEventListener('drop', e => {
+    const fl = e.dataTransfer && e.dataTransfer.files;
+    if (fl && fl.length) handleUniversalIntakeFiles(fl);
+  });
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('DOMContentLoaded', wireUniversalIntakeDropzone);
+}
