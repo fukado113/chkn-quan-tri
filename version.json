@@ -1,5 +1,5 @@
 {
-  "version": "2.8.7",
-  "build": "2026-12-02.4",
-  "notes": "Cổng Nạp Mọi File Thông Minh 1 nút duy nhất (Thử nghiệm tách riêng): tự nhận diện 8 loại file & liên kết chéo an toàn"
+  "version": "2.8.8",
+  "build": "2026-12-02.5",
+  "notes": "Cổng Nạp file tự động ưu tiên Google Drive OCR (05_HopThu_QuyetDinh_DaoTao) cho PDF/Ảnh Quyết định đào tạo"
 }

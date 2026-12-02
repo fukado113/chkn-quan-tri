@@ -162,4 +162,53 @@ assert.ok(dispatched.includes('leaveSlip:1'), 'Giấy nghỉ phép phải gọi 
 assert.ok(dispatched.includes('equip:1'), 'Thiết bị PCCC phải gọi handleEquipFilesSelected');
 assert.ok(dispatched.includes('avatars:1'), 'Ảnh thẻ 3×4 phải gọi handleBulkAvatarFilesSelected');
 
-console.log('✅ Tất cả 9/9 kịch bản kiểm thử Cổng Nạp Mọi File Thông Minh (8 loại file + điều phối liên kết chéo) đều ĐẠT!');
+// 10. Kiểm thử tự động chuyển PDF Quyết định sang Google Drive OCR (uploadToInbox) -> analyzeScannedPages
+let analyzedPages = null;
+let bridgeActionCalled = '';
+sandbox.btoa = s => Buffer.from(s, 'binary').toString('base64');
+sandbox.Uint8Array = Uint8Array;
+sandbox.isDriveBridgeConfigured = () => true;
+sandbox.updateOcrProgress = () => {};
+sandbox.analyzeScannedPages = pages => { analyzedPages = pages; };
+sandbox.callDriveBridge = async (action, payload) => {
+  bridgeActionCalled = action;
+  assert.equal(payload.fileName, 'QD_3960_CHKNB.pdf');
+  return {
+    ok: true,
+    id: 'drv_123',
+    item: {
+      id: 'drv_123',
+      ocrOk: true,
+      method: 'drive_ocr_vi',
+      text: 'QUYẾT ĐỊNH 3960/QĐ-CHKNB\n015165 Cao Xuân Đạt\n010221 Lê Chí Công'
+    }
+  };
+};
+
+vm.runInContext(`
+  universalIntakeQueue = [
+    {
+      id: 'q10',
+      file: {
+        name: 'QD_3960_CHKNB.pdf',
+        type: 'application/pdf',
+        arrayBuffer: async () => new Uint8Array([37, 80, 68, 70]).buffer
+      },
+      name: 'QD_3960_CHKNB.pdf',
+      ext: 'pdf',
+      type: 'training_decision',
+      subKind: 'ocr_pdf',
+      crossLink: true,
+      selected: true
+    }
+  ];
+`, sandbox);
+
+const ocrExecRes = await sandbox.executeUniversalIntakeQueue();
+assert.equal(ocrExecRes.ok, true);
+assert.equal(bridgeActionCalled, 'uploadToInbox', 'Phải tự gửi PDF Quyết định lên uploadToInbox để dùng Google Drive OCR');
+assert.ok(Array.isArray(analyzedPages) && analyzedPages.length === 1, 'Phải trả văn bản sạch từ Google OCR thẳng vào analyzeScannedPages');
+assert.equal(analyzedPages[0].source, 'google-drive-ocr');
+assert.ok(analyzedPages[0].text.includes('Cao Xuân Đạt'), 'Văn bản sạch từ Google OCR phải đi qua nguyên vẹn');
+
+console.log('✅ Tất cả 10/10 kịch bản kiểm thử Cổng Nạp Mọi File Thông Minh + Google Drive OCR siêu chuẩn đều ĐẠT!');

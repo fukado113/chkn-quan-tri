@@ -142,7 +142,7 @@ function classifyIntakeDocument(info) {
       reason: looksLikeDocImg
         ? 'Ảnh chụp Quyết định / Chứng chỉ đào tạo -> Quét OCR (Tab 6)'
         : 'Ảnh tài liệu -> mặc định Quét OCR Quyết định (có thể đổi sang Giấy phép / Ảnh thẻ)',
-      crossLink: false
+      crossLink: true
     };
   }
 
@@ -244,8 +244,8 @@ function classifyIntakeDocument(info) {
       type: 'training_decision',
       subKind: 'ocr_pdf',
       confidence: 78,
-      reason: 'PDF dạng ảnh scan -> chuyển sang Quét OCR Quyết định (có thể đổi sang Giấy phép)',
-      crossLink: false
+      reason: 'PDF dạng ảnh scan -> chuyển sang Quét OCR Quyết định (ưu tiên Google Drive OCR)',
+      crossLink: true
     };
   }
 
@@ -277,7 +277,7 @@ function classifyIntakeDocument(info) {
         subKind: 'ocr_pdf',
         confidence: 65,
         reason: 'PDF chung -> mặc định Quét OCR Quyết định (chọn lại nếu là Giấy phép / Hồ sơ)',
-        crossLink: false
+        crossLink: true
       };
     }
     return {
@@ -303,7 +303,7 @@ function classifyIntakeDocument(info) {
     subKind,
     confidence: Math.min(98, Math.max(65, 50 + Math.round(bestScore * 0.5))),
     reason: reasons[bestKey].slice(0, 2).join(' · ') || 'Nhận diện theo cấu trúc tệp',
-    crossLink: bestKey === 'schedule' || bestKey === 'leave_slip'
+    crossLink: bestKey === 'schedule' || bestKey === 'leave_slip' || (bestKey === 'training_decision' && (subKind === 'ocr_pdf' || subKind === 'ocr_image'))
   };
 }
 
@@ -427,12 +427,54 @@ async function handleUniversalIntakeFiles(fileList) {
   renderUniversalIntakeQueue();
 }
 
+function uiCanUseGoogleDriveOcr() {
+  return typeof callDriveBridge === 'function' &&
+    typeof isDriveBridgeConfigured === 'function' &&
+    isDriveBridgeConfigured() &&
+    (typeof navigator === 'undefined' || navigator.onLine !== false);
+}
+
+async function uiFileToBase64(file) {
+  if (!file) return '';
+  if (typeof file.arrayBuffer === 'function') {
+    const buf = await file.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    const chunk = 0x8000;
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += chunk) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+  }
+  return '';
+}
+
+async function runGoogleDriveOcrForFile(file) {
+  if (!uiCanUseGoogleDriveOcr()) return { ok: false, reason: 'offline_or_unconfigured' };
+  const ext = String(file.name || '').split('.').pop().toLowerCase();
+  const mime = file.type || (ext === 'pdf' ? 'application/pdf' : 'image/jpeg');
+  const base64 = await uiFileToBase64(file);
+  if (!base64) return { ok: false, reason: 'empty_file' };
+
+  const res = await callDriveBridge('uploadToInbox', {
+    fileName: file.name || ('QuyetDinh_' + Date.now() + '.' + ext),
+    mimeType: mime,
+    base64
+  });
+  const item = res && res.item;
+  if (item && item.ocrOk && item.text && item.text.trim().length >= 20) {
+    return { ok: true, text: item.text, fileId: item.id || res.id || '', method: item.method || 'drive_ocr_vi' };
+  }
+  return { ok: false, reason: 'drive_ocr_empty', fileId: (res && res.id) || '' };
+}
+
 function updateUniversalIntakeItemType(id, newType) {
   const item = universalIntakeQueue.find(x => x.id === id);
   if (!item) return;
   item.type = newType;
   if (newType === 'training_decision') {
     item.subKind = item.ext === 'pdf' ? 'ocr_pdf' : (['jpg', 'jpeg', 'png', 'webp', 'bmp'].includes(item.ext) ? 'ocr_image' : 'smart_import');
+    item.crossLink = (item.subKind === 'ocr_pdf' || item.subKind === 'ocr_image') ? uiCanUseGoogleDriveOcr() : false;
   } else if (newType === 'schedule') {
     item.subKind = 'external_schedule';
     item.crossLink = true;
@@ -485,6 +527,7 @@ function renderUniversalIntakeQueue(statusMsg = '') {
     return;
   }
 
+  const canDriveOcr = uiCanUseGoogleDriveOcr();
   box.innerHTML = universalIntakeQueue.map(it => {
     const optsHtml = UNIVERSAL_INTAKE_TYPES.map(t =>
       `<option value="${t.key}" ${t.key === it.type ? 'selected' : ''}>${esc(t.label)}</option>`
@@ -495,6 +538,15 @@ function renderUniversalIntakeQueue(statusMsg = '') {
         <input type="checkbox" ${it.crossLink ? 'checked' : ''} onchange="toggleUniversalIntakeItemCrossLink('${esc(it.id)}', this.checked)" />
         Gom luôn Phép &amp; Tăng cường vào Sổ Năm (Tab 11)
       </label>`;
+    } else if (it.type === 'training_decision' && (it.subKind === 'ocr_pdf' || it.subKind === 'ocr_image')) {
+      const checked = it.crossLink !== false && canDriveOcr;
+      if (it.crossLink === undefined) it.crossLink = canDriveOcr;
+      crossHtml = canDriveOcr
+        ? `<label class="small" style="display:inline-flex;align-items:center;gap:5px;margin-top:4px;cursor:pointer;color:var(--teal);font-weight:600">
+            <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleUniversalIntakeItemCrossLink('${esc(it.id)}', this.checked)" />
+            ☁️ Quét bằng Google Drive OCR siêu chuẩn (qua thư mục 05_HopThu_QuyetDinh_DaoTao)
+          </label>`
+        : `<div class="small muted" style="margin-top:4px">↳ Chưa nối Google Drive (Tab 9) hoặc ngoại tuyến → sẽ quét bằng OCR cục bộ trên máy</div>`;
     } else if (it.type === 'leave_slip') {
       crossHtml = `<div class="small muted" style="margin-top:4px">↳ Tự nhận diện Tổ → mở khung duyệt Lưu Sổ Năm &amp; Chia lịch trực (Tab 11)</div>`;
     }
@@ -624,12 +676,12 @@ async function executeUniversalIntakeQueue() {
       targetTab = 'equip';
     }
 
-    // 6. Quyết định / Kết quả đào tạo (Tab 5 Smart Import hoặc Tab 6 OCR)
+    // 6. Quyết định / Kết quả đào tạo (Ưu tiên Google Drive OCR -> Fallback Tesseract Tab 6 / Smart Import Tab 5)
     if (byType.has('training_decision')) {
       const items = byType.get('training_decision');
       const smartFiles = items.filter(x => x.subKind === 'smart_import').map(x => x.file);
-      const pdfFiles = items.filter(x => x.subKind === 'ocr_pdf').map(x => x.file);
-      const imgFiles = items.filter(x => x.subKind === 'ocr_image').map(x => x.file);
+      const pdfItems = items.filter(x => x.subKind === 'ocr_pdf');
+      const imgItems = items.filter(x => x.subKind === 'ocr_image');
 
       if (smartFiles.length && typeof smartImportFiles === 'function') {
         if (typeof switchTab === 'function') switchTab('search');
@@ -637,16 +689,57 @@ async function executeUniversalIntakeQueue() {
         summaryLogs.push(`🎓 Nạp ${smartFiles.length} file danh sách đào tạo (Tab 5)`);
         targetTab = 'search';
       }
-      if (pdfFiles.length) {
+
+      const ocrItems = [...pdfItems, ...imgItems];
+      const driveOcrPages = [];
+      const fallbackPdfs = [];
+      const fallbackImgs = [];
+
+      for (const it of ocrItems) {
+        const wantDriveOcr = it.crossLink !== false && uiCanUseGoogleDriveOcr();
+        if (wantDriveOcr) {
+          renderUniversalIntakeQueue(`☁️ Đang gửi "${it.name}" lên Google Drive OCR siêu chuẩn...`);
+          try {
+            const gRes = await runGoogleDriveOcrForFile(it.file);
+            if (gRes.ok && gRes.text) {
+              driveOcrPages.push({
+                page: driveOcrPages.length + 1,
+                text: gRes.text,
+                angle: 0,
+                score: 98,
+                source: 'google-drive-ocr'
+              });
+              summaryLogs.push(`☁️ Google Drive OCR đã đọc sạch "${it.name}" -> Tab 6`);
+              continue;
+            }
+          } catch (_) {
+            // Rơi về OCR cục bộ an toàn
+          }
+        }
+        if (it.subKind === 'ocr_pdf') fallbackPdfs.push(it.file);
+        else fallbackImgs.push(it.file);
+      }
+
+      if (driveOcrPages.length) {
         if (typeof switchTab === 'function') switchTab('ocr');
-        uiFeedFilesToInput('scanPdfInput', [pdfFiles[0]]);
-        summaryLogs.push(`🎓 Chuyển PDF Quyết định sang Quét OCR (Tab 6: ${pdfFiles[0].name})`);
+        if (typeof updateOcrProgress === 'function') {
+          updateOcrProgress(100, `☁️ Google Drive OCR hoàn tất đọc ${driveOcrPages.length} tệp Quyết định siêu chuẩn!`);
+        }
+        if (typeof analyzeScannedPages === 'function') {
+          analyzeScannedPages(driveOcrPages);
+        }
         targetTab = 'ocr';
       }
-      if (imgFiles.length) {
+      if (fallbackPdfs.length) {
         if (typeof switchTab === 'function') switchTab('ocr');
-        uiFeedFilesToInput('scanImagesInput', imgFiles);
-        summaryLogs.push(`🎓 Chuyển ${imgFiles.length} ảnh Quyết định sang Quét OCR (Tab 6)`);
+        uiFeedFilesToInput('scanPdfInput', [fallbackPdfs[0]]);
+        summaryLogs.push(`🎓 Chuyển PDF Quyết định sang Quét OCR cục bộ (Tab 6: ${fallbackPdfs[0].name})`);
+        targetTab = 'ocr';
+      }
+      if (fallbackImgs.length) {
+        if (typeof switchTab === 'function') switchTab('ocr');
+        uiFeedFilesToInput('scanImagesInput', fallbackImgs);
+        summaryLogs.push(`🎓 Chuyển ${fallbackImgs.length} ảnh Quyết định sang Quét OCR cục bộ (Tab 6)`);
         targetTab = 'ocr';
       }
     }
