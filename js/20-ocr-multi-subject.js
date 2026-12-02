@@ -235,8 +235,17 @@ function enhanceOcrMatchesRowsUi() {
     const pageTd = tds[1];
     pageTd.innerHTML = `<button type="button" class="btn sm ghost" onclick="openOcrPageVerifyModal(${idx})" title="Mở đối chiếu trang gốc PDF & đoạn chữ OCR của ${esc(m.hoTen)}" style="white-space:nowrap;padding:3px 7px">👁️ Tr.${Number(m.page) || 1}</button>`;
 
-    // 2. Gắn chip chọn môn riêng cho từng nhân sự ngay dưới họ tên (td[3])
+    // 1b. Cảnh báo ngay nếu dòng khớp là "Giáo viên / Giảng viên" (không phải học viên)
     const nameTd = tds[3];
+    const isTeacher = /\b(?:gi[áa]o\s*vi[êe]n|gi[ảa]ng\s*vi[êe]n|c[áa]n\s*b[ộo]\s*coi\s*thi)\b/i.test(String(m.rawLine || ''));
+    if (isTeacher && !nameTd.querySelector('.om-teacher-warn')) {
+      const warn = document.createElement('div');
+      warn.className = 'om-teacher-warn';
+      warn.innerHTML = `<span class="pill soon" style="font-size:11px;margin-top:3px">⚠️ Ghi nhận là Giáo viên (kiểm tra lại)</span>`;
+      nameTd.appendChild(warn);
+    }
+
+    // 2. Gắn chip chọn môn riêng cho từng nhân sự ngay dưới họ tên (td[3])
     let chipWrap = nameTd.querySelector('.om-row-sub-wrap');
     if (ocrMultiSelectedCourseStts.length) {
       if (!chipWrap) {

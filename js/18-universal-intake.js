@@ -866,44 +866,8 @@ async function executeUniversalIntakeQueue() {
           return [{ page: 1, text: txt, angle: 0, score: 98, source: 'google-drive-ocr' }];
         }
 
-        // Lớp 2: Tách theo tiêu đề bảng lặp lại ở đầu mỗi trang (Họ và tên / Điểm kiểm tra / Bảng điểm)
+        // Lớp 2 (dự phòng khi chưa cập nhật Bridge v2.4): Chia theo tỷ lệ ký tự đều cho đúng số trang PDF gốc
         const lines = txt.split(/\r?\n/);
-        const headerHits = [];
-        for (let i = 0; i < lines.length; i++) {
-          const cur = uiNorm(lines[i]);
-          if (/\b(ho va ten|ho ten)\b/.test(cur) && cur.length <= 80) {
-            if (!headerHits.length || i - headerHits[headerHits.length - 1] >= 8) {
-              headerHits.push(i);
-            }
-          }
-        }
-        // Nếu số lần lặp tiêu đề "Họ và tên" khớp sát số trang bảng (VD: 10 trang bảng + 1 trang QĐ = 11 trang)
-        if (headerHits.length >= 2 && headerHits.length <= nPages + 1) {
-          const breakIndices = [0];
-          for (const hi of headerHits) {
-            // Lùi lại tối đa 5 dòng để lấy cả tiêu đề bảng / số trang ngay phía trên "Họ và tên"
-            let cut = Math.max(0, hi - 4);
-            for (let back = 1; back <= 6 && hi - back > breakIndices[breakIndices.length - 1] + 2; back++) {
-              const prevLn = lines[hi - back].trim();
-              if (/^(?:b[ảa]ng\s*[đd]i[ểe]m|[đd]i[ểe]m\s*ki[ểe]m\s*tra|danh\s*s[áa]ch|stt\b|\d{1,2}$)/i.test(prevLn)) {
-                cut = hi - back;
-              }
-            }
-            if (cut > breakIndices[breakIndices.length - 1] + 2) breakIndices.push(cut);
-          }
-          if (breakIndices.length >= 2) {
-            const chunks = [];
-            for (let k = 0; k < breakIndices.length; k++) {
-              const from = breakIndices[k];
-              const to = k + 1 < breakIndices.length ? breakIndices[k + 1] : lines.length;
-              const part = lines.slice(from, to).join('\n').trim();
-              if (part) chunks.push({ page: chunks.length + 1, text: part, angle: 0, score: 98, source: 'google-drive-ocr' });
-            }
-            if (chunks.length >= 2) return chunks;
-          }
-        }
-
-        // Lớp 3: Chia tỷ lệ theo độ dài ký tự (chính xác hơn đếm dòng khi bảng bị tách ô)
         const totalChars = txt.length;
         const perPageChars = Math.max(1, Math.ceil(totalChars / nPages));
         const balanced = [];

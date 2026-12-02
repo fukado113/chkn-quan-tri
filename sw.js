@@ -1,6 +1,6 @@
-/* Service Worker — CHKN Offline-Ready PWA (v2.9.4) */
-const SW_VERSION = '2.9.4';
-const CACHE_NAME = 'chkn-pwa-v2.9.4';
+/* Service Worker — CHKN Offline-Ready PWA (v2.9.5) */
+const SW_VERSION = '2.9.5';
+const CACHE_NAME = 'chkn-pwa-v2.9.5';
 const APP_SHELL = [
   './',
   './index.html',

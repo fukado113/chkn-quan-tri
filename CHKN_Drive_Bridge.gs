@@ -21,7 +21,7 @@
 
 const SECRET_PIN = 'CHKN2026'; // <-- ĐỔI MÃ PIN BÍ MẬT CỦA RIÊNG BẠN TẠI ĐÂY
 const ROOT_FOLDER_NAME = 'CHKN_QuanTri_DuLieu';
-const BRIDGE_VERSION = '2.3';
+const BRIDGE_VERSION = '2.4';
 
 const SUBFOLDERS = {
   sync: '01_DongBo_HeThong',
@@ -347,8 +347,9 @@ function extractTextWithDriveOcr(file) {
 }
 
 /**
- * Đọc Google Doc sinh ra từ Drive OCR có giữ nguyên ranh giới từng trang PDF gốc
- * (PAGE_BREAK / HORIZONTAL_RULE) và gom từng hàng bảng về 1 dòng sạch để không lệch trang.
+ * Đọc Google Doc sinh ra từ Drive OCR có giữ nguyên 1-1 ranh giới từng trang PDF gốc.
+ * Google Drive OCR chèn 1 ảnh trang (INLINE_IMAGE lớn) ở đầu mỗi trang PDF scan
+ * (hoặc PAGE_BREAK với PDF có chữ) -> tách đúng chuẩn từng trang 1..N không bao giờ lệch!
  */
 function extractDocTextWithPageMarkers(docId) {
   const doc = DocumentApp.openById(docId);
@@ -356,14 +357,37 @@ function extractDocTextWithPageMarkers(docId) {
   const n = body.getNumChildren();
   const pages = [];
   let curLines = [];
+  let seenFirstPageAnchor = false;
+
+  function flushPageIfAny() {
+    if (curLines.length) {
+      pages.push(curLines.join('\n'));
+      curLines = [];
+    }
+  }
+
+  function isFullPageImage(el) {
+    try {
+      const img = el.asInlineImage();
+      const w = img.getWidth();
+      const h = img.getHeight();
+      return (w >= 200 || h >= 200);
+    } catch (_) {
+      return true;
+    }
+  }
 
   for (let i = 0; i < n; i++) {
     const child = body.getChild(i);
     const type = child.getType();
-    if (type === DocumentApp.ElementType.PAGE_BREAK || type === DocumentApp.ElementType.HORIZONTAL_RULE) {
-      if (curLines.length) {
-        pages.push(curLines.join('\n'));
-        curLines = [];
+    if (type === DocumentApp.ElementType.PAGE_BREAK) {
+      flushPageIfAny();
+      continue;
+    }
+    if (type === DocumentApp.ElementType.INLINE_IMAGE) {
+      if (isFullPageImage(child)) {
+        if (seenFirstPageAnchor) flushPageIfAny();
+        seenFirstPageAnchor = true;
       }
       continue;
     }
@@ -374,13 +398,16 @@ function extractDocTextWithPageMarkers(docId) {
       for (let j = 0; j < p.getNumChildren(); j++) {
         const sub = p.getChild(j);
         const st = sub.getType();
-        if (st === DocumentApp.ElementType.PAGE_BREAK || st === DocumentApp.ElementType.HORIZONTAL_RULE) {
+        if (st === DocumentApp.ElementType.PAGE_BREAK) {
           if (pText.trim()) curLines.push(pText.trim());
           pText = '';
-          if (curLines.length) {
-            pages.push(curLines.join('\n'));
-            curLines = [];
-          }
+          flushPageIfAny();
+          broke = true;
+        } else if (st === DocumentApp.ElementType.INLINE_IMAGE && isFullPageImage(sub)) {
+          if (pText.trim()) curLines.push(pText.trim());
+          pText = '';
+          if (seenFirstPageAnchor) flushPageIfAny();
+          seenFirstPageAnchor = true;
           broke = true;
         } else if (sub.getText) {
           pText += sub.getText();
@@ -404,7 +431,7 @@ function extractDocTextWithPageMarkers(docId) {
       if (t) curLines.push(t);
     }
   }
-  if (curLines.length) pages.push(curLines.join('\n'));
+  flushPageIfAny();
 
   if (pages.length >= 2) {
     return pages.map(function(p, idx) {

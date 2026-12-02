@@ -1,5 +1,5 @@
 {
-  "version": "2.9.4",
-  "build": "2026-12-02.10",
-  "notes": "Sửa lệch trang OCR triệt để: Bridge v2.3 giữ nguyên ngắt trang PAGE_BREAK chuẩn 100% + tách theo tiêu đề Họ và tên & dò lớp chữ PDF"
+  "version": "2.9.5",
+  "build": "2026-12-02.11",
+  "notes": "Sửa triệt để lệch trang PDF bằng neo INLINE_IMAGE 1-1 trên Bridge v2.4 + bỏ cắt giữa trang + cảnh báo dòng Giáo viên"
 }
