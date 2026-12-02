@@ -105,4 +105,75 @@ const summaryWord = sandbox.buildAnnualSummaryData(2026);
 assert.equal(summaryWord.rows.find(r => r.name === 'Nguyễn Thanh Quý').fUsed, 7, 'Phải đọc thêm được ngày phép 01/06 từ file Word');
 assert.equal(summaryWord.rows.find(r => r.name === 'Nguyễn Bội').otTotal, 2, 'Phải đọc thêm được lượt TC 01/06 từ file Word');
 
-console.log('✅ Tất cả 5/5 kịch bản kiểm thử Sổ Năm + Đọc Lịch Word + Up Giấy Phép Tự Chia Lịch (Tab 11) đều ĐẠT!');
+// 6. Ghi nhận trực tiếp lịch tăng cường xuyên suốt + lọc tháng + xem xuyên suốt mọi năm
+const addedManual = sandbox.addManualAnnualOtEntry({
+  date: '2025-12-20',
+  shift: 'Đêm',
+  rName: 'Nguyễn Thanh Quý',
+  aName: 'Nguyễn Bội',
+  why: 'Tăng cường Tết Dương lịch'
+});
+assert.ok(addedManual, 'Phải ghi được lượt trực tăng cường thủ công');
+assert.equal(addedManual.rTeam, 4, 'Phải tự nhận diện Tổ 4 của Nguyễn Thanh Quý');
+const allYearsSummary = sandbox.buildAnnualSummaryData('all', 'all');
+assert.equal(allYearsSummary.ots.length, 3, 'Chế độ Xuyên suốt mọi năm phải gom đủ 3 lượt TC (2025 + 2026)');
+const juneOnly = sandbox.buildAnnualSummaryData(2026, '06');
+assert.equal(juneOnly.ots.length, 1, 'Lọc Tháng 6/2026 phải chỉ còn đúng 1 lượt TC');
+
+// 7. Kiểm thử Hook Đồng bộ Google Drive tách riêng (nhấn Lưu -> đẩy Drive -> thiết bị khác tự tải về)
+let syncedTrigger = '';
+let lastPushedPayload = null;
+sandbox.__chknAnnualDriveHooked = false;
+sandbox.driveCfg = { pendingLocalSync: false, pendingLocalEditedAt: '' };
+sandbox.persistDriveCfg = () => {};
+sandbox.isDriveBridgeConfigured = () => true;
+sandbox.fmtSyncClockNow = () => '20:55';
+sandbox.computeCanonicalCoreHash = data => 'basehash_' + (data.records ? data.records.length : 0);
+sandbox.buildCoreSyncPayload = () => ({ type: 'chkn_core_sync_v1', records: [{ mnv: '009860' }], coreHash: 'basehash_1' });
+sandbox.applyCoreSyncPayload = async () => {};
+sandbox.syncWithDriveAuto = async trigger => {
+  syncedTrigger = trigger;
+  lastPushedPayload = sandbox.buildCoreSyncPayload();
+  return { ok: true, action: 'pushed' };
+};
+
+sandbox.installAnnualLedgerDriveSyncHook();
+const syncRes = await sandbox.saveAndSyncAnnualLedgerToDrive();
+assert.equal(syncRes.ok, true, 'Nhấn Lưu & Đồng bộ Drive phải thành công');
+assert.equal(syncedTrigger, 'manual', 'Phải kích hoạt syncWithDriveAuto("manual") ngay khi nhấn Lưu');
+assert.ok(lastPushedPayload && lastPushedPayload.annualLedgerSandbox, 'Gói đẩy lên Drive phải mang theo annualLedgerSandbox');
+assert.equal(lastPushedPayload.annualLedgerSandbox.otEntries.length, 3, 'Gói đẩy lên Drive phải chứa đủ 3 lượt tăng cường');
+assert.notEqual(lastPushedPayload.coreHash, 'basehash_1', 'coreHash phải thay đổi khi có dữ liệu Sổ Năm để thiết bị khác tự nhận biết');
+
+// Giả lập Thiết bị B (điện thoại đang đăng nhập) tự động tải về qua applyCoreSyncPayload
+const memLS2 = new Map();
+const phoneBox = {
+  console, Math, Date, JSON, Array, Object, String, Number, Boolean, RegExp, Map, Set, Promise, Error,
+  localStorage: {
+    getItem: k => (memLS2.has(k) ? memLS2.get(k) : null),
+    setItem: (k, v) => memLS2.set(k, String(v)),
+    removeItem: k => memLS2.delete(k)
+  },
+  document: { getElementById: () => null, querySelectorAll: () => [] },
+  addEventListener: () => {},
+  esc: s => String(s ?? ''),
+  state: { staff: sandbox.state.staff, leaves: [], schedDays: {} },
+  computeCanonicalCoreHash: () => 'basehash_1',
+  buildCoreSyncPayload: () => ({ type: 'chkn_core_sync_v1', records: [{ mnv: '009860' }], coreHash: 'basehash_1' }),
+  applyCoreSyncPayload: async () => {}
+};
+phoneBox.window = phoneBox;
+phoneBox.globalThis = phoneBox;
+vm.createContext(phoneBox);
+vm.runInContext(code, phoneBox, { filename: 'js/17-annual-leave-ot.js' });
+
+await phoneBox.applyCoreSyncPayload(lastPushedPayload);
+const phoneSummary = phoneBox.buildAnnualSummaryData('all', 'all');
+assert.equal(phoneSummary.ots.length, 3, 'Thiết bị thứ 2 phải tự động nhận đủ 3 lượt tăng cường từ Drive');
+assert.equal(phoneSummary.leaves.length, 8, 'Thiết bị thứ 2 phải tự động nhận đủ 8 ngày nghỉ từ Drive');
+
+// Kiểm tra an toàn: Gói Drive cũ không có annualLedgerSandbox không được phép xóa trắng Sổ cục bộ
+await phoneBox.applyCoreSyncPayload({ type: 'chkn_core_sync_v1', records: [{ mnv: '009860' }] });
+assert.equal(phoneBox.buildAnnualSummaryData('all', 'all').ots.length, 3, 'Gói Drive cũ không có Sổ Năm không được xóa dữ liệu Sổ đang có');
+
+console.log('✅ Tất cả 7/7 kịch bản kiểm thử Sổ Năm + Sổ Tăng Cường Xuyên Suốt + Đồng bộ Drive đa thiết bị (Tab 11) đều ĐẠT!');

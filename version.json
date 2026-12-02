@@ -1,5 +1,5 @@
 {
-  "version": "2.8.5",
-  "build": "2026-12-02.2",
-  "notes": "Sửa đọc lịch trực file Word ở Tab 11, thêm Up Giấy Phép tự nhận diện Tổ & liên kết chia lịch trực tự động (tách riêng 100%)"
+  "version": "2.8.6",
+  "build": "2026-12-02.3",
+  "notes": "Tab 11 (Thử nghiệm): Sổ lịch tăng cường xuyên suốt + nhấn Lưu tự đồng bộ Google Drive và tải về mọi thiết bị đăng nhập"
 }

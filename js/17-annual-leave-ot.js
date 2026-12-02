@@ -14,15 +14,21 @@ const ANNUAL_LEDGER_KEY = 'chkn.annual_ledger.v1';
 
 let annualLedger = {
   version: 1,
+  updatedAt: '',
+  lastSyncedAt: '',
   leaveEntries: [], // { id, year, date, pid, mnv, name, team, code, doc, source }
   otEntries: [],    // { id, year, date, shift, rName, rMnv, rTeam, aName, why, source }
   quotaByKey: {}    // normName -> number (default 12)
 };
 
-let annualSelectedYear = new Date().getFullYear();
+let annualSelectedYear = new Date().getFullYear(); // number | 'all'
+let annualOtMonthFilter = 'all'; // 'all' | '01'..'12'
 let annualSubTab = 'leave'; // leave | ot | backup
 let annualSearchText = '';
 let annualTeamFilter = 'all';
+let annualEditingOtId = '';
+let annualDriveDirty = false;
+let annualDriveSyncStatus = 'idle'; // idle | dirty | syncing | offline | unconfigured | error
 
 function anNorm(s) {
   return String(s ?? '')
@@ -100,28 +106,50 @@ function loadAnnualLedger() {
     if (raw && typeof raw === 'object') {
       annualLedger = {
         version: 1,
+        updatedAt: String(raw.updatedAt || ''),
+        lastSyncedAt: String(raw.lastSyncedAt || ''),
         leaveEntries: Array.isArray(raw.leaveEntries) ? raw.leaveEntries : [],
         otEntries: Array.isArray(raw.otEntries) ? raw.otEntries : [],
         quotaByKey: (raw.quotaByKey && typeof raw.quotaByKey === 'object') ? raw.quotaByKey : {}
       };
+      annualDriveDirty = !!raw._dirty;
     }
   } catch (_) {}
 }
 
-function saveAnnualLedger() {
+function saveAnnualLedger(opts = {}) {
+  const fromRemote = !!(opts && opts.fromRemote);
+  const synced = !!(opts && opts.synced);
+  if (!fromRemote) {
+    annualLedger.updatedAt = new Date().toISOString();
+  }
+  if (fromRemote || synced) {
+    annualDriveDirty = false;
+  } else {
+    annualDriveDirty = true;
+  }
   try {
-    localStorage.setItem(ANNUAL_LEDGER_KEY, JSON.stringify(annualLedger));
+    localStorage.setItem(ANNUAL_LEDGER_KEY, JSON.stringify({
+      ...annualLedger,
+      _dirty: annualDriveDirty
+    }));
   } catch (e) {
     if (typeof showToast === 'function') showToast('⚠️ Lỗi lưu Sổ Tổng kết Năm: ' + (e.message || e), 'err');
   }
   updateAnnualTabBadge();
+  if (typeof updateAnnualDriveSyncBadge === 'function') updateAnnualDriveSyncBadge();
 }
 
 function updateAnnualTabBadge() {
   const b = document.getElementById('bdgAnnual');
   if (!b) return;
-  const lvCnt = annualLedger.leaveEntries.filter(x => Number(x.year) === Number(annualSelectedYear)).length;
-  const otCnt = annualLedger.otEntries.filter(x => Number(x.year) === Number(annualSelectedYear)).length;
+  const isAll = String(annualSelectedYear) === 'all';
+  const lvCnt = isAll
+    ? annualLedger.leaveEntries.length
+    : annualLedger.leaveEntries.filter(x => Number(x.year) === Number(annualSelectedYear)).length;
+  const otCnt = isAll
+    ? annualLedger.otEntries.length
+    : annualLedger.otEntries.filter(x => Number(x.year) === Number(annualSelectedYear)).length;
   b.textContent = `${lvCnt}P · ${otCnt}TC`;
 }
 
@@ -762,7 +790,14 @@ function switchAnnualSubTab(tabKey = 'leave') {
 }
 
 function setAnnualYear(y) {
-  annualSelectedYear = Number(y) || new Date().getFullYear();
+  annualSelectedYear = String(y) === 'all' ? 'all' : (Number(y) || new Date().getFullYear());
+  renderAnnualTab();
+}
+
+function setAnnualOtMonth(m) {
+  annualOtMonthFilter = (!m || m === 'all') ? 'all' : String(m).padStart(2, '0');
+  const sel = document.getElementById('selAnnualOtMonth');
+  if (sel) sel.value = annualOtMonthFilter;
   renderAnnualTab();
 }
 
@@ -778,21 +813,392 @@ function editAnnualQuotaForPerson(personName) {
   renderAnnualTab();
 }
 
+function populateAnnualStaffDatalist() {
+  const dl = document.getElementById('anStaffDatalist');
+  if (!dl) return;
+  const staff = (typeof state !== 'undefined' && Array.isArray(state.staff)) ? state.staff : [];
+  dl.innerHTML = staff
+    .filter(p => p && p.name && p.active !== false)
+    .map(p => {
+      const tLbl = p.team === 5 ? 'HC' : (p.team ? `Tổ ${p.team}` : '');
+      return `<option value="${esc(p.name)}">${esc(tLbl)}</option>`;
+    })
+    .join('');
+}
+
+function resetAnnualOtForm() {
+  annualEditingOtId = '';
+  const dt = document.getElementById('anOtDate');
+  const sh = document.getElementById('anOtShift');
+  const rp = document.getElementById('anOtPerson');
+  const ap = document.getElementById('anOtReplaced');
+  const why = document.getElementById('anOtWhy');
+  const title = document.getElementById('anOtFormTitle');
+  const btn = document.getElementById('btnAnOtSubmit');
+  const cancelBtn = document.getElementById('btnAnOtCancelEdit');
+  if (dt && !dt.value) dt.value = new Date().toISOString().slice(0, 10);
+  if (sh) sh.value = 'Ngày';
+  if (rp) rp.value = '';
+  if (ap) ap.value = '';
+  if (why) why.value = '';
+  if (title) title.textContent = '➕ Ghi nhận lượt Trực Tăng cường mới';
+  if (btn) btn.textContent = '➕ Ghi vào Sổ';
+  if (cancelBtn) cancelBtn.hidden = true;
+}
+
+function startEditAnnualOtEntry(id) {
+  const item = annualLedger.otEntries.find(x => x.id === id);
+  if (!item) return;
+  annualEditingOtId = item.id;
+  const dt = document.getElementById('anOtDate');
+  const sh = document.getElementById('anOtShift');
+  const rp = document.getElementById('anOtPerson');
+  const ap = document.getElementById('anOtReplaced');
+  const why = document.getElementById('anOtWhy');
+  const title = document.getElementById('anOtFormTitle');
+  const btn = document.getElementById('btnAnOtSubmit');
+  const cancelBtn = document.getElementById('btnAnOtCancelEdit');
+  if (dt) dt.value = item.date || '';
+  if (sh) sh.value = /đêm|dem/i.test(item.shift) ? 'Đêm' : 'Ngày';
+  if (rp) rp.value = item.rName || '';
+  if (ap) ap.value = item.aName || '';
+  if (why) why.value = item.why || '';
+  if (title) title.textContent = `✏️ Đang sửa lượt Tăng cường ngày ${anFmtDMY(item.date)}`;
+  if (btn) btn.textContent = '✅ Lưu chỉnh sửa';
+  if (cancelBtn) cancelBtn.hidden = false;
+  const card = document.getElementById('annualQuickOtCard');
+  if (card && typeof card.scrollIntoView === 'function') card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function cancelEditAnnualOtEntry() {
+  resetAnnualOtForm();
+}
+
+function addManualAnnualOtEntry(manualPayload = null) {
+  const dateVal = manualPayload ? String(manualPayload.date || '').trim() : String(document.getElementById('anOtDate')?.value || '').trim();
+  const shiftVal = manualPayload ? String(manualPayload.shift || 'Ngày').trim() : String(document.getElementById('anOtShift')?.value || 'Ngày').trim();
+  const rawPerson = manualPayload ? String(manualPayload.rName || '').trim() : String(document.getElementById('anOtPerson')?.value || '').trim();
+  const rawReplaced = manualPayload ? String(manualPayload.aName || '').trim() : String(document.getElementById('anOtReplaced')?.value || '').trim();
+  const whyVal = manualPayload ? String(manualPayload.why || '').trim() : String(document.getElementById('anOtWhy')?.value || '').trim();
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateVal)) {
+    if (typeof showToast === 'function') showToast('⚠️ Vui lòng chọn đúng Ngày trực tăng cường.', 'warn');
+    return null;
+  }
+  if (!rawPerson) {
+    if (typeof showToast === 'function') showToast('⚠️ Vui lòng nhập họ tên Người trực tăng cường.', 'warn');
+    return null;
+  }
+
+  const matchedR = anResolveStaffByName(rawPerson);
+  const matchedA = rawReplaced ? anResolveStaffByName(rawReplaced) : null;
+  const year = Number(dateVal.slice(0, 4)) || new Date().getFullYear();
+
+  const entryData = {
+    year,
+    date: dateVal,
+    shift: /đêm|dem/i.test(shiftVal) ? 'Đêm' : 'Ngày',
+    rName: matchedR ? matchedR.name : anClean(rawPerson),
+    rMnv: matchedR ? (matchedR.code || '') : '',
+    rTeam: matchedR ? (Number(matchedR.team) || 0) : 0,
+    aName: matchedA ? matchedA.name : anClean(rawReplaced),
+    why: anClean(whyVal),
+    source: 'Ghi trực tiếp Sổ TC'
+  };
+
+  if (annualEditingOtId && !manualPayload) {
+    const idx = annualLedger.otEntries.findIndex(x => x.id === annualEditingOtId);
+    if (idx >= 0) {
+      annualLedger.otEntries[idx] = { ...annualLedger.otEntries[idx], ...entryData };
+      annualLedger.otEntries.sort((a, b) => a.date.localeCompare(b.date) || a.shift.localeCompare(b.shift, 'vi'));
+      saveAnnualLedger();
+      resetAnnualOtForm();
+      renderAnnualTab();
+      if (typeof showToast === 'function') showToast(`✅ Đã cập nhật lượt tăng cường của ${entryData.rName}. Bấm "💾 Lưu & Đồng bộ Drive" để đẩy lên các thiết bị khác.`, 'ok');
+      return annualLedger.otEntries[idx];
+    }
+  }
+
+  const { addedOt } = mergeIntoAnnualLedger([], [entryData]);
+  if (annualSelectedYear !== 'all' && Number(annualSelectedYear) !== year) {
+    annualSelectedYear = year;
+  }
+  if (!manualPayload) resetAnnualOtForm();
+  renderAnnualTab();
+  if (typeof showToast === 'function') {
+    showToast(
+      addedOt
+        ? `⚡ Đã ghi lượt tăng cường: ${entryData.rName} (${anFmtDMY(dateVal)} · Ca ${entryData.shift}). Bấm "💾 Lưu & Đồng bộ Drive" để đồng bộ!`
+        : 'ℹ️ Lượt trực tăng cường này đã có sẵn trong Sổ.',
+      addedOt ? 'ok' : 'warn'
+    );
+  }
+  return entryData;
+}
+
 function deleteAnnualOtEntry(id) {
-  if (!confirm('Xóa lượt trực tăng cường này khỏi Sổ Năm?')) return;
+  if (!confirm('Xóa lượt trực tăng cường này khỏi Sổ?')) return;
+  if (annualEditingOtId === id) resetAnnualOtForm();
   annualLedger.otEntries = annualLedger.otEntries.filter(x => x.id !== id);
   saveAnnualLedger();
   renderAnnualTab();
 }
 
+/* ==========================================================================
+   ĐỒNG BỘ GOOGLE DRIVE TÁCH RIÊNG CHO TAB 11 (KHÔNG CAN THIỆP LÕI)
+   - Bọc mỏng buildCoreSyncPayload / computeCanonicalCoreHash / applyCoreSyncPayload
+     hoàn toàn bên trong file js/17-annual-leave-ot.js.
+   - Khi nhấn "💾 Lưu & Đồng bộ Drive" -> đẩy lên CHKN_Core_Latest.json (tự mã hóa
+     AES-256 nếu bật bảo mật) -> mọi thiết bị đang đăng nhập tự động tải về.
+   - Nếu xóa Tab 11 & file js/17-annual-leave-ot.js -> 0% ảnh hưởng tới App gốc.
+   ========================================================================== */
+
+function anQuickHash(str) {
+  if (typeof quickHashStr === 'function') return quickHashStr(str);
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16);
+}
+
+function computeAnnualLedgerCanonicalStr(ledgerObj) {
+  if (!ledgerObj || typeof ledgerObj !== 'object') return '';
+  const leaves = Array.isArray(ledgerObj.leaveEntries)
+    ? ledgerObj.leaveEntries.map(x => [x.year, x.date, anClean(x.name), x.team || 0, x.code || 'F', anClean(x.doc || '')]).sort()
+    : [];
+  const ots = Array.isArray(ledgerObj.otEntries)
+    ? ledgerObj.otEntries.map(x => [x.year, x.date, anClean(x.shift), anClean(x.rName), x.rTeam || 0, anClean(x.aName || ''), anClean(x.why || '')]).sort()
+    : [];
+  const quotas = (ledgerObj.quotaByKey && typeof ledgerObj.quotaByKey === 'object')
+    ? Object.keys(ledgerObj.quotaByKey).sort().map(k => [k, Number(ledgerObj.quotaByKey[k]) || 12])
+    : [];
+  if (!leaves.length && !ots.length && !quotas.length) return '';
+  return JSON.stringify({ leaves, ots, quotas });
+}
+
+function buildAnnualLedgerSyncSnapshot() {
+  const hasContent = annualLedger.leaveEntries.length > 0 ||
+    annualLedger.otEntries.length > 0 ||
+    Object.keys(annualLedger.quotaByKey || {}).length > 0 ||
+    !!annualLedger.updatedAt;
+  if (!hasContent) return null;
+  return {
+    version: 1,
+    updatedAt: annualLedger.updatedAt || new Date().toISOString(),
+    leaveEntries: annualLedger.leaveEntries,
+    otEntries: annualLedger.otEntries,
+    quotaByKey: annualLedger.quotaByKey || {}
+  };
+}
+
+function applyAnnualLedgerSyncSnapshot(snap) {
+  if (!snap || typeof snap !== 'object') return false;
+  const clock = typeof fmtSyncClockNow === 'function' ? fmtSyncClockNow() : new Date().toTimeString().slice(0, 5);
+  annualLedger = {
+    version: 1,
+    updatedAt: String(snap.updatedAt || new Date().toISOString()),
+    lastSyncedAt: clock,
+    leaveEntries: Array.isArray(snap.leaveEntries) ? snap.leaveEntries : [],
+    otEntries: Array.isArray(snap.otEntries) ? snap.otEntries : [],
+    quotaByKey: (snap.quotaByKey && typeof snap.quotaByKey === 'object') ? snap.quotaByKey : {}
+  };
+  annualDriveSyncStatus = 'idle';
+  saveAnnualLedger({ fromRemote: true });
+  renderAnnualTab();
+  return true;
+}
+
+function updateAnnualDriveSyncBadge() {
+  const b = document.getElementById('annualDriveSyncBadge');
+  if (!b) return;
+  const configured = typeof isDriveBridgeConfigured === 'function' && isDriveBridgeConfigured();
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+
+  b.classList.remove('valid', 'soon', 'expired', 'teal');
+  if (annualDriveSyncStatus === 'syncing') {
+    b.classList.add('teal');
+    b.textContent = '🔄 Đang lưu lên Drive & đồng bộ các thiết bị…';
+    return;
+  }
+  if (!configured) {
+    b.classList.add('soon');
+    b.textContent = annualDriveDirty
+      ? '💾 Đã lưu máy (chưa nối Drive ở Tab 9)'
+      : '⚠️ Chưa kết nối Drive (cài ở Tab 9)';
+    return;
+  }
+  if (offline) {
+    b.classList.add('soon');
+    b.textContent = annualDriveDirty
+      ? '📴 Ngoại tuyến — chờ mạng để đẩy Drive'
+      : '📴 Ngoại tuyến (đã lưu máy)';
+    return;
+  }
+  if (annualDriveDirty) {
+    b.classList.add('soon');
+    b.textContent = '🟡 Có thay đổi chưa nhấn Lưu lên Drive';
+    return;
+  }
+  b.classList.add('valid');
+  b.textContent = annualLedger.lastSyncedAt
+    ? `☁️ Đã đồng bộ Drive (${annualLedger.lastSyncedAt})`
+    : '☁️ Sẵn sàng đồng bộ Drive';
+}
+
+function installAnnualLedgerDriveSyncHook() {
+  const g = typeof globalThis !== 'undefined' ? globalThis : window;
+  if (!g || g.__chknAnnualDriveHooked) return;
+
+  if (typeof g.computeCanonicalCoreHash === 'function') {
+    const origHash = g.computeCanonicalCoreHash;
+    g.computeCanonicalCoreHash = function wrappedComputeCanonicalCoreHash(data) {
+      const base = origHash(data);
+      if (data && data.annualLedgerSandbox && typeof data.annualLedgerSandbox === 'object') {
+        const canon = computeAnnualLedgerCanonicalStr(data.annualLedgerSandbox);
+        if (canon) return anQuickHash(base + '|annual|' + canon);
+      }
+      return base;
+    };
+  }
+
+  if (typeof g.buildCoreSyncPayload === 'function') {
+    const origBuild = g.buildCoreSyncPayload;
+    g.buildCoreSyncPayload = function wrappedBuildCoreSyncPayload() {
+      const payload = origBuild();
+      const snap = buildAnnualLedgerSyncSnapshot();
+      if (payload && snap) {
+        payload.annualLedgerSandbox = snap;
+        if (typeof g.computeCanonicalCoreHash === 'function') {
+          payload.coreHash = g.computeCanonicalCoreHash(payload);
+        }
+      }
+      return payload;
+    };
+  }
+
+  if (typeof g.applyCoreSyncPayload === 'function') {
+    const origApply = g.applyCoreSyncPayload;
+    g.applyCoreSyncPayload = async function wrappedApplyCoreSyncPayload(data) {
+      const res = await origApply(data);
+      if (data && data.annualLedgerSandbox && typeof data.annualLedgerSandbox === 'object') {
+        applyAnnualLedgerSyncSnapshot(data.annualLedgerSandbox);
+      }
+      return res;
+    };
+  }
+
+  g.__chknAnnualDriveHooked = true;
+}
+
+async function saveAndSyncAnnualLedgerToDrive() {
+  // 1. Lưu chắc chắn xuống máy trước
+  annualLedger.updatedAt = new Date().toISOString();
+  saveAnnualLedger();
+
+  const configured = typeof isDriveBridgeConfigured === 'function' && isDriveBridgeConfigured();
+  if (!configured) {
+    annualDriveSyncStatus = 'unconfigured';
+    updateAnnualDriveSyncBadge();
+    if (typeof showToast === 'function') {
+      showToast('💾 Đã lưu Sổ trên máy này. Để tự lưu lên Drive & đồng bộ sang điện thoại/PC khác, hãy kết nối Google Drive ở Tab 9.', 'warn');
+    }
+    return { ok: true, localOnly: true };
+  }
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    annualDriveSyncStatus = 'offline';
+    if (typeof notifyLocalDataChanged === 'function') notifyLocalDataChanged('Sổ Phép & Tăng cường');
+    updateAnnualDriveSyncBadge();
+    if (typeof showToast === 'function') {
+      showToast('📴 Đã lưu trên máy! Khi có mạng trở lại, ứng dụng sẽ tự động đẩy lên Drive & tải về các thiết bị khác.', 'warn');
+    }
+    return { ok: true, offline: true };
+  }
+
+  // 2. Đẩy ngay lên Google Drive qua máy đồng bộ 2 chiều sẵn có
+  annualDriveSyncStatus = 'syncing';
+  updateAnnualDriveSyncBadge();
+  try {
+    if (typeof driveCfg !== 'undefined' && driveCfg) {
+      driveCfg.pendingLocalSync = true;
+      driveCfg.pendingLocalEditedAt = new Date().toISOString();
+      if (typeof persistDriveCfg === 'function') persistDriveCfg();
+    }
+    if (typeof syncWithDriveAuto !== 'function') {
+      throw new Error('Không tìm thấy bộ đồng bộ Google Drive (Tab 9).');
+    }
+    const res = await syncWithDriveAuto('manual', { showFeedback: false });
+    if (res && res.ok) {
+      const clock = typeof fmtSyncClockNow === 'function' ? fmtSyncClockNow() : new Date().toTimeString().slice(0, 5);
+      annualLedger.lastSyncedAt = clock;
+      annualDriveSyncStatus = 'idle';
+      saveAnnualLedger({ synced: true });
+      if (typeof showToast === 'function') {
+        showToast(`☁️ Đã lưu Sổ lên Google Drive lúc ${clock} — tất cả thiết bị đăng nhập sẽ tự động tải về!`, 'ok');
+      }
+      return { ok: true, action: res.action || 'pushed' };
+    }
+    annualDriveSyncStatus = (res && res.status) || 'error';
+    updateAnnualDriveSyncBadge();
+    if (typeof showToast === 'function') {
+      const msg = (res && res.status === 'conflict')
+        ? '⚠️ Drive có bản mới hơn từ thiết bị khác — hãy chọn bản chuẩn trong hộp thoại hiện ra.'
+        : '⚠️ Đã lưu trên máy nhưng chưa đẩy lên Drive được. Vui lòng kiểm tra kết nối ở Tab 9.';
+      showToast(msg, 'warn');
+    }
+    return { ok: false, status: res && res.status };
+  } catch (err) {
+    annualDriveSyncStatus = 'error';
+    updateAnnualDriveSyncBadge();
+    if (typeof showToast === 'function') {
+      showToast('⚠️ Đã lưu trên máy, lỗi đồng bộ Drive: ' + (err.message || err), 'err');
+    }
+    return { ok: false, error: err.message || String(err) };
+  }
+}
+
+async function pullAnnualLedgerFromDriveNow() {
+  const configured = typeof isDriveBridgeConfigured === 'function' && isDriveBridgeConfigured();
+  if (!configured) {
+    if (typeof showToast === 'function') showToast('⚠️ Chưa kết nối Google Drive ở Tab 9.', 'warn');
+    return { ok: false, status: 'unconfigured' };
+  }
+  annualDriveSyncStatus = 'syncing';
+  updateAnnualDriveSyncBadge();
+  try {
+    const res = typeof syncWithDriveAuto === 'function'
+      ? await syncWithDriveAuto('manual', { showFeedback: false })
+      : { ok: false };
+    annualDriveSyncStatus = res && res.ok ? 'idle' : 'error';
+    updateAnnualDriveSyncBadge();
+    if (res && res.ok && typeof showToast === 'function') {
+      showToast(
+        res.action === 'pulled'
+          ? '☁️ Đã tải bản Sổ Phép & Tăng cường mới nhất từ Google Drive!'
+          : '✅ Sổ trên thiết bị này đang khớp bản mới nhất trên Google Drive!',
+        'ok'
+      );
+    }
+    return res;
+  } catch (err) {
+    annualDriveSyncStatus = 'error';
+    updateAnnualDriveSyncBadge();
+    if (typeof showToast === 'function') showToast('⚠️ Lỗi tải từ Drive: ' + (err.message || err), 'err');
+    return { ok: false, error: err.message || String(err) };
+  }
+}
+
 function exportAnnualLedgerJson() {
-  const yr = Number(annualSelectedYear);
+  const isAll = String(annualSelectedYear) === 'all';
+  const yr = isAll ? 'XuyenSuot' : Number(annualSelectedYear);
   const payload = {
     schema: 'chkn-annual-ledger-v1',
-    year: yr,
+    year: isAll ? 'all' : Number(annualSelectedYear),
     exportedAt: new Date().toISOString(),
-    leaveEntries: annualLedger.leaveEntries.filter(x => Number(x.year) === yr),
-    otEntries: annualLedger.otEntries.filter(x => Number(x.year) === yr),
+    leaveEntries: isAll ? annualLedger.leaveEntries : annualLedger.leaveEntries.filter(x => Number(x.year) === Number(annualSelectedYear)),
+    otEntries: isAll ? annualLedger.otEntries : annualLedger.otEntries.filter(x => Number(x.year) === Number(annualSelectedYear)),
     quotaByKey: annualLedger.quotaByKey
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -812,23 +1218,31 @@ async function importAnnualLedgerJson(file) {
       Object.assign(annualLedger.quotaByKey, parsed.quotaByKey);
     }
     const { addedLv, addedOt } = mergeIntoAnnualLedger(parsed.leaveEntries || [], parsed.otEntries || []);
-    if (parsed.year) annualSelectedYear = Number(parsed.year) || annualSelectedYear;
+    if (parsed.year) annualSelectedYear = parsed.year === 'all' ? 'all' : (Number(parsed.year) || annualSelectedYear);
     saveAnnualLedger();
     renderAnnualTab();
     if (typeof showToast === 'function') {
-      showToast(`♻️ Đã khôi phục Sổ Năm ${annualSelectedYear}: +${addedLv} ngày nghỉ, +${addedOt} lượt tăng cường!`, 'ok');
+      showToast(`♻️ Đã khôi phục Sổ: +${addedLv} ngày nghỉ, +${addedOt} lượt tăng cường! Bấm "💾 Lưu & Đồng bộ Drive" để đẩy lên các máy khác.`, 'ok');
     }
   } catch (err) {
     alert('Lỗi đọc file sao lưu Sổ Năm: ' + (err.message || err));
   }
 }
 
-function buildAnnualSummaryData(year) {
-  const yr = Number(year);
-  const leaves = annualLedger.leaveEntries.filter(x => Number(x.year) === yr);
-  const ots = annualLedger.otEntries.filter(x => Number(x.year) === yr);
+function buildAnnualSummaryData(year, otMonth = 'all') {
+  const isAll = String(year) === 'all';
+  const yr = isAll ? 'all' : Number(year);
+  const leaves = isAll
+    ? annualLedger.leaveEntries.slice()
+    : annualLedger.leaveEntries.filter(x => Number(x.year) === yr);
+  const allYearOts = isAll
+    ? annualLedger.otEntries.slice()
+    : annualLedger.otEntries.filter(x => Number(x.year) === yr);
+  const ots = (otMonth && otMonth !== 'all')
+    ? allYearOts.filter(x => String(x.date || '').slice(5, 7) === String(otMonth).padStart(2, '0'))
+    : allYearOts;
 
-  // Gom danh sách đầy đủ nhân sự từ state.staff + những ai xuất hiện trong Sổ Năm
+  // Gom danh sách đầy đủ nhân sự từ state.staff + những ai xuất hiện trong Sổ
   const peopleMap = new Map();
   const ensurePerson = (name, mnv = '', team = 0) => {
     const k = anNorm(name);
@@ -892,13 +1306,14 @@ function buildAnnualSummaryData(year) {
   });
 
   rows.sort((a, b) => (a.team || 9) - (b.team || 9) || a.name.localeCompare(b.name, 'vi'));
-  return { yr, leaves, ots, rows };
+  return { yr, leaves, ots, allYearOts, rows };
 }
 
 async function exportAnnualLedgerXlsx() {
   const XLSXLib = typeof ensureLib === 'function' ? await ensureLib('XLSX') : window.XLSX;
   if (!XLSXLib) return alert('Chưa tải được thư viện xuất Excel (XLSX).');
-  const { yr, leaves, ots, rows } = buildAnnualSummaryData(annualSelectedYear);
+  const { yr, leaves, ots, rows } = buildAnnualSummaryData(annualSelectedYear, 'all');
+  const yrLabel = yr === 'all' ? 'XuyenSuot' : String(yr);
 
   const wb = XLSXLib.utils.book_new();
 
@@ -914,7 +1329,7 @@ async function exportAnnualLedgerXlsx() {
     'Chi tiết ngày nghỉ phép F': r.fRangesText,
     'Các loại vắng khác (OM/CT/TS...)': r.otherSummary
   }));
-  XLSXLib.utils.book_append_sheet(wb, XLSXLib.utils.json_to_sheet(sh1), `TongHop_Phep_${yr}`);
+  XLSXLib.utils.book_append_sheet(wb, XLSXLib.utils.json_to_sheet(sh1), `TongHop_Phep_${yrLabel}`.slice(0, 31));
 
   // Sheet 2: Tổng hợp Tăng cường
   const sh2 = rows.slice().sort((a, b) => b.otTotal - a.otTotal || a.name.localeCompare(b.name, 'vi')).map((r, i) => ({
@@ -925,9 +1340,9 @@ async function exportAnnualLedgerXlsx() {
     'Tổng lượt tăng cường': r.otTotal,
     'TC Ca Ngày': r.otDay,
     'TC Ca Đêm': r.otNight,
-    'Các ngày trực tăng cường': r.otDetails.map(x => `${anFmtDM(x.date)}(${x.shift}${x.aName ? ' thay ' + x.aName : ''})`).join(', ')
+    'Các ngày trực tăng cường': r.otDetails.map(x => `${anFmtDMY(x.date)}(${x.shift}${x.aName ? ' thay ' + x.aName : ''})`).join(', ')
   }));
-  XLSXLib.utils.book_append_sheet(wb, XLSXLib.utils.json_to_sheet(sh2), `TongHop_TangCuong_${yr}`);
+  XLSXLib.utils.book_append_sheet(wb, XLSXLib.utils.json_to_sheet(sh2), `TongHop_TC_${yrLabel}`.slice(0, 31));
 
   // Sheet 3: Nhật ký chi tiết ngày phép & tăng cường
   const sh3 = [
@@ -950,25 +1365,27 @@ async function exportAnnualLedgerXlsx() {
       'Nguồn': x.source || ''
     }))
   ];
-  XLSXLib.utils.book_append_sheet(wb, XLSXLib.utils.json_to_sheet(sh3), `NhatKy_ChiTiet_${yr}`);
+  XLSXLib.utils.book_append_sheet(wb, XLSXLib.utils.json_to_sheet(sh3), `NhatKy_${yrLabel}`.slice(0, 31));
 
   const out = XLSXLib.write(wb, { bookType: 'xlsx', type: 'array' });
   const blob = new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-  const fname = `CHKN_TongKet_Phep_TangCuong_${yr}.xlsx`;
+  const fname = `CHKN_TongKet_Phep_TangCuong_${yrLabel}.xlsx`;
   if (typeof openSmartExportModal === 'function') openSmartExportModal(blob, fname, 'schedExport');
   else if (typeof downloadBlobRaw === 'function') downloadBlobRaw(blob, fname);
 }
 
 function copyAnnualZaloSummary() {
-  const { yr, rows } = buildAnnualSummaryData(annualSelectedYear);
+  const { yr, rows } = buildAnnualSummaryData(annualSelectedYear, annualOtMonthFilter);
+  const scopeLbl = yr === 'all' ? 'XUYÊN SUỐT' : `NĂM ${yr}`;
   const fList = rows.filter(r => r.fUsed > 0);
   const otList = rows.filter(r => r.otTotal > 0).sort((a, b) => b.otTotal - a.otTotal);
-  const lines = [`📊 TỔNG KẾT PHÉP & TĂNG CƯỜNG ĐỘI CHKN — NĂM ${yr}`];
+  const lines = [`📊 TỔNG KẾT PHÉP & TĂNG CƯỜNG ĐỘI CHKN — ${scopeLbl}`];
   lines.push(`\n🏖️ PHÉP NĂM (F): ${fList.length} nhân sự đã nghỉ`);
   fList.slice(0, 20).forEach(r => {
     lines.push(`• ${r.name}: ${r.fUsed}/${r.quota} ngày (còn ${r.fRemain}) — ${r.fRangesText}`);
   });
-  lines.push(`\n⚡ TRỰC TĂNG CƯỜNG: ${otList.reduce((s, r) => s + r.otTotal, 0)} lượt`);
+  const mLbl = annualOtMonthFilter !== 'all' ? ` (Tháng ${Number(annualOtMonthFilter)})` : '';
+  lines.push(`\n⚡ TRỰC TĂNG CƯỜNG${mLbl}: ${otList.reduce((s, r) => s + r.otTotal, 0)} lượt`);
   otList.slice(0, 20).forEach(r => {
     lines.push(`• ${r.name}: ${r.otTotal} lượt (${r.otDay}N / ${r.otNight}Đ)`);
   });
@@ -983,33 +1400,49 @@ function copyAnnualZaloSummary() {
 }
 
 function clearAnnualYearData() {
-  const yr = Number(annualSelectedYear);
-  if (!confirm(`Xóa toàn bộ dữ liệu Sổ Năm ${yr} trong phân hệ thử nghiệm này? (Không ảnh hưởng Tab 0–10)`)) return;
-  annualLedger.leaveEntries = annualLedger.leaveEntries.filter(x => Number(x.year) !== yr);
-  annualLedger.otEntries = annualLedger.otEntries.filter(x => Number(x.year) !== yr);
+  const isAll = String(annualSelectedYear) === 'all';
+  const lbl = isAll ? 'TOÀN BỘ Sổ Phép & Tăng cường xuyên suốt' : `Sổ Năm ${annualSelectedYear}`;
+  if (!confirm(`Xóa dữ liệu ${lbl} trong phân hệ thử nghiệm này? (Không ảnh hưởng Tab 0–10)`)) return;
+  if (isAll) {
+    annualLedger.leaveEntries = [];
+    annualLedger.otEntries = [];
+  } else {
+    const yr = Number(annualSelectedYear);
+    annualLedger.leaveEntries = annualLedger.leaveEntries.filter(x => Number(x.year) !== yr);
+    annualLedger.otEntries = annualLedger.otEntries.filter(x => Number(x.year) !== yr);
+  }
   saveAnnualLedger();
   renderAnnualTab();
-  if (typeof showToast === 'function') showToast(`🗑️ Đã xóa sạch dữ liệu Sổ Năm ${yr}.`, 'warn');
+  if (typeof showToast === 'function') showToast(`🗑️ Đã xóa sạch dữ liệu ${lbl}. Bấm "💾 Lưu & Đồng bộ Drive" nếu muốn cập nhật lên Drive.`, 'warn');
 }
 
 function renderAnnualTab() {
   updateAnnualTabBadge();
-  const { yr, leaves, ots, rows } = buildAnnualSummaryData(annualSelectedYear);
+  updateAnnualDriveSyncBadge();
+  populateAnnualStaffDatalist();
+  const dtInput = document.getElementById('anOtDate');
+  if (dtInput && !dtInput.value) dtInput.value = new Date().toISOString().slice(0, 10);
 
-  // Cập nhật dropdown chọn năm
+  const { yr, leaves, ots, allYearOts, rows } = buildAnnualSummaryData(annualSelectedYear, annualOtMonthFilter);
+  const scopeText = yr === 'all' ? 'xuyên suốt các năm' : `năm ${yr}`;
+
+  // Cập nhật dropdown chọn năm (có thêm mục Xuyên suốt mọi năm)
   const selY = document.getElementById('selAnnualYear');
   if (selY) {
-    const years = new Set([new Date().getFullYear(), yr]);
+    const years = new Set([new Date().getFullYear()]);
+    if (yr !== 'all') years.add(Number(yr));
     annualLedger.leaveEntries.forEach(x => years.add(Number(x.year)));
     annualLedger.otEntries.forEach(x => years.add(Number(x.year)));
     const sortedY = Array.from(years).filter(Boolean).sort((a, b) => b - a);
-    selY.innerHTML = sortedY.map(y => `<option value="${y}" ${y === yr ? 'selected' : ''}>Năm ${y}</option>`).join('');
+    selY.innerHTML =
+      `<option value="all" ${yr === 'all' ? 'selected' : ''}>🌐 Xuyên suốt mọi năm</option>` +
+      sortedY.map(y => `<option value="${y}" ${yr === y ? 'selected' : ''}>Năm ${y}</option>`).join('');
   }
 
   // KPI 4 thẻ
   const totalF = rows.reduce((s, r) => s + r.fUsed, 0);
   const totalOther = leaves.filter(x => String(x.code).toUpperCase() !== 'F').length;
-  const totalOt = ots.length;
+  const totalOt = allYearOts.length;
   const warnPeople = rows.filter(r => r.fRemain <= 2 && r.fUsed > 0).length;
 
   const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
@@ -1018,9 +1451,31 @@ function renderAnnualTab() {
   setT('anKpiOther', String(totalOther));
   setT('anKpiOtherSub', 'OM · CT · TS · khác');
   setT('anKpiOt', String(totalOt));
-  setT('anKpiOtSub', `${rows.filter(r => r.otTotal > 0).length} người đã trực TC`);
+  setT('anKpiOtSub', `${new Set(allYearOts.map(x => anNorm(x.rName))).size} người đã trực TC`);
   setT('anKpiWarn', String(warnPeople));
   setT('anKpiWarnSub', 'Còn ≤ 2 ngày hoặc vượt phép');
+
+  // Dải thống kê tăng cường xuyên suốt T1 -> T12 (bấm để lọc nhanh tháng)
+  const stripEl = document.getElementById('annualOtMonthlyStrip');
+  if (stripEl) {
+    const counts = new Array(12).fill(0);
+    allYearOts.forEach(x => {
+      const m = Number(String(x.date || '').slice(5, 7));
+      if (m >= 1 && m <= 12) counts[m - 1]++;
+    });
+    const chips = [
+      `<button type="button" class="btn sm ${annualOtMonthFilter === 'all' ? 'teal' : 'ghost'}" onclick="setAnnualOtMonth('all')">Tất cả (${allYearOts.length})</button>`
+    ];
+    for (let m = 1; m <= 12; m++) {
+      const mm = String(m).padStart(2, '0');
+      const active = annualOtMonthFilter === mm;
+      const cnt = counts[m - 1];
+      chips.push(
+        `<button type="button" class="btn sm ${active ? 'teal' : (cnt ? '' : 'ghost')}" onclick="setAnnualOtMonth('${mm}')" style="min-width:62px">T${m}: <b>${cnt}</b></button>`
+      );
+    }
+    stripEl.innerHTML = chips.join('');
+  }
 
   // Lọc theo từ khóa & Tổ
   const q = anNorm(annualSearchText);
@@ -1034,7 +1489,7 @@ function renderAnnualTab() {
   const lvBody = document.getElementById('annualLeaveTableBody');
   if (lvBody) {
     if (!filteredRows.length) {
-      lvBody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:20px" class="muted small">Chưa có dữ liệu Phép năm ${yr}. Hãy bấm <b>📌 Chốt lịch hiện tại vào Sổ Năm</b> hoặc <b>📥 Nạp file lịch trực ngoài</b>!</td></tr>`;
+      lvBody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:20px" class="muted small">Chưa có dữ liệu Phép ${scopeText}. Hãy bấm <b>📌 Chốt lịch App vào Sổ</b> hoặc <b>📄 Up Giấy Phép</b>!</td></tr>`;
     } else {
       lvBody.innerHTML = filteredRows.map(r => {
         const teamLbl = r.team === 5 ? 'HC' : (r.team ? `Tổ ${r.team}` : '—');
@@ -1063,7 +1518,7 @@ function renderAnnualTab() {
   if (otSumBody) {
     const otRows = filteredRows.slice().sort((a, b) => b.otTotal - a.otTotal || a.name.localeCompare(b.name, 'vi'));
     if (!otRows.some(r => r.otTotal > 0)) {
-      otSumBody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:20px" class="muted small">Chưa có lượt trực tăng cường nào trong Sổ Năm ${yr}.</td></tr>`;
+      otSumBody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:20px" class="muted small">Chưa có lượt trực tăng cường nào (${scopeText}${annualOtMonthFilter !== 'all' ? ' · Tháng ' + Number(annualOtMonthFilter) : ''}). Hãy ghi trực tiếp ở khung trên hoặc nạp file lịch trực!</td></tr>`;
     } else {
       otSumBody.innerHTML = otRows.filter(r => r.otTotal > 0).map(r => {
         const teamLbl = r.team === 5 ? 'HC' : (r.team ? `Tổ ${r.team}` : '—');
@@ -1091,7 +1546,7 @@ function renderAnnualTab() {
     }).slice().reverse();
 
     if (!filteredOts.length) {
-      otLogBody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:16px" class="muted small">Chưa có nhật ký tăng cường năm ${yr}.</td></tr>`;
+      otLogBody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:16px" class="muted small">Chưa có nhật ký tăng cường (${scopeText}).</td></tr>`;
     } else {
       otLogBody.innerHTML = filteredOts.map(x => `
         <tr>
@@ -1099,15 +1554,22 @@ function renderAnnualTab() {
           <td style="white-space:nowrap"><span class="pill ${/đêm|dem/i.test(x.shift) ? 'soon' : 'valid'}">Ca ${esc(x.shift)}</span></td>
           <td><b>${esc(x.rName)}</b></td>
           <td class="small">${x.aName ? `Thay <b>${esc(x.aName)}</b>` : '—'}${x.why ? ` · ${esc(x.why)}` : ''}</td>
-          <td style="white-space:nowrap"><button type="button" class="btn sm ghost" onclick="deleteAnnualOtEntry('${esc(x.id)}')" title="Xóa dòng này">✕</button></td>
+          <td style="white-space:nowrap">
+            <button type="button" class="btn sm ghost" onclick="startEditAnnualOtEntry('${esc(x.id)}')" title="Sửa dòng này">✏️</button>
+            <button type="button" class="btn sm ghost" onclick="deleteAnnualOtEntry('${esc(x.id)}')" title="Xóa dòng này">✕</button>
+          </td>
         </tr>
       `).join('');
     }
   }
 }
 
+// Cài hook đồng bộ Google Drive ngay khi nạp tệp (sau js/11-drive-sync-inbox.js)
+installAnnualLedgerDriveSyncHook();
+
 if (typeof window !== 'undefined') {
   window.addEventListener('DOMContentLoaded', () => {
+    installAnnualLedgerDriveSyncHook();
     loadAnnualLedger();
     renderAnnualTab();
   });

@@ -116,7 +116,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.8.5</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.8.6</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -1733,23 +1733,25 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
       <div class="card-h">
         <div class="card-title-group">
           <div class="row center" style="gap:8px;flex-wrap:wrap">
-            <h2 style="margin:0">📊 11. Sổ Tổng kết Phép năm &amp; Trực tăng cường</h2>
+            <h2 style="margin:0">📊 11. Sổ Phép năm &amp; Lịch Tăng cường xuyên suốt</h2>
             <span class="badge warn">Thử nghiệm tách riêng</span>
+            <span class="pill" id="annualDriveSyncBadge" style="font-size:12px">☁️ Sẵn sàng đồng bộ Drive</span>
           </div>
-          <p class="muted small" style="margin:4px 0 0">Kho lưu riêng theo từng năm (không bị mất khi sang tháng mới xóa/chia lại lịch ở Tab 2). Tự gom ngày nghỉ phép &amp; người trực tăng cường từ Lịch trên App hoặc File lịch trực tải lên.</p>
+          <p class="muted small" style="margin:4px 0 0">Kho lưu riêng xuyên suốt các tháng/năm (không bị mất khi sang tháng mới ở Tab 2). Khi bấm <b>💾 Lưu &amp; Đồng bộ Drive</b>, sổ sẽ tự động lưu lên Google Drive và tải về tất cả thiết bị đang đăng nhập.</p>
         </div>
         <div class="row center" style="gap:6px;flex-wrap:wrap">
-          <select id="selAnnualYear" onchange="setAnnualYear(this.value)" aria-label="Chọn năm tổng kết" style="min-width:110px"></select>
-          <label class="file-btn teal" title="Tải đơn/giấy nghỉ phép (PDF, Ảnh chụp, Word, Excel) -> tự nhận diện Tổ, lưu Sổ Năm & tự chia lịch trực luôn">
-            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>📄 Up Giấy Phép (PDF/Ảnh/Word)
+          <select id="selAnnualYear" onchange="setAnnualYear(this.value)" aria-label="Chọn năm tổng kết" style="min-width:130px"></select>
+          <button type="button" class="btn teal" id="btnAnnualSaveSync" onclick="saveAndSyncAnnualLedgerToDrive()" title="Lưu Sổ Phép & Tăng cường lên Google Drive và tự động tải về các thiết bị đang đăng nhập">💾 Lưu &amp; Đồng bộ Drive</button>
+          <label class="file-btn primary" title="Tải đơn/giấy nghỉ phép (PDF, Ảnh chụp, Word, Excel) -> tự nhận diện Tổ, lưu Sổ Năm & tự chia lịch trực luôn">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>📄 Up Giấy Phép
             <input type="file" id="annualSlipFileInput" accept=".pdf,.docx,.xlsx,.xls,.csv,.txt,image/*" multiple onchange="if(this.files && this.files.length){importLeaveSlipToAnnualAndSchedule(this.files);this.value='';}" />
           </label>
-          <label class="file-btn primary" title="Nạp file lịch trực các tháng (.xlsx, .xls, .docx, .csv) để gom phép & tăng cường thẳng vào Sổ Năm">
+          <label class="file-btn" title="Nạp file lịch trực các tháng (.xlsx, .xls, .docx, .csv) để gom phép & tăng cường thẳng vào Sổ Năm">
             <svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>📥 Nạp lịch trực (Word/Excel)
             <input type="file" id="annualSchedFileInput" accept=".xlsx,.xls,.docx,.csv" onchange="if(this.files && this.files[0]){importExternalScheduleToAnnualLedger(this.files[0]);this.value='';}" />
           </label>
-          <button type="button" class="btn sm" onclick="captureCurrentScheduleToAnnualLedger()">📌 Chốt lịch App vào Sổ Năm</button>
-          <button type="button" class="btn sm" onclick="syncAnnualLeavesToActiveSchedule()" title="Đẩy các đợt phép trong Sổ Năm thuộc kỳ lịch hiện tại sang Tab 2 & tự chia lại lịch trực">🔄 Đẩy Phép Sổ Năm → Chia Lịch</button>
+          <button type="button" class="btn sm" onclick="captureCurrentScheduleToAnnualLedger()">📌 Chốt lịch App vào Sổ</button>
+          <button type="button" class="btn sm" onclick="syncAnnualLeavesToActiveSchedule()" title="Đẩy các đợt phép trong Sổ Năm thuộc kỳ lịch hiện tại sang Tab 2 & tự chia lại lịch trực">🔄 Đẩy Phép → Chia Lịch</button>
         </div>
       </div>
 
@@ -1783,8 +1785,8 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
       <!-- 3 Mục con gọn -->
       <div class="sync-subtabs" role="tablist" aria-label="Phân mục Sổ Tổng kết Năm">
         <button type="button" id="annualSubBtn-leave" class="active" role="tab" aria-selected="true" onclick="switchAnnualSubTab('leave')">🏖️ Tổng kết Phép năm</button>
-        <button type="button" id="annualSubBtn-ot" role="tab" aria-selected="false" onclick="switchAnnualSubTab('ot')">⚡ Sổ Trực Tăng cường</button>
-        <button type="button" id="annualSubBtn-backup" role="tab" aria-selected="false" onclick="switchAnnualSubTab('backup')">💾 Sao lưu Sổ Năm riêng</button>
+        <button type="button" id="annualSubBtn-ot" role="tab" aria-selected="false" onclick="switchAnnualSubTab('ot')">⚡ Sổ Lịch Tăng cường xuyên suốt</button>
+        <button type="button" id="annualSubBtn-backup" role="tab" aria-selected="false" onclick="switchAnnualSubTab('backup')">💾 Đồng bộ &amp; Sao lưu riêng</button>
       </div>
 
       <!-- Thanh tìm & lọc Tổ chung -->
@@ -1826,15 +1828,61 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
       </div>
     </div>
 
-    <!-- MỤC CON 2: SỔ TRỰC TĂNG CƯỜNG -->
+    <!-- MỤC CON 2: SỔ THEO DÕI LỊCH TĂNG CƯỜNG XUYÊN SUỐT -->
     <div id="annualSubPane-ot" hidden>
+      <!-- Ghi nhanh / Sửa trực tiếp 1 lượt tăng cường -->
+      <div class="card" id="annualQuickOtCard">
+        <div class="card-h">
+          <div class="card-title-group">
+            <h2 style="margin:0" id="anOtFormTitle">➕ Ghi nhận lượt Trực Tăng cường mới</h2>
+            <p class="muted small">Ghi trực tiếp lượt tăng cường (tự nhận diện Tổ từ danh sách Đội CHKN). Nhập xong bấm <b>💾 Lưu &amp; Đồng bộ Drive</b> để đẩy lên Drive và tự tải về mọi thiết bị.</p>
+          </div>
+          <div class="row center" style="gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn teal sm" onclick="saveAndSyncAnnualLedgerToDrive()">💾 Lưu &amp; Đồng bộ Drive</button>
+            <button type="button" class="btn sm ghost" onclick="pullAnnualLedgerFromDriveNow()" title="Kiểm tra và tải ngay dữ liệu Sổ mới nhất từ Google Drive">☁️ Tải mới từ Drive</button>
+          </div>
+        </div>
+        <datalist id="anStaffDatalist"></datalist>
+        <div class="row center" style="gap:8px;flex-wrap:wrap;margin-top:8px">
+          <input type="date" id="anOtDate" aria-label="Ngày trực tăng cường" style="min-width:140px" />
+          <select id="anOtShift" aria-label="Ca trực tăng cường" style="min-width:110px">
+            <option value="Ngày">Ca Ngày</option>
+            <option value="Đêm">Ca Đêm</option>
+          </select>
+          <input type="text" id="anOtPerson" list="anStaffDatalist" placeholder="Người trực tăng cường..." style="flex:1;min-width:170px" />
+          <input type="text" id="anOtReplaced" list="anStaffDatalist" placeholder="Trực thay cho ai (không bắt buộc)..." style="flex:1;min-width:160px" />
+          <input type="text" id="anOtWhy" placeholder="Lý do / ghi chú (VD: Thay phép F)..." style="flex:1;min-width:150px" />
+          <button type="button" class="btn primary" id="btnAnOtSubmit" onclick="addManualAnnualOtEntry()">➕ Ghi vào Sổ</button>
+          <button type="button" class="btn sm ghost" id="btnAnOtCancelEdit" onclick="cancelEditAnnualOtEntry()" hidden>Hủy sửa</button>
+        </div>
+      </div>
+
       <div class="card">
         <div class="card-h">
           <div class="card-title-group">
-            <h2 style="margin:0">⚡ Bảng Tổng hợp Công bằng Trực Tăng cường cả năm</h2>
-            <p class="muted small">Xếp theo số lượt trực tăng cường từ cao đến thấp để phân bổ các tháng tiếp theo thật công bằng.</p>
+            <h2 style="margin:0">⚡ Bảng Tổng hợp Công bằng Trực Tăng cường xuyên suốt</h2>
+            <p class="muted small">Xếp theo tổng lượt tăng cường từ cao đến thấp để phân bổ các tháng tiếp theo thật công bằng. Bấm vào ô tháng bên dưới để lọc nhanh theo tháng.</p>
+          </div>
+          <div class="row center" style="gap:6px;flex-wrap:wrap">
+            <select id="selAnnualOtMonth" onchange="setAnnualOtMonth(this.value)" aria-label="Lọc theo tháng" style="min-width:140px">
+              <option value="all">📅 Cả năm (T1–T12)</option>
+              <option value="01">Tháng 1</option>
+              <option value="02">Tháng 2</option>
+              <option value="03">Tháng 3</option>
+              <option value="04">Tháng 4</option>
+              <option value="05">Tháng 5</option>
+              <option value="06">Tháng 6</option>
+              <option value="07">Tháng 7</option>
+              <option value="08">Tháng 8</option>
+              <option value="09">Tháng 9</option>
+              <option value="10">Tháng 10</option>
+              <option value="11">Tháng 11</option>
+              <option value="12">Tháng 12</option>
+            </select>
           </div>
         </div>
+        <!-- Dải thống kê xuyên suốt T1 -> T12 -->
+        <div id="annualOtMonthlyStrip" class="row center" style="gap:6px;flex-wrap:wrap;margin:6px 0 10px"></div>
         <div class="table-wrap">
           <table>
             <thead>
@@ -1862,7 +1910,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                   <th>Ca</th>
                   <th>Người trực tăng cường</th>
                   <th>Trực thay cho / Ghi chú</th>
-                  <th style="width:44px">Xóa</th>
+                  <th style="width:82px">Thao tác</th>
                 </tr>
               </thead>
               <tbody id="annualOtLogBody"></tbody>
@@ -1872,17 +1920,19 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
       </div>
     </div>
 
-    <!-- MỤC CON 3: SAO LƯU & KHÔI PHỤC SỔ NĂM RIÊNG -->
+    <!-- MỤC CON 3: ĐỒNG BỘ & SAO LƯU SỔ NĂM RIÊNG -->
     <div id="annualSubPane-backup" class="card" hidden>
       <div class="card-h">
         <div class="card-title-group">
-          <h2 style="margin:0">💾 Sao lưu &amp; Xuất Báo cáo Sổ Năm riêng</h2>
-          <p class="muted small">Lưu độc lập đầy đủ ngày tháng nghỉ phép, tên nhân sự và danh sách trực tăng cường cả năm để cất giữ lâu dài hoặc nộp báo cáo.</p>
+          <h2 style="margin:0">💾 Đồng bộ Google Drive &amp; Sao lưu Sổ Năm riêng</h2>
+          <p class="muted small">Bấm <b>Lưu &amp; Đồng bộ Drive</b> để đẩy sổ lên Google Drive (tự mã hóa AES-256 nếu đã bật bảo mật) và tự tải về mọi máy tính / điện thoại đang đăng nhập. Vẫn giữ tách riêng hoàn toàn để dễ gỡ bỏ nếu không dùng.</p>
         </div>
       </div>
       <div class="toolbar">
-        <button type="button" class="btn teal" onclick="exportAnnualLedgerXlsx()">⬇️ Xuất Excel Tổng kết Năm (.xlsx — 3 Sheet)</button>
-        <button type="button" class="btn primary" onclick="exportAnnualLedgerJson()">📦 Tải file sao lưu riêng Sổ Năm (.json)</button>
+        <button type="button" class="btn teal" onclick="saveAndSyncAnnualLedgerToDrive()">💾 Lưu &amp; Đồng bộ lên Google Drive ngay</button>
+        <button type="button" class="btn primary" onclick="pullAnnualLedgerFromDriveNow()">☁️ Tải bản mới nhất từ Google Drive</button>
+        <button type="button" class="btn" onclick="exportAnnualLedgerXlsx()">⬇️ Xuất Excel Tổng kết Năm (.xlsx — 3 Sheet)</button>
+        <button type="button" class="btn" onclick="exportAnnualLedgerJson()">📦 Tải file sao lưu riêng Sổ Năm (.json)</button>
         <label class="file-btn">
           📥 Khôi phục Sổ Năm từ file (.json)
           <input type="file" id="annualJsonImportInput" accept=".json" onchange="if(this.files && this.files[0]){importAnnualLedgerJson(this.files[0]);this.value='';}" />
@@ -2390,7 +2440,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="quick-act-btn" style="border-color:var(--warn)" onclick="closeMobileMoreSheet();switchTab('equip')"><span class="qa-ico">🚒</span><span><span class="qa-t">10. Kho thiết bị (Thử nghiệm)</span><span class="qa-s">Tách riêng · Xe, bể nước, bình, SCBA</span></span></button>
         <button type="button" class="quick-act-btn" style="border-color:var(--warn)" onclick="closeMobileMoreSheet();switchTab('annual')"><span class="qa-ico">📊</span><span><span class="qa-t">11. Phép &amp; Tăng cường năm (Thử nghiệm)</span><span class="qa-s">Sổ năm riêng · Ngày phép &amp; Tăng cường</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();openTrainingHistoryModal()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-clock"/></svg></span><span><span class="qa-t">Lịch sử cập nhật ĐT (<span class="tr-hist-count-badge">0</span>)</span><span class="qa-s">Xem ai vừa cập nhật &amp; hoàn tác</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.8.5</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.8.6</span></span></button>
       </div>
     </div>
   </div>
