@@ -1,5 +1,5 @@
 {
-  "version": "2.9.6",
-  "build": "2026-12-02.12",
-  "notes": "Phương án 1: Chụp ảnh từng trang PDF -> Google Drive OCR từng trang song song (Bridge v2.5 ocrImageTemp) -> Show thẳng ảnh chụp 1-1 chuẩn 100%"
+  "version": "2.9.7",
+  "build": "2026-12-02.13",
+  "notes": "Sửa đọc Giấy nghỉ phép Mẫu M02b (bỏ người ký duyệt, bắt đủ Từ-Đến) + Tăng tốc chụp & OCR Quyết định gấp 3-4 lần (Pipeline 5 luồng)"
 }

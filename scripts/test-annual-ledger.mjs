@@ -211,4 +211,31 @@ assert.equal(julyOts.length, 1, 'Ngày 06/07 chỉ được còn đúng 1 lượ
 assert.equal(julyOts[0].rName, 'Nguyễn Thanh Quý');
 assert.equal(sandbox.buildAnnualSummaryData('all', 'all').ots.length, 4, 'Các tháng trước (2025, T5, T6) vẫn phải giữ nguyên 100%');
 
-console.log('✅ Tất cả 8/8 kịch bản kiểm thử Sổ Năm + Đối soát Lịch thay đổi liên tục + Đồng bộ Drive đa thiết bị (Tab 11) đều ĐẠT!');
+// 9. Kiểm thử Mẫu M02b thực tế: có chữ ký "CÁN BỘ QUẢN LÝ TRỰC TIẾP: Nguyễn Bội" + ngày nghỉ ngắt dòng "Từ 08/11/2026\nđến 12/11/2026"
+sandbox.state.staff.push({ id: 3, code: '016678', name: 'Lê Ngọc Châu', team: 2, active: true });
+const m02bText = `
+GIẤY ĐỀ NGHỊ NGHỈ HẰNG NĂM
+Năm: 2026 (N)
+Họ và tên: LÊ NGỌC CHÂU
+Mã nhân viên: 016678
+Bộ phận công tác: Đội Cứu Hỏa Khẩn Nguy - TTĐH Sân Bay Đà Nẵng
+Ngày vào biên chế, công tác, ký HĐLĐ: 01/12/2018
+Đề nghị được nghỉ phép:
+- Số ngày nghỉ: 04 ngày
+- Thời gian: Từ 08/11/2026
+đến 12/11/2026
+- Địa điểm: Hồ Chí Minh
+CÁN BỘ QUẢN LÝ TRỰC TIẾP
+Nguyễn Bội
+Ngày 05 tháng 11 năm 2026
+Người đề nghị
+Lê Ngọc Châu
+`;
+const m02bSlips = sandbox.parseLeaveSlipText(m02bText, 'M02b_LeNgocChau.jpg');
+assert.equal(m02bSlips.length, 1, 'CHỈ được lấy đúng 1 người xin nghỉ (Lê Ngọc Châu), KHÔNG được lấy người ký duyệt (Nguyễn Bội)');
+assert.equal(m02bSlips[0].name, 'Lê Ngọc Châu');
+assert.equal(m02bSlips[0].team, 2);
+assert.equal(m02bSlips[0].from, '2026-11-08', 'Ngày bắt đầu phải là 08/11/2026');
+assert.equal(m02bSlips[0].to, '2026-11-12', 'Ngày kết thúc phải là 12/11/2026 (không được hụt về 08/11)');
+
+console.log('✅ Tất cả 9/9 kịch bản kiểm thử Sổ Năm + Mẫu M02b + Đối soát Lịch thay đổi liên tục + Đồng bộ Drive (Tab 11) đều ĐẠT!');

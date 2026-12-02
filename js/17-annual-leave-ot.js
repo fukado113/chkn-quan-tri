@@ -697,54 +697,117 @@ function anParseDateToIso(dayStr, monthStr, yearStr) {
   return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
+function anAddDaysIso(iso, deltaDays) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+  if (!m) return '';
+  const dt = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + Number(deltaDays || 0)));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+}
+
 function parseLeaveSlipText(rawText, sourceName = '') {
   const text = String(rawText || '').replace(/\u00a0/g, ' ');
-  const normText = anNorm(text);
+  // 0. Cắt bỏ phần chữ ký phê duyệt ở cuối tờ (tránh bắt nhầm Cán bộ quản lý trực tiếp / Thủ trưởng ký duyệt thành người xin nghỉ!)
+  const signCutRx = /(?:c[áa]n\s*b[ộo]\s*qu[ảa]n\s*l[ýy]\s*tr[ựư]c\s*ti[ếe]p|th[ủu]\s*tr[ươu][ởo]ng\s*[đd][ơo]n\s*v[ịi]|x[áa]c\s*nh[ậa]n\s*c[ủu]a|ph[êe]\s*duy[ệe]t\s*c[ủu]a)/i;
+  const signMatch = signCutRx.exec(text);
+  const mainBody = signMatch ? text.slice(0, signMatch.index) : text;
+  const normBody = anNorm(mainBody);
+
   const staffList = (typeof state !== 'undefined' && Array.isArray(state.staff))
     ? state.staff.filter(p => p && p.active !== false)
     : [];
 
   // 1. Xác định loại nghỉ phép từ nội dung giấy
   let code = 'F';
-  if (/(nghi\s*om|benh\s*vien|dieu\s*tri|\bom\b)/.test(normText)) code = 'OM';
-  else if (/(cong\s*tac|cu\s*di\s*hoc|huan\s*luyen|dao\s*tao|tap\s*huan|\bct\b)/.test(normText)) code = 'CT';
-  else if (/(thai\s*san|\bts\b)/.test(normText)) code = 'TS';
-  else if (/(khong\s*luong|\bko\b)/.test(normText)) code = 'KO';
-  else if (/(viec\s*rieng|doi\s*ca|\bdc\b)/.test(normText)) code = 'DC';
+  if (/(nghi\s*om|benh\s*vien|dieu\s*tri|\bom\b)/.test(normBody)) code = 'OM';
+  else if (/(cong\s*tac|cu\s*di\s*hoc|huan\s*luyen|dao\s*tao|tap\s*huan|\bct\b)/.test(normBody)) code = 'CT';
+  else if (/(thai\s*san|\bts\b)/.test(normBody)) code = 'TS';
+  else if (/(khong\s*luong|\bko\b)/.test(normBody)) code = 'KO';
+  else if (/(viec\s*rieng|doi\s*ca|\bdc\b)/.test(normBody)) code = 'DC';
 
   // 2. Bắt số công văn / quyết định (nếu có)
-  const docM = /(?:số|cv|qđ|giấy\s*phép)\s*[:.]?\s*([0-9]{1,5}\s*\/[A-ZĐ0-9\-]+)/i.exec(text);
+  const docM = /(?:số|cv|qđ|giấy\s*phép)\s*[:.]?\s*([0-9]{1,5}\s*\/[A-ZĐ0-9\-]+)/i.exec(mainBody);
   const doc = docM ? anClean(docM[1]) : anClean(sourceName.replace(/\.[^.]+$/, ''));
 
-  // 3. Bắt khoảng ngày nghỉ ("từ ngày DD/MM/YYYY đến ngày DD/MM/YYYY" hoặc "từ DD/MM đến DD/MM/YYYY")
+  // 3. Bắt khoảng ngày nghỉ (ưu tiên vùng "Đề nghị được nghỉ phép / Thời gian", tránh lẫn "Ngày vào biên chế")
+  const leaveSecIdx = mainBody.search(/(?:[đd][ềe]\s*ngh[ịi]\s*[đd][ươu][ợo]c\s*ngh[ỉi]|th[ờo]i\s*gian\s*[:\-]|xin\s*ngh[ỉi]\s*ph[ée]p|t[ừu]\s*ng[àa]y)/i);
+  const dateScope = leaveSecIdx >= 0 ? mainBody.slice(leaveSecIdx) : mainBody;
+
   let fromIso = '', toIso = '';
-  const rangeRx = /t[ừu]\s*(?:ng[àa]y\s*)?(\d{1,2})\s*[\/\-\.]\s*(\d{1,2})(?:\s*[\/\-\.]\s*(\d{2,4}))?\s*(?:đ[ếe]n|t[ớo]i|[-–—])\s*(?:h[ếe]t\s*)?(?:ng[àa]y\s*)?(\d{1,2})\s*[\/\-\.]\s*(\d{1,2})(?:\s*[\/\-\.]\s*(\d{2,4}))?/i;
-  const rm = rangeRx.exec(text);
+  // Lớp 1: Bắt xuyên dòng "Từ ... DD/MM(/YYYY) ... đến/đên/den/tới/– ... DD/MM(/YYYY)"
+  const rangeRx = /t[ừuừư]\s*(?:ng[àa]y\s*)?(\d{1,2})\s*[\/\-\.]\s*(\d{1,2})(?:\s*[\/\-\.]\s*(\d{2,4}))?[\s\S]{0,40}?(?:[đd][ếeêế]n|t[ớo]i|[-–—~]|->|→)\s*(?:h[ếe]t\s*)?(?:ng[àa]y\s*)?(\d{1,2})\s*[\/\-\.]\s*(\d{1,2})(?:\s*[\/\-\.]\s*(\d{2,4}))?/i;
+  const rm = rangeRx.exec(dateScope) || rangeRx.exec(mainBody);
   if (rm) {
-    const yrEnd = rm[6] || rm[3] || String(annualSelectedYear);
+    const yrEnd = rm[6] || rm[3] || String(annualSelectedYear === 'all' ? new Date().getFullYear() : annualSelectedYear);
     const yrStart = rm[3] || yrEnd;
     fromIso = anParseDateToIso(rm[1], rm[2], yrStart);
     toIso = anParseDateToIso(rm[4], rm[5], yrEnd);
-  } else {
-    const singleRx = /ng[àa]y\s*(\d{1,2})\s*[\/\-\.]\s*(\d{1,2})\s*[\/\-\.]\s*(\d{2,4})/i;
-    const sm = singleRx.exec(text);
-    if (sm) {
-      fromIso = anParseDateToIso(sm[1], sm[2], sm[3]);
-      toIso = fromIso;
+  }
+
+  // Lớp 2: Nếu chữ "đến" bị OCR đọc mờ -> gom 2 mốc DD/MM/YYYY gần nhau ngay trong vùng "Thời gian"
+  if (!fromIso || !toIso) {
+    const allDates = [];
+    const dRx = /\b(\d{1,2})\s*[\/\-\.]\s*(\d{1,2})\s*[\/\-\.]\s*(\d{2,4})\b/g;
+    let dm;
+    const minValidYear = new Date().getFullYear() - 1;
+    while ((dm = dRx.exec(dateScope)) !== null) {
+      const iso = anParseDateToIso(dm[1], dm[2], dm[3]);
+      if (iso && Number(iso.slice(0, 4)) >= minValidYear) allDates.push(iso);
+    }
+    if (allDates.length >= 2) {
+      fromIso = allDates[0];
+      toIso = allDates[1] >= allDates[0] ? allDates[1] : allDates[0];
+    } else if (allDates.length === 1 && !fromIso) {
+      fromIso = allDates[0];
+      toIso = allDates[0];
     }
   }
 
-  // 4. Tìm tất cả nhân sự Đội CHKN có tên hoặc MNV xuất hiện trong giấy phép
+  // Lớp 3: Đối chiếu thêm "Số ngày nghỉ: 04 ngày" nếu chỉ bắt được ngày bắt đầu
+  if (fromIso && (!toIso || toIso === fromIso)) {
+    const daysM = /s[ốo]\s*ng[àa]y\s*ngh[ỉi]\s*[:\-]?\s*0?(\d{1,2})\s*ng[àa]y/i.exec(dateScope);
+    if (daysM) {
+      const nDays = Number(daysM[1]);
+      if (nDays >= 2 && nDays <= 45) {
+        toIso = anAddDaysIso(fromIso, nDays - 1);
+      }
+    }
+  }
+
+  // 4. Tìm nhân sự xin nghỉ: Ưu tiên TUYỆT ĐỐI dòng "Họ và tên:" & "Mã nhân viên:" ở phần đầu đơn
   const matchedStaff = [];
   const seenIds = new Set();
-  for (const p of staffList) {
-    const pn = anNorm(p.name);
-    const mnv = anClean(p.code || '').replace(/^0+/, '');
-    const hitName = pn && pn.length >= 5 && normText.includes(pn);
-    const hitMnv = mnv && mnv.length >= 4 && new RegExp(`\\b0*${mnv}\\b`).test(text);
-    if ((hitName || hitMnv) && !seenIds.has(p.id)) {
+  const pushStaff = p => {
+    if (p && !seenIds.has(p.id)) {
       seenIds.add(p.id);
       matchedStaff.push(p);
+    }
+  };
+
+  const mnvLine = /(?:m[ãa]\s*nh[âa]n\s*vi[êe]n|mnv|m[ãa]\s*nv)\s*[:.]?\s*0?(\d{4,7})/i.exec(mainBody);
+  if (mnvLine) {
+    const targetCode = mnvLine[1].replace(/^0+/, '');
+    const hitByMnv = staffList.find(p => anClean(p.code || '').replace(/^0+/, '') === targetCode);
+    if (hitByMnv) pushStaff(hitByMnv);
+  }
+
+  const nameLine = /(?:h[ọo]\s*v[àa]\s*t[êe]n|h[ọo]\s*t[êe]n)\s*[:.]?\s*([^\n]{3,60})/i.exec(mainBody);
+  if (nameLine && !matchedStaff.length) {
+    const normApplicant = anNorm(nameLine[1]);
+    const hitByName = staffList.find(p => {
+      const pn = anNorm(p.name);
+      return pn && pn.length >= 5 && (normApplicant.includes(pn) || pn.includes(normApplicant));
+    });
+    if (hitByName) pushStaff(hitByName);
+  }
+
+  // Chỉ quét toàn thân đơn (đã cắt phần chữ ký lãnh đạo) nếu không có mục "Họ và tên / Mã nhân viên" cá nhân
+  if (!matchedStaff.length) {
+    for (const p of staffList) {
+      const pn = anNorm(p.name);
+      const mnv = anClean(p.code || '').replace(/^0+/, '');
+      const hitName = pn && pn.length >= 5 && normBody.includes(pn);
+      const hitMnv = mnv && mnv.length >= 4 && new RegExp(`\\b0*${mnv}\\b`).test(mainBody);
+      if (hitName || hitMnv) pushStaff(p);
     }
   }
 
