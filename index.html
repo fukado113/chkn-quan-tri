@@ -116,7 +116,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.8.3</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.8.4</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -199,6 +199,11 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
           <span class="step-num">10</span>
           <span class="nav-txt">Kho thiết bị</span>
           <span class="tab-badge" id="bdgEquip">0 mục</span>
+        </button>
+        <button type="button" role="tab" data-tab="annual" aria-selected="false" title="11. Sổ Tổng kết Phép năm & Trực tăng cường (Tách riêng)">
+          <span class="step-num">11</span>
+          <span class="nav-txt">Phép &amp; TC năm</span>
+          <span class="tab-badge" id="bdgAnnual">0P · 0TC</span>
         </button>
       </div>
     </nav>
@@ -1635,29 +1640,6 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
 
   <!-- TAB 10: KHO THIẾT BỊ & HẠ TẦNG PCCC CHKN (TÁCH RIÊNG ĐỂ THỬ NGHIỆM) -->
   <div id="tab-equip" class="tab-pane hr-mod" hidden>
-    <!-- MÔ PHỎNG 2D TƯƠNG TÁC SIÊU THỰC -->
-    <div class="card" id="sim2dCard">
-      <div class="card-h">
-        <div class="card-title-group">
-          <div class="row center" style="gap:8px;flex-wrap:wrap">
-            <h2 style="margin:0" id="sim2dModelTitle">🚒 Xe chữa cháy Rosenbauer PANTHER 6×6 (Panther 1 &amp; 2)</h2>
-            <span class="badge warn">Mô phỏng 2D · Thử nghiệm</span>
-          </div>
-          <p class="muted small" id="sim2dModelSub" style="margin:4px 0 0">Chạm trực tiếp vào lăng nóc, lăng mũi, cabin, bồn nước hoặc khoang dụng cụ để xem thông số &amp; trang bị thật.</p>
-        </div>
-        <div class="row center" style="gap:6px;flex-wrap:wrap">
-          <button type="button" class="btn sm teal" data-sim-model="panther" onclick="switchSim2dModel('panther')">🚒 Xe PANTHER</button>
-          <button type="button" class="btn sm" data-sim-model="titan" onclick="switchSim2dModel('titan')">🚒 Xe TITAN</button>
-          <button type="button" class="btn sm" data-sim-model="water_map" onclick="switchSim2dModel('water_map')">💧 Sơ đồ 6 Bể nước</button>
-          <button type="button" class="btn sm" id="btnSim2dSpray" onclick="toggleSim2dSpray()">💦 Thử phun 2D &amp; đèn chớp</button>
-        </div>
-      </div>
-
-      <div id="sim2dStage" class="sim2d-stage"></div>
-      <div id="sim2dHotspotPills" class="sim2d-pills"></div>
-      <div id="sim2dInspector" class="panel-band sim2d-inspector"></div>
-    </div>
-
     <div class="card">
       <div class="card-h">
         <div class="card-title-group">
@@ -1741,6 +1723,164 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
           <button type="button" class="btn sm" onclick="loadSampleChknEquipment()">☁️ Khôi phục dữ liệu từ Drive (22 mục)</button>
           <button type="button" class="btn sm danger" onclick="clearAllEquipSandbox()">🗑️ Xóa sạch dữ liệu thử nghiệm</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 11: TỔNG KẾT PHÉP NĂM & TRỰC TĂNG CƯỜNG (TÁCH RIÊNG ĐỂ THỬ NGHIỆM) -->
+  <div id="tab-annual" class="tab-pane hr-mod" hidden>
+    <div class="card">
+      <div class="card-h">
+        <div class="card-title-group">
+          <div class="row center" style="gap:8px;flex-wrap:wrap">
+            <h2 style="margin:0">📊 11. Sổ Tổng kết Phép năm &amp; Trực tăng cường</h2>
+            <span class="badge warn">Thử nghiệm tách riêng</span>
+          </div>
+          <p class="muted small" style="margin:4px 0 0">Kho lưu riêng theo từng năm (không bị mất khi sang tháng mới xóa/chia lại lịch ở Tab 2). Tự gom ngày nghỉ phép &amp; người trực tăng cường từ Lịch trên App hoặc File lịch trực tải lên.</p>
+        </div>
+        <div class="row center" style="gap:6px;flex-wrap:wrap">
+          <select id="selAnnualYear" onchange="setAnnualYear(this.value)" aria-label="Chọn năm tổng kết" style="min-width:110px"></select>
+          <button type="button" class="btn sm teal" onclick="captureCurrentScheduleToAnnualLedger()">📌 Chốt lịch hiện tại vào Sổ Năm</button>
+          <label class="file-btn primary" title="Nạp file lịch trực các tháng (.xlsx, .xls, .docx, .csv) để gom phép & tăng cường thẳng vào Sổ Năm">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>📥 Nạp file lịch trực ngoài
+            <input type="file" id="annualSchedFileInput" accept=".xlsx,.xls,.docx,.csv" onchange="if(this.files && this.files[0]){importExternalScheduleToAnnualLedger(this.files[0]);this.value='';}" />
+          </label>
+        </div>
+      </div>
+
+      <!-- 4 thẻ KPI tổng quan năm -->
+      <div class="dash-hero" style="margin-top:8px">
+        <div class="kpi-card">
+          <div class="small muted">🏖️ Tổng ngày phép (F)</div>
+          <div style="font-size:24px;font-weight:800;color:var(--teal)" id="anKpiF">0</div>
+          <div class="small muted" id="anKpiFSub">0 người đã nghỉ F</div>
+        </div>
+        <div class="kpi-card">
+          <div class="small muted">📋 Ngày vắng khác</div>
+          <div style="font-size:24px;font-weight:800;color:var(--teal)" id="anKpiOther">0</div>
+          <div class="small muted" id="anKpiOtherSub">OM · CT · TS · khác</div>
+        </div>
+        <div class="kpi-card">
+          <div class="small muted">⚡ Tổng lượt Tăng cường</div>
+          <div style="font-size:24px;font-weight:800;color:var(--teal)" id="anKpiOt">0</div>
+          <div class="small muted" id="anKpiOtSub">0 người đã trực TC</div>
+        </div>
+        <div class="kpi-card">
+          <div class="small muted">⚠️ Sắp hết / Vượt phép</div>
+          <div style="font-size:24px;font-weight:800;color:var(--bad)" id="anKpiWarn">0</div>
+          <div class="small muted" id="anKpiWarnSub">Còn ≤ 2 ngày hoặc vượt phép</div>
+        </div>
+      </div>
+
+      <!-- 3 Mục con gọn -->
+      <div class="sync-subtabs" role="tablist" aria-label="Phân mục Sổ Tổng kết Năm">
+        <button type="button" id="annualSubBtn-leave" class="active" role="tab" aria-selected="true" onclick="switchAnnualSubTab('leave')">🏖️ Tổng kết Phép năm</button>
+        <button type="button" id="annualSubBtn-ot" role="tab" aria-selected="false" onclick="switchAnnualSubTab('ot')">⚡ Sổ Trực Tăng cường</button>
+        <button type="button" id="annualSubBtn-backup" role="tab" aria-selected="false" onclick="switchAnnualSubTab('backup')">💾 Sao lưu Sổ Năm riêng</button>
+      </div>
+
+      <!-- Thanh tìm & lọc Tổ chung -->
+      <div class="row center between" style="gap:8px;margin-top:10px;flex-wrap:wrap">
+        <input type="text" id="inpAnnualSearch" oninput="annualSearchText=this.value;renderAnnualTab()" placeholder="🔍 Tìm họ tên, MNV, ngày nghỉ hoặc người trực tăng cường..." style="flex:1;min-width:200px" />
+        <select id="selAnnualTeam" onchange="annualTeamFilter=this.value;renderAnnualTab()" aria-label="Lọc theo Tổ" style="min-width:130px">
+          <option value="all">Tất cả các Tổ</option>
+          <option value="1">Tổ 1</option>
+          <option value="2">Tổ 2</option>
+          <option value="3">Tổ 3</option>
+          <option value="4">Tổ 4</option>
+          <option value="5">Hành chính</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- MỤC CON 1: TỔNG KẾT PHÉP NĂM -->
+    <div id="annualSubPane-leave" class="card">
+      <div class="card-h">
+        <div class="card-title-group">
+          <h2 style="margin:0">🏖️ Bảng Tổng kết Phép năm (F) &amp; Các đợt vắng</h2>
+          <p class="muted small">Bấm vào số <b>12 ngày ✏️</b> ở cột Tiêu chuẩn để đặt riêng số ngày phép năm (14 / 16 ngày) cho từng nhân sự có thâm niên.</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Họ và tên</th>
+              <th>Tổ</th>
+              <th>Tiêu chuẩn (F)</th>
+              <th>Đã nghỉ (F)</th>
+              <th>Còn lại</th>
+              <th>Chi tiết đầy đủ ngày tháng đã nghỉ</th>
+            </tr>
+          </thead>
+          <tbody id="annualLeaveTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- MỤC CON 2: SỔ TRỰC TĂNG CƯỜNG -->
+    <div id="annualSubPane-ot" hidden>
+      <div class="card">
+        <div class="card-h">
+          <div class="card-title-group">
+            <h2 style="margin:0">⚡ Bảng Tổng hợp Công bằng Trực Tăng cường cả năm</h2>
+            <p class="muted small">Xếp theo số lượt trực tăng cường từ cao đến thấp để phân bổ các tháng tiếp theo thật công bằng.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Họ và tên</th>
+                <th>Tổ</th>
+                <th>Tổng lượt TC</th>
+                <th>Phân bổ Ngày / Đêm</th>
+                <th>Các ngày đã trực tăng cường</th>
+              </tr>
+            </thead>
+            <tbody id="annualOtSummaryBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <details class="smart-fold" open>
+          <summary>📜 Nhật ký chi tiết từng lượt Trực tăng cường (Ngày · Ca · Người trực · Trực thay ai)</summary>
+          <div class="table-wrap" style="margin-top:8px">
+            <table>
+              <thead>
+                <tr>
+                  <th>Ngày</th>
+                  <th>Ca</th>
+                  <th>Người trực tăng cường</th>
+                  <th>Trực thay cho / Ghi chú</th>
+                  <th style="width:44px">Xóa</th>
+                </tr>
+              </thead>
+              <tbody id="annualOtLogBody"></tbody>
+            </table>
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <!-- MỤC CON 3: SAO LƯU & KHÔI PHỤC SỔ NĂM RIÊNG -->
+    <div id="annualSubPane-backup" class="card" hidden>
+      <div class="card-h">
+        <div class="card-title-group">
+          <h2 style="margin:0">💾 Sao lưu &amp; Xuất Báo cáo Sổ Năm riêng</h2>
+          <p class="muted small">Lưu độc lập đầy đủ ngày tháng nghỉ phép, tên nhân sự và danh sách trực tăng cường cả năm để cất giữ lâu dài hoặc nộp báo cáo.</p>
+        </div>
+      </div>
+      <div class="toolbar">
+        <button type="button" class="btn teal" onclick="exportAnnualLedgerXlsx()">⬇️ Xuất Excel Tổng kết Năm (.xlsx — 3 Sheet)</button>
+        <button type="button" class="btn primary" onclick="exportAnnualLedgerJson()">📦 Tải file sao lưu riêng Sổ Năm (.json)</button>
+        <label class="file-btn">
+          📥 Khôi phục Sổ Năm từ file (.json)
+          <input type="file" id="annualJsonImportInput" accept=".json" onchange="if(this.files && this.files[0]){importAnnualLedgerJson(this.files[0]);this.value='';}" />
+        </label>
+        <button type="button" class="btn sm" onclick="copyAnnualZaloSummary()">📋 Copy tóm tắt Zalo</button>
+        <button type="button" class="btn sm danger" onclick="clearAnnualYearData()">🗑️ Xóa dữ liệu thử nghiệm năm này</button>
       </div>
     </div>
   </div>
@@ -2240,8 +2380,9 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('radar')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-alert"/></svg></span><span><span class="qa-t">8. Theo dõi hạn chứng chỉ</span><span class="qa-s">Lọc quá hạn / sắp hết hạn</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();switchTab('sync')"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-cloud"/></svg></span><span><span class="qa-t">9. Lưu trữ &amp; Bảo mật</span><span class="qa-s">Drive, Email sao lưu &amp; Khóa</span></span></button>
         <button type="button" class="quick-act-btn" style="border-color:var(--warn)" onclick="closeMobileMoreSheet();switchTab('equip')"><span class="qa-ico">🚒</span><span><span class="qa-t">10. Kho thiết bị (Thử nghiệm)</span><span class="qa-s">Tách riêng · Xe, bể nước, bình, SCBA</span></span></button>
+        <button type="button" class="quick-act-btn" style="border-color:var(--warn)" onclick="closeMobileMoreSheet();switchTab('annual')"><span class="qa-ico">📊</span><span><span class="qa-t">11. Phép &amp; Tăng cường năm (Thử nghiệm)</span><span class="qa-s">Sổ năm riêng · Ngày phép &amp; Tăng cường</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();openTrainingHistoryModal()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-clock"/></svg></span><span><span class="qa-t">Lịch sử cập nhật ĐT (<span class="tr-hist-count-badge">0</span>)</span><span class="qa-s">Xem ai vừa cập nhật &amp; hoàn tác</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.8.3</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.8.4</span></span></button>
       </div>
     </div>
   </div>
@@ -2316,7 +2457,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
 <script src="./js/14-personal-info-hub.js"></script>
 <script src="./js/15-storage-vault.js"></script>
 <script src="./js/16-equipment-vault.js"></script>
-<script src="./js/17-equip-sim2d.js"></script>
+<script src="./js/17-annual-leave-ot.js"></script>
 <script src="./js/12-dashboard-pwa.js"></script>
 </body>
 </html>
