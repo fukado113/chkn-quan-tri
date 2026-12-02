@@ -119,7 +119,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.9.0</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v2.9.1</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -128,6 +128,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
               <svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg>Khôi phục từ file JSON
               <input type="file" id="headerJsonInput" accept=".json" hidden />
             </label>
+            <button type="button" id="btnMenuSafeSandbox" onclick="closeMoreMenu();toggleSafeSandboxMode()">🧪 Bật Chế độ Chạy thử An toàn</button>
             <button type="button" onclick="closeMoreMenu();switchTab('sync')"><svg class="ico" aria-hidden="true"><use href="#i-settings"/></svg>Lưu trữ &amp; Bảo mật</button>
           </div>
         </div>
@@ -212,6 +213,14 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
     </nav>
   </div>
 </header>
+
+<!-- THANH CHẾ ĐỘ CHẠY THỬ AN TOÀN (CHỈ HIỆN KHI NGƯỜI DÙNG BẬT) -->
+<div id="safeSandboxBanner" hidden style="background:#fef3c7;color:#78350f;border-bottom:2px solid #f59e0b;padding:8px 14px;font-size:13px">
+  <div class="row center between" style="gap:8px;flex-wrap:wrap;max-width:1400px;margin:0 auto">
+    <span>🧪 <b>ĐANG Ở CHẾ ĐỘ CHẠY THỬ AN TOÀN</b> — Đã khóa đẩy lên Google Drive thật (vẫn dùng được Google Drive OCR). <span id="safeSandboxTime"></span></span>
+    <button type="button" class="btn sm danger" onclick="exitSafeSandboxAndRestore()">↩️ Hủy hết &amp; Quay về dữ liệu thật</button>
+  </div>
+</div>
 
 <main>
   <!-- ==================== TAB 0: TỔNG QUAN NHANH (EXECUTIVE DASHBOARD) ==================== -->
@@ -2476,7 +2485,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="quick-act-btn" style="border-color:var(--warn)" onclick="closeMobileMoreSheet();switchTab('equip')"><span class="qa-ico">🚒</span><span><span class="qa-t">10. Kho thiết bị (Thử nghiệm)</span><span class="qa-s">Tách riêng · Xe, bể nước, bình, SCBA</span></span></button>
         <button type="button" class="quick-act-btn" style="border-color:var(--warn)" onclick="closeMobileMoreSheet();switchTab('annual')"><span class="qa-ico">📊</span><span><span class="qa-t">11. Phép &amp; Tăng cường năm (Thử nghiệm)</span><span class="qa-s">Sổ năm riêng · Ngày phép &amp; Tăng cường</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();openTrainingHistoryModal()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-clock"/></svg></span><span><span class="qa-t">Lịch sử cập nhật ĐT (<span class="tr-hist-count-badge">0</span>)</span><span class="qa-s">Xem ai vừa cập nhật &amp; hoàn tác</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.9.0</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v2.9.1</span></span></button>
       </div>
     </div>
   </div>
@@ -2558,7 +2567,10 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
       <div id="universalIntakeList"></div>
 
       <div class="row center between" style="gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--border)">
-        <button type="button" class="btn sm ghost" onclick="clearUniversalIntakeQueue()">🗑️ Xóa hàng chờ</button>
+        <div class="row center" style="gap:6px;flex-wrap:wrap">
+          <button type="button" class="btn sm ghost" id="btnIntakeSafeSandbox" onclick="toggleSafeSandboxMode()" title="Bật chế độ chạy thử an toàn — khóa đẩy lên Drive thật & quay về nguyên trạng chỉ bằng 1 chạm">🧪 Bật Chạy thử An toàn</button>
+          <button type="button" class="btn sm ghost" onclick="clearUniversalIntakeQueue()">🗑️ Xóa hàng chờ</button>
+        </div>
         <div class="row center" style="gap:6px">
           <button type="button" class="btn sm" onclick="closeUniversalIntakeModal()">Đóng</button>
           <button type="button" class="btn teal" id="btnRunUniversalIntake" onclick="executeUniversalIntakeQueue()" disabled>✅ Xác nhận xử lý</button>
@@ -2587,6 +2599,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
 <script src="./js/16-equipment-vault.js"></script>
 <script src="./js/17-annual-leave-ot.js"></script>
 <script src="./js/18-universal-intake.js"></script>
+<script src="./js/19-safe-sandbox.js"></script>
 <script src="./js/12-dashboard-pwa.js"></script>
 </body>
 </html>

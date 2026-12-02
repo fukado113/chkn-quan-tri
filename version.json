@@ -1,5 +1,5 @@
 {
-  "version": "2.9.0",
-  "build": "2026-12-02.6",
-  "notes": "Cổng Nạp 1 ô + Google Drive Pre-OCR & tự phân thư mục Drive (Bridge v2.2) + Đối soát lịch trực thay đổi liên tục + Thanh 3 việc cần làm ngay"
+  "version": "2.9.1",
+  "build": "2026-12-02.7",
+  "notes": "Thêm Chế độ Chạy thử An toàn (Safe Sandbox): khóa đẩy Drive thật, giữ Google OCR và 1 chạm quay về dữ liệu gốc"
 }
