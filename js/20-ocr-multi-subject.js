@@ -446,12 +446,32 @@ async function openOcrPageVerifyModal(matchIdx) {
 
   const ctx = extractOcrContextForMatch(m);
 
-  // Nạp sẵn metadata PDF để lấy đúng tổng số trang; nếu match bị gắn mặc định trang 1 ở file nhiều trang -> nhảy thẳng theo vị trí thật!
+  // Nạp sẵn metadata PDF để lấy đúng tổng số trang; ưu tiên dò trực tiếp lớp chữ PDF (nếu có) để nhảy chuẩn 100%!
   try {
-    await ensureOcrVerifyPdfDocLoaded();
-    if (ocrVerifyState.totalPages > 1 && ocrVerifyState.pageNum === 1 && ctx.hitLineIdx > 0 && ctx.totalLines > 0) {
-      const estPage = Math.max(1, Math.min(ocrVerifyState.totalPages, Math.ceil(((ctx.hitLineIdx + 1) / ctx.totalLines) * ocrVerifyState.totalPages)));
-      if (estPage > 1) ocrVerifyState.pageNum = estPage;
+    const doc = await ensureOcrVerifyPdfDocLoaded();
+    if (doc && ocrVerifyState.totalPages > 1) {
+      const cleanMnv = omCleanMnv(m.mnv).replace(/^0+/, '');
+      const normName = omNorm(m.hoTen);
+      let exactTextPage = 0;
+      const scanLimit = Math.min(ocrVerifyState.totalPages, 30);
+      for (let p = 1; p <= scanLimit; p++) {
+        try {
+          const pg = await doc.getPage(p);
+          const tc = await pg.getTextContent();
+          const pTxt = (tc.items || []).map(it => it.str || '').join(' ');
+          if (!pTxt || pTxt.length < 15) continue;
+          if ((cleanMnv && cleanMnv.length >= 4 && pTxt.includes(cleanMnv)) || (normName && normName.length >= 6 && omNorm(pTxt).includes(normName))) {
+            exactTextPage = p;
+            break;
+          }
+        } catch (_) {}
+      }
+      if (exactTextPage > 0) {
+        ocrVerifyState.pageNum = exactTextPage;
+      } else if (ocrVerifyState.pageNum === 1 && ctx.hitLineIdx > 0 && ctx.totalLines > 0) {
+        const estPage = Math.max(1, Math.min(ocrVerifyState.totalPages, Math.ceil(((ctx.hitLineIdx + 1) / ctx.totalLines) * ocrVerifyState.totalPages)));
+        if (estPage > 1) ocrVerifyState.pageNum = estPage;
+      }
     }
   } catch (_) {}
 

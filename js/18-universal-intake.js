@@ -841,7 +841,20 @@ async function executeUniversalIntakeQueue() {
         if (!txt) return [];
         const nPages = Math.max(1, Number(totalPages) || 1);
 
-        // Lớp 1: Google Docs có ký tự ngắt trang form-feed (\f)
+        // Lớp 1A: Ranh giới trang chính xác tuyệt đối từ CHKN_Drive_Bridge.gs v2.3 (===CHKN_PAGE_N===)
+        if (/===CHKN_PAGE_\d+===/.test(txt)) {
+          const chunks = [];
+          const rx = /===CHKN_PAGE_(\d+)===\s*([\s\S]*?)(?====CHKN_PAGE_\d+===|$)/g;
+          let m;
+          while ((m = rx.exec(txt)) !== null) {
+            const pNo = Number(m[1]) || (chunks.length + 1);
+            const body = String(m[2] || '').replace(/\f/g, '').trim();
+            if (body) chunks.push({ page: pNo, text: body, angle: 0, score: 98, source: 'google-drive-ocr' });
+          }
+          if (chunks.length >= 2) return chunks;
+        }
+
+        // Lớp 1B: Ký tự ngắt trang form-feed (\f)
         if (txt.includes('\f')) {
           const ffParts = txt.split('\f').map(s => s.trim()).filter(Boolean);
           if (ffParts.length >= 2) {
@@ -853,37 +866,62 @@ async function executeUniversalIntakeQueue() {
           return [{ page: 1, text: txt, angle: 0, score: 98, source: 'google-drive-ocr' }];
         }
 
-        // Lớp 2: Tách theo ranh giới lặp lại của bảng điểm / phụ lục nhiều trang
+        // Lớp 2: Tách theo tiêu đề bảng lặp lại ở đầu mỗi trang (Họ và tên / Điểm kiểm tra / Bảng điểm)
         const lines = txt.split(/\r?\n/);
-        const breakIndices = [0];
-        const repeatRx = /^(?:b[ảa]ng\s*[đd]i[ểe]m|[đd]i[ểe]m\s*ki[ểe]m\s*tra\s*m[ôo]n\s*h[ọo]c|danh\s*s[áa]ch\s*h[ọo]c\s*vi[êe]n|ph[ụu]\s*l[ụu]c\s*\d|---\s*trang\s*\d+)/i;
-        for (let i = 3; i < lines.length; i++) {
-          const cur = lines[i].trim();
-          const prev = (lines[i - 1] || '').trim();
-          const isRepeatHeader = repeatRx.test(cur) && (i - breakIndices[breakIndices.length - 1] >= 4);
-          // Nếu dòng trước là số trang đứng riêng (VD: "2", "3", "4"...) liền trước bảng điểm
-          if (isRepeatHeader) {
-            const cutAt = /^\d{1,2}$/.test(prev) ? i - 1 : i;
-            if (cutAt > breakIndices[breakIndices.length - 1] + 2) breakIndices.push(cutAt);
+        const headerHits = [];
+        for (let i = 0; i < lines.length; i++) {
+          const cur = uiNorm(lines[i]);
+          if (/\b(ho va ten|ho ten)\b/.test(cur) && cur.length <= 80) {
+            if (!headerHits.length || i - headerHits[headerHits.length - 1] >= 8) {
+              headerHits.push(i);
+            }
           }
         }
-        if (breakIndices.length >= Math.max(2, nPages - 2) && breakIndices.length <= nPages + 2) {
-          const chunks = [];
-          for (let k = 0; k < breakIndices.length; k++) {
-            const from = breakIndices[k];
-            const to = k + 1 < breakIndices.length ? breakIndices[k + 1] : lines.length;
-            const part = lines.slice(from, to).join('\n').trim();
-            if (part) chunks.push({ page: chunks.length + 1, text: part, angle: 0, score: 98, source: 'google-drive-ocr' });
+        // Nếu số lần lặp tiêu đề "Họ và tên" khớp sát số trang bảng (VD: 10 trang bảng + 1 trang QĐ = 11 trang)
+        if (headerHits.length >= 2 && headerHits.length <= nPages + 1) {
+          const breakIndices = [0];
+          for (const hi of headerHits) {
+            // Lùi lại tối đa 5 dòng để lấy cả tiêu đề bảng / số trang ngay phía trên "Họ và tên"
+            let cut = Math.max(0, hi - 4);
+            for (let back = 1; back <= 6 && hi - back > breakIndices[breakIndices.length - 1] + 2; back++) {
+              const prevLn = lines[hi - back].trim();
+              if (/^(?:b[ảa]ng\s*[đd]i[ểe]m|[đd]i[ểe]m\s*ki[ểe]m\s*tra|danh\s*s[áa]ch|stt\b|\d{1,2}$)/i.test(prevLn)) {
+                cut = hi - back;
+              }
+            }
+            if (cut > breakIndices[breakIndices.length - 1] + 2) breakIndices.push(cut);
           }
-          if (chunks.length >= 2) return chunks;
+          if (breakIndices.length >= 2) {
+            const chunks = [];
+            for (let k = 0; k < breakIndices.length; k++) {
+              const from = breakIndices[k];
+              const to = k + 1 < breakIndices.length ? breakIndices[k + 1] : lines.length;
+              const part = lines.slice(from, to).join('\n').trim();
+              if (part) chunks.push({ page: chunks.length + 1, text: part, angle: 0, score: 98, source: 'google-drive-ocr' });
+            }
+            if (chunks.length >= 2) return chunks;
+          }
         }
 
-        // Lớp 3: Chia tỷ lệ theo dòng đúng bằng số trang PDF gốc (không cắt giữa dòng)
-        const perPage = Math.max(1, Math.ceil(lines.length / nPages));
+        // Lớp 3: Chia tỷ lệ theo độ dài ký tự (chính xác hơn đếm dòng khi bảng bị tách ô)
+        const totalChars = txt.length;
+        const perPageChars = Math.max(1, Math.ceil(totalChars / nPages));
         const balanced = [];
-        for (let p = 0; p < nPages; p++) {
-          const slice = lines.slice(p * perPage, (p + 1) * perPage).join('\n').trim();
-          if (slice) balanced.push({ page: p + 1, text: slice, angle: 0, score: 98, source: 'google-drive-ocr' });
+        let curBuf = [];
+        let curLen = 0;
+        let pageNo = 1;
+        for (const ln of lines) {
+          curBuf.push(ln);
+          curLen += ln.length + 1;
+          if (curLen >= perPageChars && pageNo < nPages) {
+            balanced.push({ page: pageNo, text: curBuf.join('\n').trim(), angle: 0, score: 98, source: 'google-drive-ocr' });
+            curBuf = [];
+            curLen = 0;
+            pageNo++;
+          }
+        }
+        if (curBuf.length) {
+          balanced.push({ page: pageNo, text: curBuf.join('\n').trim(), angle: 0, score: 98, source: 'google-drive-ocr' });
         }
         return balanced.length ? balanced : [{ page: 1, text: txt, angle: 0, score: 98, source: 'google-drive-ocr' }];
       };

@@ -21,7 +21,7 @@
 
 const SECRET_PIN = 'CHKN2026'; // <-- ĐỔI MÃ PIN BÍ MẬT CỦA RIÊNG BẠN TẠI ĐÂY
 const ROOT_FOLDER_NAME = 'CHKN_QuanTri_DuLieu';
-const BRIDGE_VERSION = '2.2';
+const BRIDGE_VERSION = '2.3';
 
 const SUBFOLDERS = {
   sync: '01_DongBo_HeThong',
@@ -328,7 +328,7 @@ function extractTextWithDriveOcr(file) {
       }
 
       if (tempDocId) {
-        const docText = DocumentApp.openById(tempDocId).getBody().getText();
+        const docText = extractDocTextWithPageMarkers(tempDocId);
         try { DriveApp.getFileById(tempDocId).setTrashed(true); } catch (cleanErr) {}
         if (docText && docText.trim().length > 10) {
           return { ok: true, method: 'drive_ocr_vi', text: docText };
@@ -344,6 +344,74 @@ function extractTextWithDriveOcr(file) {
 
   // Với file Excel hoặc khi chưa bật Drive Advanced Service -> trả cờ fallback để App PWA tự đọc
   return { ok: false, method: 'fallback_client', text: '', name: name };
+}
+
+/**
+ * Đọc Google Doc sinh ra từ Drive OCR có giữ nguyên ranh giới từng trang PDF gốc
+ * (PAGE_BREAK / HORIZONTAL_RULE) và gom từng hàng bảng về 1 dòng sạch để không lệch trang.
+ */
+function extractDocTextWithPageMarkers(docId) {
+  const doc = DocumentApp.openById(docId);
+  const body = doc.getBody();
+  const n = body.getNumChildren();
+  const pages = [];
+  let curLines = [];
+
+  for (let i = 0; i < n; i++) {
+    const child = body.getChild(i);
+    const type = child.getType();
+    if (type === DocumentApp.ElementType.PAGE_BREAK || type === DocumentApp.ElementType.HORIZONTAL_RULE) {
+      if (curLines.length) {
+        pages.push(curLines.join('\n'));
+        curLines = [];
+      }
+      continue;
+    }
+    if (type === DocumentApp.ElementType.PARAGRAPH) {
+      const p = child.asParagraph();
+      let pText = '';
+      let broke = false;
+      for (let j = 0; j < p.getNumChildren(); j++) {
+        const sub = p.getChild(j);
+        const st = sub.getType();
+        if (st === DocumentApp.ElementType.PAGE_BREAK || st === DocumentApp.ElementType.HORIZONTAL_RULE) {
+          if (pText.trim()) curLines.push(pText.trim());
+          pText = '';
+          if (curLines.length) {
+            pages.push(curLines.join('\n'));
+            curLines = [];
+          }
+          broke = true;
+        } else if (sub.getText) {
+          pText += sub.getText();
+        }
+      }
+      if (pText.trim()) curLines.push(pText.trim());
+      else if (!broke && p.getText && p.getText().trim()) curLines.push(p.getText().trim());
+    } else if (type === DocumentApp.ElementType.TABLE) {
+      const tbl = child.asTable();
+      for (let r = 0; r < tbl.getNumRows(); r++) {
+        const row = tbl.getRow(r);
+        const cells = [];
+        for (let c = 0; c < row.getNumCells(); c++) {
+          const cellTxt = row.getCell(c).getText().replace(/\s+/g, ' ').trim();
+          if (cellTxt) cells.push(cellTxt);
+        }
+        if (cells.length) curLines.push(cells.join(' | '));
+      }
+    } else if (child.getText) {
+      const t = child.getText().trim();
+      if (t) curLines.push(t);
+    }
+  }
+  if (curLines.length) pages.push(curLines.join('\n'));
+
+  if (pages.length >= 2) {
+    return pages.map(function(p, idx) {
+      return '===CHKN_PAGE_' + (idx + 1) + '===\n' + p;
+    }).join('\n\f\n');
+  }
+  return body.getText();
 }
 
 /**

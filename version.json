@@ -1,5 +1,5 @@
 {
-  "version": "2.9.3",
-  "build": "2026-12-02.9",
-  "notes": "Sửa lỗi nút 👁️ Tr.X mở trang đầu: tách chính xác từng trang PDF khi quét Google Drive OCR + ô nhảy thẳng số trang"
+  "version": "2.9.4",
+  "build": "2026-12-02.10",
+  "notes": "Sửa lệch trang OCR triệt để: Bridge v2.3 giữ nguyên ngắt trang PAGE_BREAK chuẩn 100% + tách theo tiêu đề Họ và tên & dò lớp chữ PDF"
 }
