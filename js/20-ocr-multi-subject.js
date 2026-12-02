@@ -303,6 +303,7 @@ function extractOcrContextForMatch(matchObj) {
 
   return {
     hitLineIdx,
+    totalLines: lines.length,
     detectedHeading,
     snippetLines
   };
@@ -328,12 +329,29 @@ function setOcrVerifyMobilePane(paneKey) {
   }
 }
 
+async function ensureOcrVerifyPdfDocLoaded() {
+  const file = ocrVerifyState.fileRef;
+  if (!file || !/\.pdf$/i.test(String(file.name || ''))) return null;
+  if (ocrVerifyState.pdfDoc) return ocrVerifyState.pdfDoc;
+  const pdfLib = typeof ensureLib === 'function' ? await ensureLib('pdfjsLib') : window.pdfjsLib;
+  if (!pdfLib) throw new Error('Chưa tải thư viện PDF.js');
+  const buf = await file.arrayBuffer();
+  ocrVerifyState.pdfDoc = await pdfLib.getDocument({ data: buf }).promise;
+  ocrVerifyState.totalPages = ocrVerifyState.pdfDoc.numPages || 1;
+  return ocrVerifyState.pdfDoc;
+}
+
 async function renderOcrVerifyPdfPage() {
   const canvas = document.getElementById('omVerifyCanvas');
   const imgEl = document.getElementById('omVerifyImg');
   const msgEl = document.getElementById('omVerifyPdfMsg');
   const pageLbl = document.getElementById('omVerifyPageLabel');
-  if (pageLbl) pageLbl.textContent = `Trang ${ocrVerifyState.pageNum} / ${ocrVerifyState.totalPages}`;
+  const pageInp = document.getElementById('omVerifyPageInput');
+  if (pageLbl) pageLbl.textContent = `/ ${ocrVerifyState.totalPages}`;
+  if (pageInp) {
+    pageInp.value = String(ocrVerifyState.pageNum);
+    pageInp.max = String(ocrVerifyState.totalPages);
+  }
 
   const file = ocrVerifyState.fileRef;
   if (!file) {
@@ -362,14 +380,12 @@ async function renderOcrVerifyPdfPage() {
     try {
       if (imgEl) imgEl.hidden = true;
       if (msgEl) { msgEl.hidden = false; msgEl.textContent = '⏳ Đang hiển thị trang PDF gốc...'; }
-      const pdfLib = typeof ensureLib === 'function' ? await ensureLib('pdfjsLib') : window.pdfjsLib;
-      if (!pdfLib) throw new Error('Chưa tải thư viện PDF.js');
-      if (!ocrVerifyState.pdfDoc) {
-        const buf = await file.arrayBuffer();
-        ocrVerifyState.pdfDoc = await pdfLib.getDocument({ data: buf }).promise;
-        ocrVerifyState.totalPages = ocrVerifyState.pdfDoc.numPages || 1;
-        if (ocrVerifyState.pageNum > ocrVerifyState.totalPages) ocrVerifyState.pageNum = 1;
-        if (pageLbl) pageLbl.textContent = `Trang ${ocrVerifyState.pageNum} / ${ocrVerifyState.totalPages}`;
+      await ensureOcrVerifyPdfDocLoaded();
+      if (ocrVerifyState.pageNum > ocrVerifyState.totalPages) ocrVerifyState.pageNum = ocrVerifyState.totalPages;
+      if (pageLbl) pageLbl.textContent = `/ ${ocrVerifyState.totalPages}`;
+      if (pageInp) {
+        pageInp.value = String(ocrVerifyState.pageNum);
+        pageInp.max = String(ocrVerifyState.totalPages);
       }
       const page = await ocrVerifyState.pdfDoc.getPage(ocrVerifyState.pageNum);
       const viewport = page.getViewport({ scale: 1.45, rotation: (page.rotate + ocrVerifyState.rotation) % 360 });
@@ -398,6 +414,14 @@ async function stepOcrVerifyPage(delta) {
   await renderOcrVerifyPdfPage();
 }
 
+async function jumpOcrVerifyPage(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return;
+  const clamped = Math.max(1, Math.min(ocrVerifyState.totalPages, Math.round(num)));
+  ocrVerifyState.pageNum = clamped;
+  await renderOcrVerifyPdfPage();
+}
+
 async function rotateOcrVerifyPage() {
   ocrVerifyState.rotation = (ocrVerifyState.rotation + 90) % 360;
   await renderOcrVerifyPdfPage();
@@ -420,12 +444,22 @@ async function openOcrPageVerifyModal(matchIdx) {
     ocrVerifyState.totalPages = Math.max(1, Number(m.page) || 1);
   }
 
+  const ctx = extractOcrContextForMatch(m);
+
+  // Nạp sẵn metadata PDF để lấy đúng tổng số trang; nếu match bị gắn mặc định trang 1 ở file nhiều trang -> nhảy thẳng theo vị trí thật!
+  try {
+    await ensureOcrVerifyPdfDocLoaded();
+    if (ocrVerifyState.totalPages > 1 && ocrVerifyState.pageNum === 1 && ctx.hitLineIdx > 0 && ctx.totalLines > 0) {
+      const estPage = Math.max(1, Math.min(ocrVerifyState.totalPages, Math.ceil(((ctx.hitLineIdx + 1) / ctx.totalLines) * ocrVerifyState.totalPages)));
+      if (estPage > 1) ocrVerifyState.pageNum = estPage;
+    }
+  } catch (_) {}
+
   const titleEl = document.getElementById('omVerifyTitle');
   if (titleEl) {
-    titleEl.textContent = `👁️ Đối chiếu: ${m.hoTen} (${omCleanMnv(m.mnv)}) — Trang ${ocrVerifyState.pageNum}`;
+    titleEl.textContent = `👁️ Đối chiếu: ${m.hoTen} (${omCleanMnv(m.mnv)}) — Trang ${ocrVerifyState.pageNum}/${ocrVerifyState.totalPages}`;
   }
 
-  const ctx = extractOcrContextForMatch(m);
   const headEl = document.getElementById('omVerifyHeadingHint');
   if (headEl) {
     headEl.innerHTML = ctx.detectedHeading

@@ -824,16 +824,76 @@ async function executeUniversalIntakeQueue() {
       const fallbackPdfs = [];
       const fallbackImgs = [];
 
+      const getPdfPageCount = async f => {
+        try {
+          if (!f || !/\.pdf$/i.test(String(f.name || ''))) return 1;
+          const pdfLib = typeof ensureLib === 'function' ? await ensureLib('pdfjsLib') : window.pdfjsLib;
+          if (!pdfLib || typeof pdfLib.getDocument !== 'function') return 1;
+          const doc = await pdfLib.getDocument({ data: await f.arrayBuffer() }).promise;
+          return Math.max(1, Number(doc && doc.numPages) || 1);
+        } catch (_) {
+          return 1;
+        }
+      };
+
+      const splitGoogleOcrIntoPages = (rawText, totalPages) => {
+        const txt = String(rawText || '').trim();
+        if (!txt) return [];
+        const nPages = Math.max(1, Number(totalPages) || 1);
+
+        // Lớp 1: Google Docs có ký tự ngắt trang form-feed (\f)
+        if (txt.includes('\f')) {
+          const ffParts = txt.split('\f').map(s => s.trim()).filter(Boolean);
+          if (ffParts.length >= 2) {
+            return ffParts.map((t, i) => ({ page: i + 1, text: t, angle: 0, score: 98, source: 'google-drive-ocr' }));
+          }
+        }
+
+        if (nPages <= 1) {
+          return [{ page: 1, text: txt, angle: 0, score: 98, source: 'google-drive-ocr' }];
+        }
+
+        // Lớp 2: Tách theo ranh giới lặp lại của bảng điểm / phụ lục nhiều trang
+        const lines = txt.split(/\r?\n/);
+        const breakIndices = [0];
+        const repeatRx = /^(?:b[ảa]ng\s*[đd]i[ểe]m|[đd]i[ểe]m\s*ki[ểe]m\s*tra\s*m[ôo]n\s*h[ọo]c|danh\s*s[áa]ch\s*h[ọo]c\s*vi[êe]n|ph[ụu]\s*l[ụu]c\s*\d|---\s*trang\s*\d+)/i;
+        for (let i = 3; i < lines.length; i++) {
+          const cur = lines[i].trim();
+          const prev = (lines[i - 1] || '').trim();
+          const isRepeatHeader = repeatRx.test(cur) && (i - breakIndices[breakIndices.length - 1] >= 4);
+          // Nếu dòng trước là số trang đứng riêng (VD: "2", "3", "4"...) liền trước bảng điểm
+          if (isRepeatHeader) {
+            const cutAt = /^\d{1,2}$/.test(prev) ? i - 1 : i;
+            if (cutAt > breakIndices[breakIndices.length - 1] + 2) breakIndices.push(cutAt);
+          }
+        }
+        if (breakIndices.length >= Math.max(2, nPages - 2) && breakIndices.length <= nPages + 2) {
+          const chunks = [];
+          for (let k = 0; k < breakIndices.length; k++) {
+            const from = breakIndices[k];
+            const to = k + 1 < breakIndices.length ? breakIndices[k + 1] : lines.length;
+            const part = lines.slice(from, to).join('\n').trim();
+            if (part) chunks.push({ page: chunks.length + 1, text: part, angle: 0, score: 98, source: 'google-drive-ocr' });
+          }
+          if (chunks.length >= 2) return chunks;
+        }
+
+        // Lớp 3: Chia tỷ lệ theo dòng đúng bằng số trang PDF gốc (không cắt giữa dòng)
+        const perPage = Math.max(1, Math.ceil(lines.length / nPages));
+        const balanced = [];
+        for (let p = 0; p < nPages; p++) {
+          const slice = lines.slice(p * perPage, (p + 1) * perPage).join('\n').trim();
+          if (slice) balanced.push({ page: p + 1, text: slice, angle: 0, score: 98, source: 'google-drive-ocr' });
+        }
+        return balanced.length ? balanced : [{ page: 1, text: txt, angle: 0, score: 98, source: 'google-drive-ocr' }];
+      };
+
       for (const it of ocrItems) {
         if (it.preOcrText) {
-          driveOcrPages.push({
-            page: driveOcrPages.length + 1,
-            text: it.preOcrText,
-            angle: 0,
-            score: 98,
-            source: 'google-drive-ocr'
-          });
-          summaryLogs.push(`☁️ Đã dùng kết quả Google OCR sạch "${it.name}" -> Tab 6`);
+          const nPages = await getPdfPageCount(it.file);
+          const splitPages = splitGoogleOcrIntoPages(it.preOcrText, nPages);
+          splitPages.forEach(p => driveOcrPages.push(p));
+          summaryLogs.push(`☁️ Đã dùng kết quả Google OCR sạch "${it.name}" (${splitPages.length} trang) -> Tab 6`);
           continue;
         }
         const wantDriveOcr = it.crossLink !== false && uiCanUseGoogleDriveOcr();
@@ -844,14 +904,10 @@ async function executeUniversalIntakeQueue() {
             if (gRes.ok && gRes.text) {
               it.preOcrText = gRes.text;
               if (gRes.fileId) it.driveFileId = gRes.fileId;
-              driveOcrPages.push({
-                page: driveOcrPages.length + 1,
-                text: gRes.text,
-                angle: 0,
-                score: 98,
-                source: 'google-drive-ocr'
-              });
-              summaryLogs.push(`☁️ Google Drive OCR đã đọc sạch "${it.name}" -> Tab 6`);
+              const nPages = await getPdfPageCount(it.file);
+              const splitPages = splitGoogleOcrIntoPages(gRes.text, nPages);
+              splitPages.forEach(p => driveOcrPages.push(p));
+              summaryLogs.push(`☁️ Google Drive OCR đã đọc sạch "${it.name}" (${splitPages.length} trang) -> Tab 6`);
               continue;
             }
           } catch (_) {
@@ -868,7 +924,7 @@ async function executeUniversalIntakeQueue() {
         }
         if (typeof switchTab === 'function') switchTab('ocr');
         if (typeof updateOcrProgress === 'function') {
-          updateOcrProgress(100, `☁️ Google Drive OCR hoàn tất đọc ${driveOcrPages.length} tệp Quyết định siêu chuẩn!`);
+          updateOcrProgress(100, `☁️ Google Drive OCR hoàn tất đọc ${driveOcrPages.length} trang Quyết định siêu chuẩn!`);
         }
         if (typeof analyzeScannedPages === 'function') {
           analyzeScannedPages(driveOcrPages);

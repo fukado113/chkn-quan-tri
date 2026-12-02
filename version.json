@@ -1,5 +1,5 @@
 {
-  "version": "2.9.2",
-  "build": "2026-12-02.8",
-  "notes": "Tab 6 mở rộng: Gắn nhiều môn đào tạo riêng từng nhân sự trong 1 Quyết định + Thêm môn nhanh + Soi trang gốc PDF & chữ OCR tô vàng"
+  "version": "2.9.3",
+  "build": "2026-12-02.9",
+  "notes": "Sửa lỗi nút 👁️ Tr.X mở trang đầu: tách chính xác từng trang PDF khi quét Google Drive OCR + ô nhảy thẳng số trang"
 }
