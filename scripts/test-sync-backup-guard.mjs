@@ -162,4 +162,18 @@ assert.equal(lockedReasons.length, 0, 'Thiết bị tin cậy vĩnh viễn khôn
 ctx.lockAppNow('manual');
 assert.deepEqual(lockedReasons, ['manual'], 'Bấm 🔒 Khóa tay vẫn phải khóa ngay lập tức');
 
-console.log('✅ Tất cả 7/7 kịch bản kiểm thử Lá chắn Đồng bộ, Đồng bộ Im lặng & Thiết bị Tin cậy Vĩnh viễn (js/21) đều ĐẠT!');
+// Test 8: initSecurityBootGuard auto-unlocks trusted device WITHOUT calling original lock screen
+let origBootCalled = false;
+let autoUnlockCalled = false;
+localStorageMock.setItem('chkn_sec_trusted_device_v1', JSON.stringify({ v: 1, secretB64: 'x', wrappedDek: 'y' }));
+ctx.loadSecurityConfig = () => {};
+ctx.isSecurityVaultEnabled = () => true;
+ctx.tryAutoUnlockTrustedDevice = async () => { autoUnlockCalled = true; return true; };
+ctx.initSecurityBootGuard = async () => { origBootCalled = true; };
+ctx.__chknSyncBackupGuardHooked = false;
+ctx.installSyncBackupGuardHooks();
+await ctx.initSecurityBootGuard();
+assert.equal(autoUnlockCalled, true, 'Phải tự mở khóa thiết bị tin cậy ngay khi tải trang');
+assert.equal(origBootCalled, false, 'Không được hiện màn hình đăng nhập/vân tay trên thiết bị tin cậy');
+
+console.log('✅ Tất cả 8/8 kịch bản kiểm thử Lá chắn Đồng bộ, Đồng bộ Im lặng & Thiết bị Tin cậy Vĩnh viễn (js/21) đều ĐẠT!');

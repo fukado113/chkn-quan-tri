@@ -708,6 +708,9 @@ function installSyncBackupGuardHooks() {
         try {
           if (typeof g.loadSecurityConfig === 'function') g.loadSecurityConfig();
           if (typeof g.isSecurityVaultEnabled === 'function' && g.isSecurityVaultEnabled()) {
+            if (typeof g.secCfg !== 'undefined' && g.secCfg && localStorage.getItem('chkn_sec_trusted_device_v1')) {
+              g.secCfg.trustThisDevice = true;
+            }
             const unlocked = await g.tryAutoUnlockTrustedDevice();
             if (unlocked) {
               if (typeof g.syncWithDriveAuto === 'function' && typeof g.isDriveBridgeConfigured === 'function' && g.isDriveBridgeConfigured() && typeof g.driveCfg !== 'undefined' && g.driveCfg && g.driveCfg.autoSync !== false) {
@@ -739,10 +742,7 @@ function installSyncBackupGuardHooks() {
   g.__chknSyncBackupGuardHooked = true;
 }
 
+// Chạy đồng bộ NGAY LẬP TỨC khi nạp script (trước khi js/12-dashboard-pwa.js gọi initSecurityBootGuard!)
 if (typeof document !== 'undefined') {
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', installSyncBackupGuardHooks);
-  } else {
-    installSyncBackupGuardHooks();
-  }
+  installSyncBackupGuardHooks();
 }

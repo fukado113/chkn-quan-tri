@@ -1,5 +1,5 @@
 {
-  "version": "3.2.1",
-  "build": "2026-12-03.4",
-  "notes": "Bật mặc định Đồng bộ ngầm im lặng (tắt thông báo đồng bộ vặt) và Thiết bị Tin cậy Vĩnh viễn (không bắt đăng nhập lại trên PC/điện thoại quen thuộc)"
+  "version": "3.2.2",
+  "build": "2026-12-03.5",
+  "notes": "Sửa dứt điểm lỗi hỏi đăng nhập mỗi lần tải lại trang trên thiết bị quen (gắn móc tự mở khóa đồng bộ ngay trước khi khởi động)"
 }
