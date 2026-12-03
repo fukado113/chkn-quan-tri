@@ -117,6 +117,7 @@ async function main() {
           const docSw = document.documentElement.scrollWidth;
           const bodySw = document.body.scrollWidth;
           const offenders = [];
+          const squished = [];
           for (const el of document.querySelectorAll('*')) {
             const st = getComputedStyle(el);
             if (st.display === 'none' || st.visibility === 'hidden') continue;
@@ -143,17 +144,26 @@ async function main() {
                 });
               }
             }
+            // Phát hiện lỗi ép chữ thành cột dọc bất thường (như <summary> hay .badge dùng flex)
+            if (el.matches('summary, .badge, .drive-status-banner, .msg')) {
+              const txtLen = (el.textContent || '').trim().length;
+              if (txtLen >= 25 && (st.display === 'flex' || st.display === 'inline-flex') && st.flexWrap === 'nowrap') {
+                squished.push({ tag: el.tagName, cls: String(el.className || '').slice(0, 40), display: st.display, txt: (el.textContent || '').trim().slice(0, 40) });
+              }
+              if (el.matches('summary') && r.height > 110 && txtLen < 120) {
+                squished.push({ tag: 'SUMMARY_TALL', h: Math.round(r.height), w: Math.round(r.width), txt: (el.textContent || '').trim().slice(0, 40) });
+              }
+            }
           }
-          return { vw, docSw, bodySw, offenders: offenders.slice(0, 6) };
+          return { vw, docSw, bodySw, offenders: offenders.slice(0, 6), squished: squished.slice(0, 6) };
         })()`);
 
-        const ok = rep && rep.docSw <= rep.vw && rep.bodySw <= rep.vw && rep.offenders.length === 0;
+        const ok = rep && rep.docSw <= rep.vw && rep.bodySw <= rep.vw && rep.offenders.length === 0 && rep.squished.length === 0;
         if (!ok) {
           failed = true;
-          console.error(`❌ [${vp.width}x${vp.height}] Tab "${t}" TRÀN NGANG: vw=${rep?.vw}, docSw=${rep?.docSw}, bodySw=${rep?.bodySw}`);
-          if (rep?.offenders?.length) {
-            console.error('   Phần tử tràn:', JSON.stringify(rep.offenders));
-          }
+          console.error(`❌ [${vp.width}x${vp.height}] Tab "${t}" LỖI HIỂN THỊ: vw=${rep?.vw}, docSw=${rep?.docSw}, bodySw=${rep?.bodySw}`);
+          if (rep?.offenders?.length) console.error('   Tràn ngang:', JSON.stringify(rep.offenders));
+          if (rep?.squished?.length) console.error('   Ép cột dọc:', JSON.stringify(rep.squished));
         }
       }
       // Kiểm tra thêm hộp thoại Cổng Nạp & Chụp Nhanh 360° (#universalIntakeModal)
