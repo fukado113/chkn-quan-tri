@@ -1,5 +1,5 @@
 {
-  "version": "3.2.0",
-  "build": "2026-12-03.3",
-  "notes": "Nâng cấp Lá chắn Đồng bộ & Sao lưu Tự động Toàn phần: gộp 100% 6 nhóm dữ liệu (gồm Tab 10 Thiết bị), chấm đèn sống + Thẻ Giám sát Drive trên Top Bar, hàng đợi ngoại tuyến, Snapshot Drive hằng ngày và điểm khôi phục cục bộ 1 chạm"
+  "version": "3.2.1",
+  "build": "2026-12-03.4",
+  "notes": "Bật mặc định Đồng bộ ngầm im lặng (tắt thông báo đồng bộ vặt) và Thiết bị Tin cậy Vĩnh viễn (không bắt đăng nhập lại trên PC/điện thoại quen thuộc)"
 }

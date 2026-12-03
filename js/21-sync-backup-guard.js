@@ -24,11 +24,14 @@ let syncGuardState = {
   retryCount: 0,
   lastSuccessAt: '',
   lastError: '',
-  lastDailySnapshotDate: ''
+  lastDailySnapshotDate: '',
+  quietSync: true,
+  neverRelockTrustedDevice: true
 };
 let syncGuardRetryTimer = null;
 let syncGuardDailyRunning = false;
 let syncGuardInRollback = false;
+let syncGuardManualTriggerDepth = 0;
 
 function sgTodayIso() {
   const d = new Date();
@@ -459,7 +462,46 @@ function renderSyncHealthModalContent() {
       <div>• Điểm khôi phục trước khi tải đè: <b>${rb ? `Đã lưu lúc ${rb.clock} (${rb.counts.staffCount} hồ sơ, ${rb.counts.equipCount} thiết bị)` : 'Tự lưu khi tải từ Drive'}</b></div>
       ${rb ? `<div style="margin-top:4px"><button type="button" class="btn sm" onclick="rollbackLastDrivePull()">↩ Hoàn tác lần tải Drive vừa rồi</button></div>` : ''}
     </div>
+
+    <div style="padding:10px 12px;border-radius:10px;background:var(--sf-2);border:1px solid var(--ln);display:flex;flex-direction:column;gap:7px" class="small">
+      <div><b>⚙️ Tùy chọn êm ái cho máy quen thuộc:</b></div>
+      <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;line-height:1.4">
+        <input type="checkbox" ${syncGuardState.quietSync !== false ? 'checked' : ''} onchange="toggleSyncGuardQuietMode(this.checked)" style="width:auto;margin-top:2px;accent-color:var(--teal)" />
+        <span><b>Đồng bộ ngầm im lặng</b> — không bật thông báo làm phiền (chỉ đổi chấm đèn 🟢 và chỉ báo khi có lỗi/xung đột).</span>
+      </label>
+      <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;line-height:1.4">
+        <input type="checkbox" ${syncGuardState.neverRelockTrustedDevice !== false ? 'checked' : ''} onchange="toggleSyncGuardTrustedForever(this.checked)" style="width:auto;margin-top:2px;accent-color:var(--teal)" />
+        <span><b>Thiết bị tin cậy vĩnh viễn</b> — không bao giờ bắt đăng nhập lại trên PC/điện thoại này (chỉ khóa khi tự bấm 🔒 Khóa hoặc đổi sang máy lạ).</span>
+      </label>
+    </div>
   `;
+}
+
+function toggleSyncGuardQuietMode(enabled) {
+  syncGuardState.quietSync = !!enabled;
+  saveSyncGuardMeta();
+  renderSyncHealthModalContent();
+}
+
+function toggleSyncGuardTrustedForever(enabled) {
+  syncGuardState.neverRelockTrustedDevice = !!enabled;
+  saveSyncGuardMeta();
+  try {
+    if (enabled && typeof secCfg !== 'undefined' && secCfg) {
+      secCfg.trustThisDevice = true;
+      if (typeof persistSecurityConfig === 'function') persistSecurityConfig();
+      if (typeof toggleTrustedDeviceSettingUi === 'function' && !localStorage.getItem('chkn_sec_trusted_device_v1')) {
+        toggleTrustedDeviceSettingUi(true);
+      }
+    }
+  } catch (_) {}
+  renderSyncHealthModalContent();
+}
+
+function isRoutineBackgroundSyncToast(msg, type) {
+  if (type === 'err' || type === 'warn') return false;
+  const s = String(msg || '');
+  return /đã\s*(tự\s*)?(đồng bộ|cập nhật|tải bản mới|tải dữ liệu).*drive|khớp với google drive|đã đồng bộ về máy|đã tạo bản sao lưu.*trên drive/i.test(s);
 }
 
 async function runSyncGuardNow() {
@@ -473,6 +515,7 @@ async function runSyncGuardNow() {
   }
   const btn = document.getElementById('btnSyncHealthRunNow');
   if (btn) btn.disabled = true;
+  syncGuardManualTriggerDepth++;
   try {
     const res = typeof syncWithDriveAuto === 'function'
       ? await syncWithDriveAuto('manual', { showFeedback: true })
@@ -481,6 +524,7 @@ async function runSyncGuardNow() {
     updateSyncGuardTopDot();
     return res;
   } finally {
+    syncGuardManualTriggerDepth = Math.max(0, syncGuardManualTriggerDepth - 1);
     if (btn) btn.disabled = false;
   }
 }
@@ -488,6 +532,7 @@ async function runSyncGuardNow() {
 async function runSyncGuardFullBackup() {
   const btn = document.getElementById('btnSyncHealthFullBackup');
   if (btn) btn.disabled = true;
+  syncGuardManualTriggerDepth++;
   try {
     if (typeof runUnifiedBackupNow === 'function') {
       await runUnifiedBackupNow();
@@ -500,6 +545,7 @@ async function runSyncGuardFullBackup() {
     renderSyncHealthModalContent();
     updateSyncGuardTopDot();
   } finally {
+    syncGuardManualTriggerDepth = Math.max(0, syncGuardManualTriggerDepth - 1);
     if (btn) btn.disabled = false;
   }
 }
@@ -628,6 +674,53 @@ function installSyncBackupGuardHooks() {
   g.quickDriveSyncAction = function wrappedSgQuickDriveSyncAction() {
     openSyncHealthModal();
   };
+
+  // 5g. Đồng bộ ngầm im lặng (Quiet Sync): chặn thông báo đồng bộ vặt, chỉ hiện khi bấm tay hoặc có lỗi/cảnh báo
+  if (typeof g.showToast === 'function') {
+    const origShowToast = g.showToast;
+    g.showToast = function wrappedSgShowToast(msg, type) {
+      if (syncGuardState.quietSync !== false && syncGuardManualTriggerDepth === 0 && isRoutineBackgroundSyncToast(msg, type)) {
+        return;
+      }
+      return origShowToast.apply(this, arguments);
+    };
+  }
+
+  // 5h. Thiết bị Tin cậy Vĩnh viễn (Trusted Device Forever):
+  //     - Bỏ khóa tự động theo thời gian nghỉ ('idle') trên PC/điện thoại quen thuộc
+  //     - Ưu tiên tự mở khóa êm ái (tryAutoUnlockTrustedDevice) trước khi hiện màn hình Vân tay/Mật khẩu
+  //     - Chỉ khóa khi chính tay bấm 🔒 Khóa ('manual'), đổi sang máy lạ, hoặc thu hồi thiết bị từ xa
+  if (typeof g.lockAppNow === 'function') {
+    const origLockAppNow = g.lockAppNow;
+    g.lockAppNow = function wrappedSgLockAppNow(reason) {
+      if (reason === 'idle' && syncGuardState.neverRelockTrustedDevice !== false) {
+        const trusted = typeof g.secCfg === 'undefined' || !g.secCfg || g.secCfg.trustThisDevice !== false;
+        if (trusted) return;
+      }
+      return origLockAppNow.apply(this, arguments);
+    };
+  }
+
+  if (typeof g.initSecurityBootGuard === 'function') {
+    const origBootGuard = g.initSecurityBootGuard;
+    g.initSecurityBootGuard = async function wrappedSgInitSecurityBootGuard() {
+      if (syncGuardState.neverRelockTrustedDevice !== false && typeof g.tryAutoUnlockTrustedDevice === 'function') {
+        try {
+          if (typeof g.loadSecurityConfig === 'function') g.loadSecurityConfig();
+          if (typeof g.isSecurityVaultEnabled === 'function' && g.isSecurityVaultEnabled()) {
+            const unlocked = await g.tryAutoUnlockTrustedDevice();
+            if (unlocked) {
+              if (typeof g.syncWithDriveAuto === 'function' && typeof g.isDriveBridgeConfigured === 'function' && g.isDriveBridgeConfigured() && typeof g.driveCfg !== 'undefined' && g.driveCfg && g.driveCfg.autoSync !== false) {
+                g.syncWithDriveAuto('startup');
+              }
+              return true;
+            }
+          }
+        } catch (_) {}
+      }
+      return origBootGuard.apply(this, arguments);
+    };
+  }
 
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('online', () => {

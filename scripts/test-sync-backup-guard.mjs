@@ -141,4 +141,25 @@ assert.equal(counts.avatarCount, 1);
 assert.equal(counts.equipCount, 1);
 assert.equal(counts.annualCount, 2);
 
-console.log('✅ Tất cả 5/5 kịch bản kiểm thử Lá chắn Đồng bộ & Sao lưu Tự động Toàn phần (js/21) đều ĐẠT!');
+// Test 6: Quiet Sync suppresses routine background Drive toasts but allows warnings/errors & manual clicks
+let toastLog = [];
+ctx.showToast = (m, t) => toastLog.push({ m, t: t || 'info' });
+ctx.__chknSyncBackupGuardHooked = false;
+let lockedReasons = [];
+ctx.lockAppNow = reason => lockedReasons.push(reason);
+ctx.secCfg = { trustThisDevice: true };
+ctx.installSyncBackupGuardHooks();
+
+ctx.showToast('☁️ Đã tự cập nhật dữ liệu mới nhất từ Drive (37 hồ sơ)');
+ctx.showToast('✅ Dữ liệu đã đồng bộ mới nhất với Google Drive!');
+assert.equal(toastLog.length, 0, 'Đồng bộ ngầm thành công phải im lặng hoàn toàn');
+ctx.showToast('⚠️ Chưa đồng bộ được Drive: Mất mạng', 'warn');
+assert.equal(toastLog.length, 1, 'Cảnh báo/lỗi vẫn phải hiện bình thường');
+
+// Test 7: Trusted Device Forever blocks idle auto-lock but allows manual lock
+ctx.lockAppNow('idle');
+assert.equal(lockedReasons.length, 0, 'Thiết bị tin cậy vĩnh viễn không được tự khóa khi nghỉ (idle)');
+ctx.lockAppNow('manual');
+assert.deepEqual(lockedReasons, ['manual'], 'Bấm 🔒 Khóa tay vẫn phải khóa ngay lập tức');
+
+console.log('✅ Tất cả 7/7 kịch bản kiểm thử Lá chắn Đồng bộ, Đồng bộ Im lặng & Thiết bị Tin cậy Vĩnh viễn (js/21) đều ĐẠT!');
