@@ -752,7 +752,7 @@ function renderUniversalIntakeQueue(statusMsg = '') {
 
     const confCls = it.confidence >= 85 ? 'valid' : (it.confidence >= 70 ? 'soon' : '');
     return `
-      <div style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:var(--bg2,transparent)">
+      <div style="border:1px solid var(--ln);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:var(--sf-2)">
         <div class="row center between" style="gap:8px;flex-wrap:wrap">
           <label class="row center" style="gap:8px;cursor:pointer;flex:1;min-width:180px">
             <input type="checkbox" ${it.selected ? 'checked' : ''} onchange="toggleUniversalIntakeItemSelected('${esc(it.id)}', this.checked)" />

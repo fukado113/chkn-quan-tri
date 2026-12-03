@@ -123,7 +123,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v3.0.1</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v3.1.0</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -393,7 +393,6 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
           <button class="btn teal" type="button" id="btnAddStaff">+ Thêm nhân sự</button>
           <button class="btn primary" type="button" id="btnOpenTeamAdmin" onclick="openTeamAdminModal('order')" title="Cập nhật thứ tự 4 Tổ theo tên Tổ trưởng, hoán đổi toàn bộ 2 Tổ hoặc điều chuyển lâu dài nhân sự">⚙ Sắp xếp &amp; Đổi tên Tổ</button>
           <button class="btn" type="button" id="btnSwapStaff" title="Đổi chéo tổ cho 2 nhân sự giữa hai tổ khác nhau">⇄ Hoán đổi người giữa 2 Tổ</button>
-          <button class="btn primary" type="button" onclick="openUniversalIntakeModal()" title="Nạp danh sách Tổ trực, Lịch trực hoặc Giấy nghỉ phép qua Cổng Nạp 360°">📥 Nạp file</button>
           <button class="btn" type="button" id="btnPickRoster" hidden>Nạp từ Excel</button>
           <input type="file" id="inpRosterFile" accept=".xlsx,.xls,.csv" hidden>
         </div>
@@ -764,24 +763,18 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <input type="text" id="inpSearchHrTable" oninput="renderMainTable()" placeholder="🔍 Tìm tên, MNV, Tổ, CCCD, môn học, trường A–Z..." style="flex:1;min-width:210px" />
         <div class="row center" style="gap:6px;flex-wrap:wrap">
           <button type="button" class="btn sm teal" id="btnHrRosterLock" onclick="toggleRosterLockUi()" title="Khi bật khóa: chỉ cập nhật đúng MNV &amp; Họ tên nhân sự Đội CHKN, tự động bỏ qua người ngoài Đội">🔒 Khóa DS Đội</button>
-          <button type="button" class="btn primary sm" id="btnHrToggleImport" aria-expanded="false" onclick="toggleHrDrawer('import')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>📥 Nạp hồ sơ ▾</button>
+          <button type="button" class="btn primary sm" id="btnHrToggleImport" aria-expanded="false" onclick="toggleHrDrawer('import')" hidden>📥 Nạp hồ sơ ▾</button>
           <button type="button" class="btn teal sm" id="btnHrToggleExport" aria-expanded="false" onclick="toggleHrDrawer('export')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>Xuất hồ sơ ▾</button>
           <button type="button" class="btn sm" id="btnHrToggleFilter" aria-expanded="false" onclick="toggleHrDrawer('filter')">🎛️ Lọc đào tạo ▾</button>
           <button type="button" class="btn sm" onclick="openEditModal()">+ Thêm</button>
         </div>
       </div>
 
-      <!-- NGĂN KÉO 1: NẠP DỮ LIỆU (THỐNG NHẤT VỀ CỔNG NẠP 360° — GIỮ NGUYÊN INPUT ẨN CHO LÕI) -->
-      <div id="hrDrawerImport" class="panel-band" hidden style="margin-top:8px">
-        <div class="small" style="font-weight:700;color:var(--teal);margin-bottom:8px">📥 Nạp dữ liệu vào Hồ sơ nhân sự (A–Z)</div>
-        <div class="row center" style="gap:8px;flex-wrap:wrap">
-          <button type="button" class="btn primary" onclick="openUniversalIntakeModal()" title="Nạp file Excel/Word/PDF hồ sơ, trích ngang, chứng chỉ hoặc ảnh thẻ 3×4 qua 1 cổng duy nhất">📥 Nạp mọi file / Hồ sơ / Ảnh thẻ</button>
-          <button type="button" class="btn teal" onclick="triggerQuickCameraCapture()" title="Chụp nhanh CCCD, bằng lái, chứng chỉ hoặc giấy tờ cá nhân trên tay">📸 Chụp giấy tờ cá nhân</button>
-          <button type="button" class="btn sm danger" onclick="pruneNonChknRecordsUi()" title="Lọc giữ lại chỉ quân số Đội CHKN và xóa bỏ người ngoài Đội đã lỡ nạp vào">🧹 Dọn người ngoài Đội CHKN</button>
-          <input type="file" id="smartRosterInput" accept=".xlsx,.xls,.csv,.docx" multiple hidden />
-          <input type="file" id="infoHubFileInput" accept=".xlsx,.xls,.csv,.docx,.pdf,.txt,image/*" multiple hidden onchange="if(this.files && this.files.length){handleInfoHubFilesSelected(this.files);this.value='';}" />
-          <input type="file" id="bulkAvatarInput" accept="image/*" multiple hidden onchange="if(this.files && this.files.length){handleBulkAvatarFilesSelected(this.files);this.value='';}" />
-        </div>
+      <!-- NGĂN KÉO 1: GIỮ NGUYÊN INPUT ẨN CHO LÕI (NẠP FILE & CHỤP ĐÃ GỘP VỀ THANH TRÊN CÙNG) -->
+      <div id="hrDrawerImport" class="panel-band" hidden>
+        <input type="file" id="smartRosterInput" accept=".xlsx,.xls,.csv,.docx" multiple hidden />
+        <input type="file" id="infoHubFileInput" accept=".xlsx,.xls,.csv,.docx,.pdf,.txt,image/*" multiple hidden onchange="if(this.files && this.files.length){handleInfoHubFilesSelected(this.files);this.value='';}" />
+        <input type="file" id="bulkAvatarInput" accept="image/*" multiple hidden onchange="if(this.files && this.files.length){handleBulkAvatarFilesSelected(this.files);this.value='';}" />
       </div>
 
       <!-- NGĂN KÉO 2: XUẤT BÁO CÁO (PHÂN TÁCH RÕ 2 NHÁNH: CÁ NHÂN A–Z vs ĐÀO TẠO) -->
@@ -855,9 +848,10 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
           <span id="hrBulkInfo" class="muted">Đã chọn 0 nhân sự</span>
         </div>
         <div class="row center" style="gap:6px;flex-wrap:wrap">
-          <button type="button" id="btnHrExportCvSel" class="btn sm primary" onclick="openSelectedHrCvCanvas()" disabled title="Xem và xuất Phiếu ảnh CV 3×4 (PNG / ZIP / In PDF) cho nhóm đã tích chọn"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-image"/></svg>Ảnh CV (0)</button>
-          <button type="button" id="btnHrExportXlsxSel" class="btn sm" onclick="exportSelectedHrXlsx()" disabled title="Xuất file Excel quản trị 4 Sheet cho nhóm đã tích chọn"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-chart"/></svg>Xuất Excel (0)</button>
-          <button type="button" id="btnHrExportDocxSel" class="btn sm" onclick="exportSelectedHrDocx()" disabled title="Xuất file Word CV hồ sơ 3×4 cho nhóm đã tích chọn"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>Word CV (0)</button>
+          <button type="button" class="btn sm primary" onclick="toggleHrDrawer('export')" title="Mở ngăn Xuất hồ sơ cho nhóm nhân sự đã tích chọn"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>Xuất nhóm đã chọn</button>
+          <button type="button" id="btnHrExportCvSel" class="btn sm primary" onclick="openSelectedHrCvCanvas()" disabled hidden>Ảnh CV (0)</button>
+          <button type="button" id="btnHrExportXlsxSel" class="btn sm" onclick="exportSelectedHrXlsx()" disabled hidden>Xuất Excel (0)</button>
+          <button type="button" id="btnHrExportDocxSel" class="btn sm" onclick="exportSelectedHrDocx()" disabled hidden>Word CV (0)</button>
           <button type="button" id="btnHrDeleteSelected" class="btn sm danger" onclick="deleteSelectedHrRecords()" disabled><svg class="ico ico-sm" aria-hidden="true"><use href="#i-trash"/></svg>Xóa đã chọn (0)</button>
           <button type="button" id="btnHrKeepSelected" class="btn sm" onclick="keepOnlySelectedHrRecords()" disabled title="Xóa tất cả nhân sự KHÔNG được tích chọn, chỉ giữ lại nhóm đã tích"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-check"/></svg>Chỉ giữ đã chọn</button>
           <button type="button" id="btnHrClearSel" class="btn sm" onclick="clearHrSelection()" disabled>Bỏ chọn</button>
@@ -933,15 +927,9 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="btn sm tr-hist-open-btn" onclick="openTrainingHistoryModal()" title="Xem lịch sử đã cập nhật những ai & xóa nhanh nếu nhầm"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-clock"/></svg>Lịch sử cập nhật (<span class="tr-hist-count-badge">0</span>)</button>
       </div>
 
-      <!-- Cổng Nạp & Chụp Nhanh Chính thức (Google Drive OCR 1-1) + Dự phòng Offline -->
-      <div class="row center between" style="gap:8px;flex-wrap:wrap;margin-bottom:10px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg2,transparent)">
-        <div class="small">
-          <b>☁️ Quét Quyết định &amp; Bảng điểm (Chính thức):</b> Tự chụp từng trang PDF &amp; đọc bằng <b>Google Drive OCR</b> chuẩn 1-1, hỗ trợ gắn nhiều môn riêng từng người.
-        </div>
-        <div class="row center" style="gap:6px;flex-wrap:wrap">
-          <button type="button" class="btn teal" onclick="openUniversalIntakeModal()">📥 Nạp Quyết định / Bảng điểm</button>
-          <button type="button" class="btn primary" onclick="triggerQuickCameraCapture()">📸 Chụp nhanh</button>
-        </div>
+      <!-- Nhắc gọn dùng cổng Nạp & Chụp thống nhất trên thanh tiêu đề (tránh lặp nút) -->
+      <div class="small muted" style="margin-bottom:10px;padding:9px 12px;border:1px solid var(--ln);border-radius:10px;background:var(--sf-2)">
+        ☁️ Dùng nút <b>📥 Nạp file</b> hoặc <b>📸 Chụp</b> ở thanh trên cùng để tự chụp từng trang PDF/Ảnh và quét bằng <b>Google Drive OCR 1-1</b> (hỗ trợ gắn nhiều môn riêng từng người).
       </div>
 
       <details class="smart-fold" style="margin-bottom:10px">
@@ -1302,9 +1290,8 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
 
         <div class="toolbar">
           <button type="button" class="btn teal" id="btnUnifiedBackupNow" onclick="runUnifiedBackupNow()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-cloud"/></svg>🛡️ Sao lưu Toàn phần ngay (Drive + Email + Ổ đĩa)</button>
-          <button type="button" class="btn primary" id="btnScanDriveNow" onclick="scanDriveInboxNow({ openModalOnFound: true })"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg>🔍 Quét Quyết định mới trên Drive</button>
-          <button type="button" class="btn" onclick="openInboxModal()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-inbox"/></svg>Hộp thư QĐ</button>
           <button type="button" class="btn" onclick="pullAllFromDrive()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-download"/></svg>Tải bản mới từ Drive</button>
+          <button type="button" class="btn primary" id="btnScanDriveNow" onclick="scanDriveInboxNow({ openModalOnFound: true })" hidden>Quét Quyết định mới trên Drive</button>
         </div>
 
         <div class="drive-status-banner ok" id="unifiedBackupStatusLine" hidden style="margin-top:8px"></div>
@@ -1365,7 +1352,6 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
             <div class="row center" style="gap:6px;margin-bottom:8px;flex-wrap:wrap">
               <button type="button" class="btn sm teal" onclick="createDriveSnapshotBackup()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-cloud"/></svg>Tạo bản sao lưu Drive</button>
               <button type="button" class="btn sm" onclick="refreshDriveBackupList()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>Tải lại danh sách</button>
-              <button type="button" class="btn sm ghost" onclick="pushAllToDrive(false)">Đẩy trực tiếp lên Drive</button>
             </div>
             <div id="driveBackupsList" class="small muted">Kết nối Google Drive để xem và khôi phục các bản sao lưu theo ngày.</div>
           </div>
@@ -1644,19 +1630,17 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
               <div class="toolbar">
                 <button type="button" class="btn sm teal" onclick="syncRecordsToScheduleStaff()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>Hồ sơ → Lịch trực &amp; Chấm công</button>
                 <button type="button" class="btn sm" onclick="syncScheduleStaffToRecords()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>Lịch trực → Hồ sơ đào tạo</button>
+                <button type="button" class="btn sm danger" onclick="pruneNonChknRecordsUi()" title="Lọc giữ lại chỉ quân số Đội CHKN và xóa bỏ người ngoài Đội đã lỡ nạp vào">🧹 Dọn người ngoài Đội CHKN</button>
               </div>
             </div>
 
             <div class="panel-band">
-              <b class="small">Nhập / Xuất dữ liệu thủ công (Excel · Word · JSON cũ)</b>
+              <b class="small">Khôi phục / Nạp thủ công khẩn cấp (Excel · Word · JSON cũ)</b>
               <div class="toolbar" style="margin-top:8px">
-                <label class="file-btn">Nạp Bảng Trích Ngang (.xlsx)<input type="file" id="xlsxInput" accept=".xlsx,.xls,.csv" /></label>
-                <label class="file-btn">Nạp Hồ Sơ Word (.docx)<input type="file" id="docxInput" accept=".docx" /></label>
-                <button type="button" class="btn sm" onclick="openEditModal()">+ Thêm nhân sự</button>
-                <button type="button" class="btn sm" onclick="exportFullXlsx(false)">Xuất Excel Hợp Nhất (.xlsx)</button>
-                <button type="button" class="btn sm" onclick="exportTrainingDocx(records)">Xuất Hồ Sơ Word (.docx)</button>
+                <label class="btn sm" style="cursor:pointer">Nạp Bảng Trích Ngang (.xlsx)<input type="file" id="xlsxInput" accept=".xlsx,.xls,.csv" hidden /></label>
+                <label class="btn sm" style="cursor:pointer">Nạp Hồ Sơ Word (.docx)<input type="file" id="docxInput" accept=".docx" hidden /></label>
                 <button type="button" class="btn sm" onclick="exportJsonBackup()">Sao lưu JSON cũ</button>
-                <label class="file-btn">Khôi phục JSON cũ<input type="file" id="jsonInput" accept=".json" /></label>
+                <label class="btn sm" style="cursor:pointer">Khôi phục JSON cũ<input type="file" id="jsonInput" accept=".json" hidden /></label>
               </div>
             </div>
           </div>
@@ -1674,11 +1658,9 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
             <h2 style="margin:0">🚒 10. Kho Thiết bị &amp; Hạ tầng PCCC CHKN</h2>
             <span class="badge warn">Thử nghiệm tách riêng</span>
           </div>
-          <p class="muted small" style="margin:4px 0 0">Phân hệ chạy độc lập (không ảnh hưởng dữ liệu Tab 0–9). Tải lên file Excel, Word, PDF hoặc TXT về xe chữa cháy, bể/trụ nước, bình chữa cháy, SCBA — hệ thống tự phân loại và rút gọn thông số vắn tắt.</p>
+          <p class="muted small" style="margin:4px 0 0">Phân hệ chạy độc lập (không ảnh hưởng dữ liệu Tab 0–9). Dùng nút <b>📥 Nạp file</b> / <b>📸 Chụp</b> ở thanh trên cùng để tải lên tài liệu xe chữa cháy, bể/trụ nước, bình chữa cháy, SCBA — hệ thống tự phân loại và rút gọn thông số vắn tắt.</p>
         </div>
         <div class="row center" style="gap:6px;flex-wrap:wrap">
-          <button type="button" class="btn primary" onclick="openUniversalIntakeModal()" title="Nạp tài liệu thiết bị Excel/Word/PDF qua Cổng Nạp 360°">📥 Nạp file</button>
-          <button type="button" class="btn sm" onclick="triggerQuickCameraCapture()" title="Chụp nhanh tài liệu thiết bị trên tay">📸 Chụp</button>
           <input type="file" id="equipFilesInput" accept=".xlsx,.xls,.csv,.docx,.pdf,.txt" multiple hidden onchange="if(this.files && this.files.length){handleEquipFilesSelected(this.files);this.value='';}" />
           <button type="button" class="btn sm teal" onclick="openEquipEditModal('')">+ Thêm tay</button>
           <button type="button" class="btn sm" onclick="copyEquipZaloSummary()">📋 Copy Zalo</button>
@@ -1768,8 +1750,6 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <div class="row center" style="gap:6px;flex-wrap:wrap">
           <select id="selAnnualYear" onchange="setAnnualYear(this.value)" aria-label="Chọn năm tổng kết" style="min-width:130px"></select>
           <button type="button" class="btn teal" id="btnAnnualSaveSync" onclick="saveAndSyncAnnualLedgerToDrive()" title="Lưu Sổ Phép & Tăng cường lên Google Drive và tự động tải về các thiết bị đang đăng nhập">💾 Lưu &amp; Đồng bộ Drive</button>
-          <button type="button" class="btn primary" onclick="openUniversalIntakeModal()" title="Nạp Giấy phép hoặc Lịch trực qua Cổng Nạp 360°">📥 Nạp file</button>
-          <button type="button" class="btn sm" onclick="triggerQuickCameraCapture()" title="Chụp nhanh Giấy nghỉ phép Mẫu M02b trên tay">📸 Chụp giấy phép</button>
           <button type="button" class="btn sm" onclick="captureCurrentScheduleToAnnualLedger()">📌 Đối soát lịch App vào Sổ</button>
           <button type="button" class="btn sm" onclick="syncAnnualLeavesToActiveSchedule()" title="Đẩy các đợt phép trong Sổ Năm thuộc kỳ lịch hiện tại sang Tab 2 & tự chia lại lịch trực">🔄 Đẩy Phép → Chia Lịch</button>
         </div>
@@ -1864,11 +1844,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <div class="card-h">
           <div class="card-title-group">
             <h2 style="margin:0" id="anOtFormTitle">➕ Ghi nhận lượt Trực Tăng cường mới</h2>
-            <p class="muted small">Ghi trực tiếp lượt tăng cường (tự nhận diện Tổ từ danh sách Đội CHKN). Nhập xong bấm <b>💾 Lưu &amp; Đồng bộ Drive</b> để đẩy lên Drive và tự tải về mọi thiết bị.</p>
-          </div>
-          <div class="row center" style="gap:6px;flex-wrap:wrap">
-            <button type="button" class="btn teal sm" onclick="saveAndSyncAnnualLedgerToDrive()">💾 Lưu &amp; Đồng bộ Drive</button>
-            <button type="button" class="btn sm ghost" onclick="pullAnnualLedgerFromDriveNow()" title="Kiểm tra và tải ngay dữ liệu Sổ mới nhất từ Google Drive">☁️ Tải mới từ Drive</button>
+            <p class="muted small">Ghi trực tiếp lượt tăng cường (tự nhận diện Tổ từ danh sách Đội CHKN). Nhập xong bấm <b>💾 Lưu &amp; Đồng bộ Drive</b> ở đầu trang.</p>
           </div>
         </div>
         <datalist id="anStaffDatalist"></datalist>
@@ -1965,13 +1941,12 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         </div>
       </div>
       <div class="toolbar">
-        <button type="button" class="btn teal" onclick="saveAndSyncAnnualLedgerToDrive()">💾 Lưu &amp; Đồng bộ lên Google Drive ngay</button>
         <button type="button" class="btn primary" onclick="pullAnnualLedgerFromDriveNow()">☁️ Tải bản mới nhất từ Google Drive</button>
         <button type="button" class="btn" onclick="exportAnnualLedgerXlsx()">⬇️ Xuất Excel Tổng kết Năm (.xlsx — 3 Sheet)</button>
         <button type="button" class="btn" onclick="exportAnnualLedgerJson()">📦 Tải file sao lưu riêng Sổ Năm (.json)</button>
-        <label class="file-btn">
+        <label class="btn" style="cursor:pointer">
           📥 Khôi phục Sổ Năm từ file (.json)
-          <input type="file" id="annualJsonImportInput" accept=".json" onchange="if(this.files && this.files[0]){importAnnualLedgerJson(this.files[0]);this.value='';}" />
+          <input type="file" id="annualJsonImportInput" accept=".json" hidden onchange="if(this.files && this.files[0]){importAnnualLedgerJson(this.files[0]);this.value='';}" />
         </label>
         <button type="button" class="btn sm" onclick="copyAnnualZaloSummary()">📋 Copy tóm tắt Zalo</button>
         <button type="button" class="btn sm danger" onclick="clearAnnualYearData()">🗑️ Xóa dữ liệu thử nghiệm năm này</button>
@@ -2476,7 +2451,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="quick-act-btn" style="border-color:var(--warn)" onclick="closeMobileMoreSheet();switchTab('equip')"><span class="qa-ico">🚒</span><span><span class="qa-t">10. Kho thiết bị (Thử nghiệm)</span><span class="qa-s">Tách riêng · Xe, bể nước, bình, SCBA</span></span></button>
         <button type="button" class="quick-act-btn" style="border-color:var(--warn)" onclick="closeMobileMoreSheet();switchTab('annual')"><span class="qa-ico">📊</span><span><span class="qa-t">11. Phép &amp; Tăng cường năm (Thử nghiệm)</span><span class="qa-s">Sổ năm riêng · Ngày phép &amp; Tăng cường</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();openTrainingHistoryModal()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-clock"/></svg></span><span><span class="qa-t">Lịch sử cập nhật ĐT (<span class="tr-hist-count-badge">0</span>)</span><span class="qa-s">Xem ai vừa cập nhật &amp; hoàn tác</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v3.0.1</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v3.1.0</span></span></button>
       </div>
     </div>
   </div>
@@ -2545,7 +2520,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
       <button type="button" class="btn sm ghost" onclick="closeUniversalIntakeModal()">✕</button>
     </div>
     <div class="cmd-modal-body" style="display:flex;flex-direction:column;gap:10px;max-height:76vh;overflow-y:auto;overflow-x:hidden">
-      <div id="universalIntakeDropzone" style="border:2px dashed var(--border);border-radius:12px;padding:14px 12px;text-align:center;background:var(--bg2,transparent);box-sizing:border-box;max-width:100%;overflow:hidden">
+      <div id="universalIntakeDropzone" style="border:2px dashed var(--ln);border-radius:12px;padding:14px 12px;text-align:center;background:var(--sf-2);box-sizing:border-box;max-width:100%;overflow:hidden">
         <div style="font-weight:700;margin-bottom:4px">Chọn file, kéo thả, hoặc chụp trực tiếp giấy tờ trên tay</div>
         <div class="small muted" style="margin-bottom:12px;line-height:1.45">Tự nhận diện: Lịch trực · Giấy nghỉ phép (M02b) · Quyết định/Bảng điểm · Hồ sơ cá nhân · Ảnh thẻ 3×4 · Thiết bị PCCC · File sao lưu</div>
         <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;width:100%">
@@ -2560,14 +2535,12 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
       <div id="universalIntakeStatus" class="small muted"></div>
       <div id="universalIntakeList"></div>
 
-      <div style="display:flex;flex-direction:column;gap:8px;padding-top:8px;border-top:1px solid var(--border)">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
-          <button type="button" class="btn sm ghost" id="btnIntakeSafeSandbox" onclick="toggleSafeSandboxMode()" title="Bật chế độ chạy thử an toàn — khóa đẩy lên Drive thật & quay về nguyên trạng chỉ bằng 1 chạm">🧪 Bật Chạy thử An toàn</button>
-          <button type="button" class="btn sm ghost" onclick="clearUniversalIntakeQueue()">🗑️ Xóa hàng chờ</button>
-        </div>
-        <div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;width:100%">
-          <button type="button" class="btn sm" style="min-width:84px;justify-content:center" onclick="closeUniversalIntakeModal()">Đóng</button>
-          <button type="button" class="btn teal" id="btnRunUniversalIntake" style="flex:1;max-width:260px;justify-content:center" onclick="executeUniversalIntakeQueue()" disabled>✅ Xác nhận xử lý</button>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--ln)">
+        <button type="button" class="btn sm ghost" id="btnIntakeSafeSandbox" onclick="toggleSafeSandboxMode()" hidden>🧪 Bật Chạy thử An toàn</button>
+        <button type="button" class="btn sm ghost" onclick="clearUniversalIntakeQueue()">🗑️ Xóa hàng chờ</button>
+        <div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:1;min-width:180px">
+          <button type="button" class="btn sm" style="min-width:76px;justify-content:center" onclick="closeUniversalIntakeModal()">Đóng</button>
+          <button type="button" class="btn teal" id="btnRunUniversalIntake" style="flex:1;max-width:240px;justify-content:center" onclick="executeUniversalIntakeQueue()" disabled>✅ Xác nhận xử lý</button>
         </div>
       </div>
     </div>
@@ -2593,14 +2566,14 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" id="omBtnTabPdf" class="active" onclick="setOcrVerifyMobilePane('pdf')">🖼️ Trang PDF / Ảnh gốc</button>
         <button type="button" id="omBtnTabText" onclick="setOcrVerifyMobilePane('text')">📝 Chữ OCR tô vàng</button>
       </div>
-      <div id="omVerifyHeadingHint" class="small" style="padding:6px 10px;border-radius:8px;background:var(--bg2,transparent);border:1px solid var(--border)"></div>
+      <div id="omVerifyHeadingHint" class="small" style="padding:6px 10px;border-radius:8px;background:var(--sf-2);border:1px solid var(--ln)"></div>
       <div style="display:flex;gap:12px;flex:1;min-height:0;overflow:hidden;flex-wrap:wrap">
-        <div id="omVerifyPdfPane" style="flex:1.35;min-width:280px;max-height:60vh;overflow:auto;border:1px solid var(--border);border-radius:10px;padding:8px;background:#f8fafc;text-align:center">
+        <div id="omVerifyPdfPane" style="flex:1.35;min-width:280px;max-height:60vh;overflow:auto;border:1px solid var(--ln);border-radius:10px;padding:8px;background:var(--sf-2);text-align:center">
           <div id="omVerifyPdfMsg" class="small muted" style="padding:20px" hidden></div>
           <canvas id="omVerifyCanvas" style="max-width:100%;height:auto;display:block;margin:0 auto" hidden></canvas>
           <img id="omVerifyImg" alt="Ảnh trang quyết định gốc" style="max-width:100%;height:auto;display:block;margin:0 auto" hidden />
         </div>
-        <div id="omVerifyTextPane" style="flex:1;min-width:260px;max-height:60vh;overflow:auto;border:1px solid var(--border);border-radius:10px;padding:10px;font-size:13px;line-height:1.5">
+        <div id="omVerifyTextPane" style="flex:1;min-width:260px;max-height:60vh;overflow:auto;border:1px solid var(--ln);border-radius:10px;padding:10px;font-size:13px;line-height:1.5">
           <div class="small muted" style="margin-bottom:6px">Đoạn văn bản OCR quanh tên nhân sự (tô vàng dòng khớp):</div>
           <div id="omVerifyTextSnippet"></div>
         </div>

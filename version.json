@@ -1,5 +1,5 @@
 {
-  "version": "3.0.1",
-  "build": "2026-12-02.15",
-  "notes": "Sửa lỗi tràn ngang trên điện thoại trong hộp thoại Cổng Nạp & Chụp Nhanh 360°"
+  "version": "3.1.0",
+  "build": "2026-12-03.1",
+  "notes": "Tinh gọn toàn bộ nút thao tác trùng chức năng về 1 điểm chạm duy nhất, sửa viền Dark Mode và hỗ trợ nút Back Android đóng hộp thoại"
 }

@@ -108,7 +108,7 @@ function renderOcrMultiSubjectToolbar() {
     <div class="row center" style="gap:5px;flex-wrap:wrap;max-height:110px;overflow-y:auto;padding:2px 0">
       ${chipsHtml || '<span class="small muted">Chưa có danh mục môn đào tạo — dùng ô bên dưới để thêm nhanh.</span>'}
     </div>
-    <div class="row center" style="gap:6px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px dashed var(--border)">
+    <div class="row center" style="gap:6px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px dashed var(--ln)">
       <input type="text" id="omNewSubName" placeholder="➕ Thêm nhanh môn mới chưa có trong danh mục..." style="flex:1;min-width:200px" />
       <input type="number" id="omNewSubCycle" value="1" min="0" max="10" style="width:76px" title="Chu kỳ đào tạo lại (năm, 0 = không định kỳ)" />
       <span class="small muted">năm</span>

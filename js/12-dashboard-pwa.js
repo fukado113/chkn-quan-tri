@@ -579,8 +579,8 @@ async function triggerPwaInstall() {
   const btn = document.getElementById('btnInstallPwa');
   if (btn) btn.hidden = true;
 }
-const APP_VERSION = '3.0.1';
-const APP_BUILD = '2026-12-02.15';
+const APP_VERSION = '3.1.0';
+const APP_BUILD = '2026-12-03.1';
 const PWA_INDEX_SIG_KEY = 'chkn_pwa_index_sig_v1';
 const isHttpHosted = typeof location !== 'undefined' && /^https?:/i.test(location.protocol || '');
 let swRegistration = null;
@@ -888,3 +888,59 @@ loadFromDB().then(() => {
     }, 1800);
   }
 });
+
+// Nút Back vật lý / cử chỉ vuốt quay lại trên Android -> đóng hộp thoại đang mở thay vì thoát ứng dụng
+(function initAndroidModalBackGuard() {
+  if (typeof window === 'undefined' || typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
+  let guardPushed = false;
+  const MODAL_CLOSERS = [
+    ['ocrVerifyPageModal', () => typeof closeOcrPageVerifyModal === 'function' && closeOcrPageVerifyModal()],
+    ['universalIntakeModal', () => typeof closeUniversalIntakeModal === 'function' && closeUniversalIntakeModal()],
+    ['inboxModal', () => typeof closeInboxModal === 'function' && closeInboxModal()],
+    ['quickSearchModal', () => typeof closeQuickSearchModal === 'function' && closeQuickSearchModal()],
+    ['smartExportModal', () => typeof closeSmartExportModal === 'function' && closeSmartExportModal()],
+    ['trainingHistoryModal', () => typeof closeTrainingHistoryModal === 'function' && closeTrainingHistoryModal()],
+    ['mobileMoreSheet', () => typeof closeMobileMoreSheet === 'function' && closeMobileMoreSheet()],
+    ['driveConflictModal', () => { const el = document.getElementById('driveConflictModal'); if (el) el.classList.remove('open'); }],
+    ['editModal', () => { const el = document.getElementById('editModal'); if (el) el.classList.remove('open'); }]
+  ];
+
+  function getOpenModalEntry() {
+    for (const entry of MODAL_CLOSERS) {
+      const el = document.getElementById(entry[0]);
+      if (el && el.classList.contains('open')) return entry;
+    }
+    const anyOpen = document.querySelector('.cmd-modal-bd.open');
+    if (anyOpen) return [anyOpen.id || 'modal', () => anyOpen.classList.remove('open')];
+    return null;
+  }
+
+  function syncGuardState() {
+    const hasOpen = !!getOpenModalEntry();
+    if (hasOpen && !guardPushed) {
+      try {
+        history.pushState({ chknModalGuard: true }, '');
+        guardPushed = true;
+      } catch (_) {}
+    } else if (!hasOpen && guardPushed) {
+      guardPushed = false;
+    }
+  }
+
+  window.addEventListener('popstate', () => {
+    const openEntry = getOpenModalEntry();
+    if (openEntry) {
+      guardPushed = false;
+      try { openEntry[1](); } catch (_) {}
+      setTimeout(syncGuardState, 40);
+    } else {
+      guardPushed = false;
+    }
+  });
+
+  const obs = new MutationObserver(syncGuardState);
+  document.querySelectorAll('.cmd-modal-bd, #editModal, #mobileMoreSheet').forEach(el => {
+    obs.observe(el, { attributes: true, attributeFilter: ['class'] });
+  });
+})();
+
