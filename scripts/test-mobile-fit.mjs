@@ -192,8 +192,23 @@ async function main() {
         failed = true;
         console.error(`❌ [${vp.width}x${vp.height}] Hộp thoại #universalIntakeModal TRÀN NGANG:`, JSON.stringify(modalRep));
       }
+      // Kiểm tra thêm Thẻ Giám sát Đồng bộ & Sao lưu (#syncHealthModal)
+      await evalJs('if (typeof openSyncHealthModal === "function") openSyncHealthModal();');
+      await new Promise(r => setTimeout(r, 120));
+      const syncModalRep = await evalJs(`(() => {
+        const vw = window.innerWidth;
+        const box = document.querySelector('#syncHealthModal .cmd-modal-box');
+        if (!box) return { ok: false, reason: 'missing_dom' };
+        const r = box.getBoundingClientRect();
+        return { ok: r.right <= vw + 1 && box.scrollWidth <= box.clientWidth + 1, vw, boxRight: Math.round(r.right), boxOverflow: box.scrollWidth - box.clientWidth };
+      })()`);
+      await evalJs('if (typeof closeSyncHealthModal === "function") closeSyncHealthModal();');
+      if (!syncModalRep || !syncModalRep.ok) {
+        failed = true;
+        console.error(`❌ [${vp.width}x${vp.height}] Hộp thoại #syncHealthModal TRÀN NGANG:`, JSON.stringify(syncModalRep));
+      }
       if (!failed) {
-        console.log(`✅ [${vp.width}x${vp.height}] Đủ 12/12 tab + Hộp thoại Cổng Nạp 360° vừa khít 100% (0px tràn ngang)`);
+        console.log(`✅ [${vp.width}x${vp.height}] Đủ 12/12 tab + Cổng Nạp 360° + Thẻ Giám sát Drive vừa khít 100% (0px tràn ngang)`);
       }
     }
   } finally {
