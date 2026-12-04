@@ -123,7 +123,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v3.2.2</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v3.3.0</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -1212,8 +1212,10 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="btn sm teal" data-radar-status="expired" onclick="setRadarStatusFilter('expired')">🔴 Đã quá hạn</button>
         <button type="button" class="btn sm" data-radar-status="exp_soon" onclick="setRadarStatusFilter('exp_soon')">🟠 Quá hạn + Sắp hạn</button>
         <button type="button" class="btn sm" data-radar-status="soon" onclick="setRadarStatusFilter('soon')">🟡 Sắp hết hạn</button>
+        <button type="button" class="btn sm" data-radar-status="valid" onclick="setRadarStatusFilter('valid')">🟢 Còn hạn</button>
         <button type="button" class="btn sm" data-radar-status="untrained" onclick="setRadarStatusFilter('untrained')">⚪ Chưa đào tạo</button>
         <button type="button" class="btn sm" data-radar-status="all" onclick="setRadarStatusFilter('all')">Tất cả cảnh báo</button>
+        <button type="button" class="btn sm" data-radar-status="all_status" onclick="setRadarStatusFilter('all_status')">📋 Tất cả trạng thái</button>
         <select id="selRadarTeam" onchange="setRadarTeamFilter(this.value)" style="min-width:130px;margin-left:auto" aria-label="Lọc theo Tổ trực">
           <option value="all">Tất cả các Tổ</option>
           <option value="1">Tổ 1</option>
@@ -2064,6 +2066,10 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
 
     <div class="modal-actions">
       <button type="button" id="btnModalDeleteHr" class="danger" style="margin-right:auto" onclick="deleteEditingModalRecord()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-trash"/></svg>Xóa hồ sơ này</button>
+      <label class="small" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;padding:4px 8px;border-radius:8px;background:var(--sf-2);border:1px solid var(--ln)" title="Khi tích chọn: file Excel xuất ra sẽ tự động ẩn các môn đã hết hạn (dữ liệu gốc vẫn giữ nguyên)">
+        <input type="checkbox" id="chkModalExpHideExpired" onchange="setHideExpiredExcelEnabled(this.checked)" style="width:auto;accent-color:var(--teal)" />
+        <span>Ẩn môn hết hạn (Excel)</span>
+      </label>
       <button type="button" onclick="openSingleRecordCvCanvas()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-image"/></svg>Xem CV Canvas</button>
       <button type="button" onclick="exportSingleRecordXlsx()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-chart"/></svg>Xuất Excel</button>
       <button type="button" onclick="exportSingleRecordDocx()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>Word CV (.docx)</button>
@@ -2451,7 +2457,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="quick-act-btn" style="border-color:var(--warn)" onclick="closeMobileMoreSheet();switchTab('equip')"><span class="qa-ico">🚒</span><span><span class="qa-t">10. Kho thiết bị (Thử nghiệm)</span><span class="qa-s">Tách riêng · Xe, bể nước, bình, SCBA</span></span></button>
         <button type="button" class="quick-act-btn" style="border-color:var(--warn)" onclick="closeMobileMoreSheet();switchTab('annual')"><span class="qa-ico">📊</span><span><span class="qa-t">11. Phép &amp; Tăng cường năm (Thử nghiệm)</span><span class="qa-s">Sổ năm riêng · Ngày phép &amp; Tăng cường</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();openTrainingHistoryModal()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-clock"/></svg></span><span><span class="qa-t">Lịch sử cập nhật ĐT (<span class="tr-hist-count-badge">0</span>)</span><span class="qa-s">Xem ai vừa cập nhật &amp; hoàn tác</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v3.2.2</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v3.3.0</span></span></button>
       </div>
     </div>
   </div>
@@ -2624,6 +2630,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
 <script src="./js/19-safe-sandbox.js"></script>
 <script src="./js/20-ocr-multi-subject.js"></script>
 <script src="./js/21-sync-backup-guard.js"></script>
+<script src="./js/22-training-valid-filter.js"></script>
 <script src="./js/12-dashboard-pwa.js"></script>
 </body>
 </html>

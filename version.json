@@ -1,5 +1,5 @@
 {
-  "version": "3.2.2",
-  "build": "2026-12-03.5",
-  "notes": "Sửa dứt điểm lỗi hỏi đăng nhập mỗi lần tải lại trang trên thiết bị quen (gắn móc tự mở khóa đồng bộ ngay trước khi khởi động)"
+  "version": "3.3.0",
+  "build": "2026-12-04.1",
+  "notes": "Thêm bộ lọc 🟢 Còn hạn & 📋 Tất cả trạng thái cho 1/nhiều môn bất kỳ ở Tab 8 + tùy chọn Ẩn các môn đã hết hạn khi xuất Excel"
 }
