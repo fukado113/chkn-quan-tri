@@ -1,5 +1,5 @@
 {
-  "version": "3.3.2",
-  "build": "2026-12-04.3",
-  "notes": "Hỗ trợ đọc bảng tiêu đề gộp nhiều tầng (2–4 dòng) khi nạp hồ sơ A–Z để lấy đủ cột ngày vào ngành hàng không"
+  "version": "3.3.3",
+  "build": "2026-12-04.4",
+  "notes": "Khắc phục lỗi ảnh chụp bảng qua Google OCR bị dồn tên nhiều người vào 1 dòng và tự ghép đúng cột Ngày vào ngành hàng không"
 }

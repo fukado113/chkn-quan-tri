@@ -367,17 +367,47 @@ function infoHubExtractFromKeyValuePairs(pairs, fullText, sourceName) {
   }];
 }
 
+function infoHubDetectOcrDateFieldLabel(normText) {
+  if (/trong\s*nganh\s*hang\s*khong|vao\s*nganh\s*hang\s*khong|nganh\s*hang\s*khong/.test(normText)) {
+    return { kind: 'extra', key: 'Ngày vào ngành hàng không' };
+  }
+  if (/ngay\s*vao\s*dang/.test(normText)) return { kind: 'extra', key: 'Ngày vào Đảng' };
+  if (/ngay\s*tuyen\s*dung|ngay\s*vao\s*cong\s*ty|ngay\s*vao\s*don\s*vi/.test(normText)) {
+    return { kind: 'extra', key: 'Ngày tuyển dụng' };
+  }
+  if (/ngay\s*cap\s*cccd|ngay\s*cap\s*cmnd/.test(normText)) return { kind: 'std', key: 'ngayCap' };
+  if (/ngay\s*sinh|nam\s*sinh/.test(normText)) return { kind: 'std', key: 'ngaySinh' };
+  return { kind: 'extra', key: 'Ngày (từ OCR)' };
+}
+
 function infoHubExtractFromPlainText(text, sourceName) {
   const cleanText = String(text || '').replace(/\r/g, '\n');
   const lines = cleanText.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
   if (!lines.length) return [];
 
-  // 1. Kiểm tra xem văn bản có nhắc tới bao nhiêu nhân sự trong hệ thống
+  // 1. Khớp nhân sự theo Họ tên HOẶC MNV (giữ đúng thứ tự xuất hiện từ trên xuống dưới trong văn bản/ảnh OCR)
   const nt = infoHubNorm(cleanText);
-  const matchedPeople = (records || []).filter(r => {
+  const rawLower = cleanText.toLowerCase();
+  const matchedWithPos = [];
+  for (const r of (records || [])) {
+    if (!r) continue;
     const rn = infoHubNorm(r.hoTen);
-    return rn.length >= 6 && nt.includes(rn);
-  });
+    const mnvRaw = String(r.mnv || '').replace(/\s+/g, '');
+    let pos = -1;
+    if (rn.length >= 6) {
+      const idx = nt.indexOf(rn);
+      if (idx >= 0) pos = idx;
+    }
+    if (pos < 0 && mnvRaw.length >= 5 && /^\d+$/.test(mnvRaw)) {
+      const mIdx = rawLower.indexOf(mnvRaw.toLowerCase());
+      if (mIdx >= 0) pos = mIdx;
+    }
+    if (pos >= 0) {
+      matchedWithPos.push({ rec: r, pos, normName: rn, mnvRaw });
+    }
+  }
+  matchedWithPos.sort((a, b) => a.pos - b.pos);
+  const matchedPeople = matchedWithPos.map(x => x.rec);
 
   // 2. Trích các dòng dạng "Nhãn: Giá trị"
   const pairs = [];
@@ -409,30 +439,126 @@ function infoHubExtractFromPlainText(text, sourceName) {
   // Nếu khớp nhiều nhân sự trong cùng văn bản (danh sách / quyết định / bảng biểu OCR)
   if (matchedPeople.length > 1) {
     const baseTitle = sourceName.replace(/\.[^.]+$/, '').replace(/[_\-]+/g, ' ').trim() || 'Thông tin từ tài liệu';
+    const dateFieldTarget = infoHubDetectOcrDateFieldLabel(nt);
+    const dateRx = /\b(\d{1,2}[/.-]\d{1,2}[/.-](?:19|20)\d{2})\b/g;
+
+    // Xác định đoạn văn bản riêng của từng người (không để lẫn tên người khác trên cùng 1 dòng OCR bị dồn)
+    const segments = matchedWithPos.map((entry, idx) => {
+      const p = entry.rec;
+      const hitLine = lines.find(ln => {
+        const nln = infoHubNorm(ln);
+        if (entry.normName.length >= 6 && nln.includes(entry.normName)) return true;
+        if (entry.mnvRaw.length >= 5 && ln.includes(entry.mnvRaw)) return true;
+        return false;
+      }) || '';
+      if (!hitLine) return { rec: p, seg: '' };
+
+      // Kiểm tra xem hitLine có chứa nhiều nhân sự cùng lúc không (lỗi Google OCR dồn nhiều dòng bảng thành 1 dòng)
+      const peopleOnSameLine = matchedWithPos.filter(other => {
+        const nln = infoHubNorm(hitLine);
+        if (other.normName.length >= 6 && nln.includes(other.normName)) return true;
+        if (other.mnvRaw.length >= 5 && hitLine.includes(other.mnvRaw)) return true;
+        return false;
+      });
+
+      if (peopleOnSameLine.length <= 1) {
+        return { rec: p, seg: hitLine };
+      }
+
+      // Cắt đúng đoạn thuộc về riêng nhân sự này giữa vị trí của họ và nhân sự kế tiếp trên cùng dòng
+      const positionsOnLine = peopleOnSameLine.map(o => {
+        const nameRe = o.rec.hoTen ? new RegExp(o.rec.hoTen.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') : null;
+        let pIdx = nameRe ? hitLine.search(nameRe) : -1;
+        if (pIdx < 0 && o.mnvRaw.length >= 5) pIdx = hitLine.indexOf(o.mnvRaw);
+        return { mnv: o.rec.mnv, idx: pIdx };
+      }).filter(x => x.idx >= 0).sort((a, b) => a.idx - b.idx);
+
+      const myPosIdx = positionsOnLine.findIndex(x => x.mnv === p.mnv);
+      if (myPosIdx < 0) return { rec: p, seg: '' };
+      const start = positionsOnLine[myPosIdx].idx;
+      const end = myPosIdx + 1 < positionsOnLine.length ? positionsOnLine[myPosIdx + 1].idx : hitLine.length;
+      return { rec: p, seg: hitLine.slice(start, end).trim(), isMergedLine: true };
+    });
+
+    // Kiểm tra xem từng đoạn riêng đã có ngày chưa; nếu chưa, kiểm tra cột ngày tách rời của Google Drive OCR
+    const perRowDates = segments.map(s => {
+      const m = s.seg.match(/\b(\d{1,2}[/.-]\d{1,2}[/.-](?:19|20)\d{2})\b/);
+      return m ? m[1] : '';
+    });
+    const hasInlineDates = perRowDates.filter(Boolean).length >= Math.max(2, Math.floor(matchedPeople.length * 0.5));
+
+    // Thu thập toàn bộ mốc ngày dạng DD/MM/YYYY hoặc DD.MM.YYYY trong văn bản OCR (loại bỏ ngày trong tên file)
+    let columnarDates = null;
+    if (!hasInlineDates) {
+      const allDates = [];
+      for (const ln of lines) {
+        let m;
+        dateRx.lastIndex = 0;
+        while ((m = dateRx.exec(ln)) !== null) {
+          allDates.push(m[1]);
+        }
+      }
+      if (allDates.length === matchedPeople.length && allDates.length >= 2) {
+        columnarDates = allDates;
+      } else if (allDates.length > 0 && allDates.length !== matchedPeople.length) {
+        // Thử tìm 1 đoạn liên tiếp các dòng chỉ chứa ngày có đúng số lượng bằng matchedPeople.length
+        const pureDateLines = lines.map(ln => {
+          const m = /^[\s|·\-]*(\d{1,2}[/.-]\d{1,2}[/.-](?:19|20)\d{2})[\s|·\-]*$/.exec(ln);
+          return m ? m[1] : null;
+        });
+        let run = [];
+        for (const d of pureDateLines) {
+          if (d) run.push(d);
+          else {
+            if (run.length === matchedPeople.length) { columnarDates = run.slice(); break; }
+            run = [];
+          }
+        }
+        if (!columnarDates && run.length === matchedPeople.length) columnarDates = run.slice();
+      }
+    }
+
     const out = [];
-    for (const p of matchedPeople) {
-      const pn = infoHubNorm(p.hoTen);
-      const hitLine = lines.find(ln => infoHubNorm(ln).includes(pn)) || '';
-      if (!hitLine) continue;
-      // Thử tách SĐT / CCCD / Email nếu có trên cùng dòng
+    for (let i = 0; i < segments.length; i++) {
+      const { rec: p, seg, isMergedLine } = segments[i];
       const stdFields = {};
-      const cccdM = hitLine.match(/\b(0\d{11})\b/);
+      const extraFields = {};
+
+      const cccdM = seg.match(/\b(0\d{11})\b/);
       if (cccdM) stdFields.cccd = cccdM[1];
-      const phoneM = hitLine.match(/\b(0[35789]\d{8})\b/);
+      const phoneM = seg.match(/\b(0[35789]\d{8})\b/);
       if (phoneM) stdFields.sdt = phoneM[1];
-      const emailM = hitLine.match(/\b[^\s@]+@[^\s@]+\.[^\s@]{2,}\b/);
+      const emailM = seg.match(/\b[^\s@]+@[^\s@]+\.[^\s@]{2,}\b/);
       if (emailM) stdFields.email = emailM[0];
 
-      // Lưu phần thông tin dòng đó thành trường mở rộng theo tên tài liệu
-      const extraVal = hitLine.replace(new RegExp(p.hoTen.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), '').replace(/^[\s\-–.,;:|]+|[\s\-–.,;:|]+$/g, '').trim() || 'Có tên trong tài liệu';
-      out.push({
-        mnv: p.mnv,
-        cccd: p.cccd,
-        hoTen: p.hoTen,
-        stdFields,
-        extraFields: { [baseTitle]: extraVal.slice(0, 260) },
-        sourceName
-      });
+      const rowDate = perRowDates[i] || (columnarDates ? columnarDates[i] : '');
+      if (rowDate) {
+        if (dateFieldTarget.kind === 'std') stdFields[dateFieldTarget.key] = rowDate;
+        else extraFields[dateFieldTarget.key] = rowDate;
+      }
+
+      // Chỉ lưu phần text phụ nếu thực sự có nội dung bổ sung (không phải dòng OCR bị dồn chỉ còn STT/MNV)
+      if (!rowDate && !isMergedLine && seg) {
+        const cleanedVal = seg
+          .replace(new RegExp(p.hoTen.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), '')
+          .replace(p.mnv ? new RegExp(p.mnv.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g') : /$^/, '')
+          .replace(/^[\s\-–.,;:|0-9]+|[\s\-–.,;:|]+$/g, '')
+          .trim();
+        if (cleanedVal && cleanedVal.length >= 2) {
+          extraFields[baseTitle] = cleanedVal.slice(0, 260);
+        }
+      }
+
+      if (Object.keys(stdFields).length > 0 || Object.keys(extraFields).length > 0) {
+        out.push({
+          mnv: p.mnv,
+          cccd: p.cccd,
+          hoTen: p.hoTen,
+          stdFields,
+          extraFields,
+          sourceName
+        });
+      }
     }
     return out;
   }
