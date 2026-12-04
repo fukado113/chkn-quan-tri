@@ -32,7 +32,8 @@ const APP_SHELL = [
   './js/19-safe-sandbox.js',
   './js/20-ocr-multi-subject.js',
   './js/21-sync-backup-guard.js',
-  './js/22-training-valid-filter.js'
+  './js/22-training-valid-filter.js',
+  './js/23-ocr-hardening.js'
 ];
 
 self.addEventListener('install', event => {
