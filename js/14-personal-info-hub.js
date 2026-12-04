@@ -72,7 +72,7 @@ function infoHubCleanLabel(raw) {
 
 function infoHubMapStdKey(rawHeader) {
   const n = infoHubNorm(rawHeader);
-  if (!n || n === 'stt' || n === 'tt' || n === 'no') return '__skip__';
+  if (!n || n === 'stt' || n === 'st t' || n === 'tt' || n === 'no') return '__skip__';
   for (const rule of INFO_HUB_STD_HEADER_MAP) {
     if (rule.rx.test(n)) return rule.key;
   }
@@ -207,22 +207,73 @@ function infoHubExtractMatrixEntries(matrix, sourceName) {
     return extracted;
   }
 
-  // Gộp dòng tiêu đề phụ nếu dòng ngay dưới chứa tiêu đề con (VD: Họ | Tên)
+  // Gộp các dòng tiêu đề phụ nhiều tầng (gộp dọc/ngang 2–4 dòng, VD: "Trong ngành hàng không" -> "Ngày", hoặc "Họ" | "Tên")
   const rawH1 = matrix[headerRowIdx] || [];
-  const rawH2 = matrix[headerRowIdx + 1] || [];
   let dataStart = headerRowIdx + 1;
   let headers = rawH1.map(v => infoHubCleanLabel(v));
-  const h2LooksSub = rawH2.length > 0 && rawH2.some(v => /^(ho|ho\s*dem|ten|ngay\s*cap|noi\s*cap)$/i.test(infoHubNorm(v))) &&
-    !rawH2.some(v => /^\d{9,12}$/.test(String(v || '').replace(/\D+/g, '')));
-  if (h2LooksSub) {
-    const maxLen = Math.max(rawH1.length, rawH2.length);
-    headers = [];
-    for (let c = 0; c < maxLen; c++) {
-      const a = infoHubCleanLabel(rawH1[c]);
-      const b = infoHubCleanLabel(rawH2[c]);
-      headers[c] = b ? (a && infoHubNorm(a) !== infoHubNorm(b) ? `${a} - ${b}` : b) : a;
+
+  const initColMnv = headers.findIndex(h => infoHubMapStdKey(h) === 'mnv');
+  const initColCccd = headers.findIndex(h => infoHubMapStdKey(h) === 'cccd');
+  const initColName = headers.findIndex(h => infoHubMapStdKey(h) === 'hoTen');
+  const initColHoDem = headers.findIndex(h => /^(ho\s*dem|ho\s*va\s*ten\s*dem|ho)$/.test(infoHubNorm(h)));
+
+  for (let subR = headerRowIdx + 1; subR < Math.min(matrix.length, headerRowIdx + 5); subR++) {
+    const rawSub = matrix[subR] || [];
+    const cleanedSub = rawSub.map(v => infoHubCleanLabel(v));
+    const nonEmptyCells = cleanedSub.filter(Boolean);
+    if (!nonEmptyCells.length) {
+      dataStart = subR + 1;
+      continue;
     }
-    dataStart = headerRowIdx + 2;
+
+    // Kiểm tra xem dòng này có phải dòng dữ liệu nhân sự thật không
+    const subMnv = initColMnv >= 0 ? cleanedSub[initColMnv] : '';
+    const subCccd = initColCccd >= 0 ? cleanedSub[initColCccd] : '';
+    const subName = initColName >= 0 ? cleanedSub[initColName] : '';
+    const subHoDem = initColHoDem >= 0 ? cleanedSub[initColHoDem] : '';
+
+    const mnvLooksData = !!subMnv && /\d{3,}/.test(subMnv);
+    const cccdLooksData = !!subCccd && /\d{9,12}/.test(subCccd.replace(/\D+/g, ''));
+    const subHeaderTokenRx = /^(stt|st\s*t|tt|ma\s*nv|mnv|ho|ho\s*dem|ho\s*va\s*ten|ten|ngay|thang|nam|ngay\s*cap|noi\s*cap|\(\d+\)|\d{1,2})$/;
+    const nameLooksData = !!subName && !subHeaderTokenRx.test(infoHubNorm(subName)) && subName.split(/\s+/).length >= 2;
+    const hoDemLooksData = !!subHoDem && !subHeaderTokenRx.test(infoHubNorm(subHoDem));
+    const hasDateOrSerial = cleanedSub.some(c =>
+      /\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b/.test(c) ||
+      /^\d{4}-\d{1,2}-\d{1,2}$/.test(c) ||
+      (/^\d{5}(?:\.\d+)?$/.test(c) && Number(c) >= 10000 && Number(c) <= 70000) ||
+      /^\d{9,12}$/.test(c.replace(/\D+/g, ''))
+    );
+
+    if (mnvLooksData || cccdLooksData || nameLooksData || hoDemLooksData || hasDateOrSerial) {
+      break;
+    }
+
+    // Dòng đánh số thứ tự cột dạng (1), (2), (3)... -> bỏ qua, không nối vào tên cột
+    const isColNumberRow = nonEmptyCells.every(c => /^\(?\d{1,2}\)?$/.test(c) || /^[A-Z]$/i.test(c));
+    if (isColNumberRow) {
+      dataStart = subR + 1;
+      continue;
+    }
+
+    // Gộp dòng tiêu đề phụ này vào headers (hỗ trợ cả ô gộp ngang cha -> con)
+    const maxLen = Math.max(headers.length, cleanedSub.length);
+    let lastParent = '';
+    for (let c = 0; c < maxLen; c++) {
+      const a = headers[c] || '';
+      const b = cleanedSub[c] || '';
+      if (a && !b) {
+        lastParent = '';
+        headers[c] = a;
+      } else if (a && b) {
+        lastParent = a;
+        headers[c] = infoHubNorm(a) !== infoHubNorm(b) ? `${a} - ${b}` : a;
+      } else if (!a && b) {
+        headers[c] = lastParent ? `${lastParent} - ${b}` : b;
+      } else {
+        headers[c] = '';
+      }
+    }
+    dataStart = subR + 1;
   }
 
   const colMnv = headers.findIndex(h => infoHubMapStdKey(h) === 'mnv');

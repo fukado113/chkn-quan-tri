@@ -1,5 +1,5 @@
 {
-  "version": "3.3.1",
-  "build": "2026-12-04.2",
-  "notes": "Cho phép tích chọn từng trường thông tin (chung và riêng từng người) khi xem trước nạp hồ sơ A–Z / OCR ở Tab 5"
+  "version": "3.3.2",
+  "build": "2026-12-04.3",
+  "notes": "Hỗ trợ đọc bảng tiêu đề gộp nhiều tầng (2–4 dòng) khi nạp hồ sơ A–Z để lấy đủ cột ngày vào ngành hàng không"
 }
