@@ -21,7 +21,7 @@
 
 const SECRET_PIN = 'CHKN2026'; // <-- ĐỔI MÃ PIN BÍ MẬT CỦA RIÊNG BẠN TẠI ĐÂY
 const ROOT_FOLDER_NAME = 'CHKN_QuanTri_DuLieu';
-const BRIDGE_VERSION = '2.5';
+const BRIDGE_VERSION = '2.6';
 
 const SUBFOLDERS = {
   sync: '01_DongBo_HeThong',
@@ -292,11 +292,17 @@ function extractTextWithDriveOcr(file) {
 
   // File Google Docs sẵn có
   if (mime === 'application/vnd.google-apps.document') {
-    return { ok: true, method: 'gdoc', text: DocumentApp.openById(file.getId()).getBody().getText() };
+    const docId = file.getId();
+    return {
+      ok: true,
+      method: 'gdoc',
+      text: extractDocTextWithPageMarkers(docId),
+      tables: extractDocTables(docId)
+    };
   }
   // File văn bản thuần / CSV
   if (mime.indexOf('text/') === 0) {
-    return { ok: true, method: 'text', text: file.getBlob().getDataAsString('UTF-8') };
+    return { ok: true, method: 'text', text: file.getBlob().getDataAsString('UTF-8'), tables: [] };
   }
 
   // Dùng Google Drive Advanced Service (hỗ trợ cả Drive API v3 và v2) để OCR tiếng Việt cực chuẩn
@@ -329,21 +335,57 @@ function extractTextWithDriveOcr(file) {
 
       if (tempDocId) {
         const docText = extractDocTextWithPageMarkers(tempDocId);
+        const docTables = extractDocTables(tempDocId);
         try { DriveApp.getFileById(tempDocId).setTrashed(true); } catch (cleanErr) {}
-        if (docText && docText.trim().length > 10) {
-          return { ok: true, method: 'drive_ocr_vi', text: docText };
+        if ((docText && docText.trim().length > 10) || (docTables && docTables.length > 0)) {
+          return { ok: true, method: 'drive_ocr_vi', text: docText, tables: docTables };
         }
       }
     } catch (ocrErr) {
       if (tempDocId) {
         try { DriveApp.getFileById(tempDocId).setTrashed(true); } catch (cleanErr) {}
       }
-      return { ok: false, method: 'fallback_client', error: String(ocrErr), text: '' };
+      return { ok: false, method: 'fallback_client', error: String(ocrErr), text: '', tables: [] };
     }
   }
 
   // Với file Excel hoặc khi chưa bật Drive Advanced Service -> trả cờ fallback để App PWA tự đọc
-  return { ok: false, method: 'fallback_client', text: '', name: name };
+  return { ok: false, method: 'fallback_client', text: '', tables: [], name: name };
+}
+
+/**
+ * Trích xuất toàn bộ bảng 2 chiều (giữ nguyên cả ô trống "" để bảo toàn chỉ số cột) từ Google Doc OCR.
+ */
+function extractDocTables(docId) {
+  const doc = DocumentApp.openById(docId);
+  const body = doc.getBody();
+  const n = body.getNumChildren();
+  const tables = [];
+
+  for (let i = 0; i < n; i++) {
+    const child = body.getChild(i);
+    if (child.getType() !== DocumentApp.ElementType.TABLE) continue;
+    const tbl = child.asTable();
+    const numRows = tbl.getNumRows();
+    const matrix = [];
+    let maxCols = 0;
+    for (let r = 0; r < numRows; r++) {
+      const row = tbl.getRow(r);
+      const numCells = row.getNumCells();
+      if (numCells > maxCols) maxCols = numCells;
+      const cells = [];
+      for (let c = 0; c < numCells; c++) {
+        cells.push(String(row.getCell(c).getText() || '').replace(/\s+/g, ' ').trim());
+      }
+      if (cells.some(function(v) { return v.length > 0; })) {
+        matrix.push(cells);
+      }
+    }
+    if (matrix.length >= 2 && maxCols >= 2) {
+      tables.push(matrix);
+    }
+  }
+  return tables;
 }
 
 /**
@@ -420,11 +462,13 @@ function extractDocTextWithPageMarkers(docId) {
       for (let r = 0; r < tbl.getNumRows(); r++) {
         const row = tbl.getRow(r);
         const cells = [];
+        let hasAny = false;
         for (let c = 0; c < row.getNumCells(); c++) {
-          const cellTxt = row.getCell(c).getText().replace(/\s+/g, ' ').trim();
-          if (cellTxt) cells.push(cellTxt);
+          const cellTxt = String(row.getCell(c).getText() || '').replace(/\s+/g, ' ').trim();
+          if (cellTxt) hasAny = true;
+          cells.push(cellTxt);
         }
-        if (cells.length) curLines.push(cells.join(' | '));
+        if (hasAny) curLines.push(cells.join(' | '));
       }
     } else if (child.getText) {
       const t = child.getText().trim();
@@ -437,6 +481,9 @@ function extractDocTextWithPageMarkers(docId) {
     return pages.map(function(p, idx) {
       return '===CHKN_PAGE_' + (idx + 1) + '===\n' + p;
     }).join('\n\f\n');
+  }
+  if (pages.length === 1) {
+    return pages[0];
   }
   return body.getText();
 }
@@ -982,7 +1029,22 @@ function doPost(e) {
       const created = dirs.inbox.createFile(blob);
       const queue = scanInboxTrigger();
       const item = (queue.items && queue.items[created.getId()]) || null;
-      return jsonOut({ ok: true, id: created.getId(), name: created.getName(), url: created.getUrl(), item: item });
+      let tables = [];
+      try {
+        if (req.includeTables !== false && mimeType.indexOf('image/') === 0) {
+          const tRes = extractTextWithDriveOcr(created);
+          if (tRes && Array.isArray(tRes.tables)) tables = tRes.tables;
+        }
+      } catch (_) {}
+      return jsonOut({
+        ok: true,
+        bridgeVersion: BRIDGE_VERSION,
+        id: created.getId(),
+        name: created.getName(),
+        url: created.getUrl(),
+        item: item,
+        tables: tables
+      });
     }
 
     // OCR nhanh 1 ảnh trang chụp từ PDF rồi xóa ngay file tạm (không làm rác Hộp thư Drive)
@@ -992,7 +1054,7 @@ function doPost(e) {
       const bytes = Utilities.base64Decode(String(req.base64 || ''));
       const blob = Utilities.newBlob(bytes, mimeType, fileName);
       const tempFile = dirs.inbox.createFile(blob);
-      let ocrRes = { ok: false, text: '', method: 'fallback_client' };
+      let ocrRes = { ok: false, text: '', tables: [], method: 'fallback_client' };
       try {
         ocrRes = extractTextWithDriveOcr(tempFile);
       } finally {
@@ -1003,6 +1065,7 @@ function doPost(e) {
         bridgeVersion: BRIDGE_VERSION,
         method: (ocrRes && ocrRes.method) || '',
         text: (ocrRes && ocrRes.text) || '',
+        tables: (ocrRes && Array.isArray(ocrRes.tables)) ? ocrRes.tables : [],
         error: (ocrRes && ocrRes.error) || ''
       });
     }
