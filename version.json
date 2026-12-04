@@ -1,5 +1,5 @@
 {
-  "version": "3.3.3",
-  "build": "2026-12-04.4",
-  "notes": "Khắc phục lỗi ảnh chụp bảng qua Google OCR bị dồn tên nhiều người vào 1 dòng và tự ghép đúng cột Ngày vào ngành hàng không"
+  "version": "3.3.4",
+  "build": "2026-12-04.5",
+  "notes": "Hiện trực diện nút Show CV và nút Tùy chọn CV (quản lý khối và trường A–Z hiển thị trên CV Canvas) ngay tại Tab 5"
 }

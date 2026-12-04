@@ -822,7 +822,7 @@ function updateHrBulkBar(filteredList = null) {
   const btnExpDocx = document.getElementById('btnHrExportDocxSel');
   if (btnExpCv) {
     btnExpCv.disabled = selCount === 0;
-    btnExpCv.innerHTML = `<svg class="ico ico-sm" aria-hidden="true"><use href="#i-image"/></svg> CV Canvas (${selCount})`;
+    btnExpCv.innerHTML = `<svg class="ico ico-sm" aria-hidden="true"><use href="#i-image"/></svg> Show CV (${selCount})`;
   }
   if (btnExpXlsx) {
     btnExpXlsx.disabled = selCount === 0;
