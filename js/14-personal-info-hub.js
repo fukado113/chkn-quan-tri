@@ -161,6 +161,10 @@ function infoHubFindStaffMatch({ mnv, cccd, hoTen }) {
     });
     if (subHits.length === 1) return { record: subHits[0], via: 'Họ tên gần đúng' };
   }
+  if (typeof fuzzyMatchChknStaff === 'function') {
+    const fm = fuzzyMatchChknStaff({ mnv, cccd, hoTen }, list);
+    if (fm) return fm;
+  }
   return null;
 }
 
@@ -673,8 +677,12 @@ async function infoHubParseSingleFile(file) {
     return infoHubExtractFromPlainText(combinedText, name);
   }
 
-  // 5. Ảnh (PNG / JPG / WEBP...) -> OCR
+  // 5. Ảnh (PNG / JPG / WEBP...) -> OCR 4 lớp (Bridge v2.6 tables + cắt dải bảng + tẩy dấu đỏ)
   if (/\.(png|jpe?g|webp|bmp)$/i.test(lower) || (file.type && file.type.startsWith('image/'))) {
+    if (typeof runHardenedOcrForFile === 'function') {
+      const ocrRes = await runHardenedOcrForFile(file);
+      return infoHubParseFromOcrResult(ocrRes, name);
+    }
     const imgUrl = URL.createObjectURL(file);
     try {
       const img = await new Promise((resolve, reject) => {
@@ -707,7 +715,47 @@ async function infoHubParseSingleFile(file) {
   return [];
 }
 
-async function handleInfoHubFilesSelected(fileList) {
+function infoHubSanitizeRawEntries(entries) {
+  if (!Array.isArray(entries) || typeof sanitizeOcrFieldValue !== 'function') return entries || [];
+  return entries.map(entry => {
+    const stdFields = {};
+    const extraFields = {};
+    const fieldMeta = { ...(entry.fieldMeta || {}) };
+    for (const [k, v] of Object.entries(entry.stdFields || {})) {
+      if (k === 'hoTen' || k === 'mnv') { stdFields[k] = v; continue; }
+      const s = sanitizeOcrFieldValue(v, k, infoHubStdLabelOf(k));
+      stdFields[k] = s.value;
+      if (s.suspect) fieldMeta[`std:${k}`] = { suspect: true, reason: s.reason };
+    }
+    for (const [k, v] of Object.entries(entry.extraFields || {})) {
+      const s = sanitizeOcrFieldValue(v, '', k);
+      extraFields[k] = s.value;
+      if (s.suspect) fieldMeta[`extra:${k}`] = { suspect: true, reason: s.reason };
+    }
+    return { ...entry, stdFields, extraFields, fieldMeta };
+  });
+}
+
+function infoHubParseFromOcrResult(ocrRes, sourceName) {
+  if (!ocrRes || !ocrRes.ok) return [];
+  const rawTables = Array.isArray(ocrRes.tables) ? ocrRes.tables : [];
+  if (rawTables.length) {
+    const mergedTables = typeof mergeMultiPageTables === 'function' ? mergeMultiPageTables(rawTables) : rawTables;
+    const fromTables = [];
+    for (const tbl of mergedTables) {
+      fromTables.push(...infoHubExtractMatrixEntries(tbl, sourceName));
+    }
+    if (fromTables.length) {
+      return infoHubSanitizeRawEntries(fromTables);
+    }
+  }
+  if (ocrRes.text) {
+    return infoHubSanitizeRawEntries(infoHubExtractFromPlainText(ocrRes.text, sourceName));
+  }
+  return [];
+}
+
+async function handleInfoHubFilesSelected(fileList, preParsedList = null) {
   const files = Array.from(fileList || []);
   if (!files.length) return;
   const box = document.getElementById('infoHubPreviewBox');
@@ -720,10 +768,17 @@ async function handleInfoHubFilesSelected(fileList) {
   const rawEntries = [];
   const errors = [];
 
-  for (const f of files) {
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    const pre = Array.isArray(preParsedList) ? preParsedList[i] : null;
     try {
-      const items = await infoHubParseSingleFile(f);
-      rawEntries.push(...items);
+      if (pre && (pre.text || (Array.isArray(pre.tables) && pre.tables.length))) {
+        const items = infoHubParseFromOcrResult({ ok: true, text: pre.text || '', tables: pre.tables || [] }, f.name);
+        rawEntries.push(...items);
+      } else {
+        const items = await infoHubParseSingleFile(f);
+        rawEntries.push(...items);
+      }
     } catch (err) {
       errors.push(`${f.name}: ${err && err.message ? err.message : String(err)}`);
     }
@@ -739,16 +794,21 @@ async function handleInfoHubFilesSelected(fileList) {
         key,
         matchedRecord: match ? match.record : null,
         matchVia: match ? match.via : 'Chưa có trong danh sách',
+        isFuzzyMatch: !!(match && match.isFuzzyMatch),
         mnv: item.mnv || (match ? match.record.mnv : ''),
         hoTen: (match ? match.record.hoTen : item.hoTen) || item.mnv || 'Chưa rõ tên',
         stdFields: {},
         extraFields: {},
+        fieldMeta: {},
         sources: new Set(),
-        checked: !!match
+        checked: !!(match && !match.isFuzzyMatch)
       });
     }
     const g = grouped.get(key);
     g.sources.add(item.sourceName);
+    if (item.fieldMeta && typeof item.fieldMeta === 'object') {
+      Object.assign(g.fieldMeta, item.fieldMeta);
+    }
     for (const [k, v] of Object.entries(item.stdFields || {})) {
       if (v && !g.stdFields[k]) g.stdFields[k] = v;
     }

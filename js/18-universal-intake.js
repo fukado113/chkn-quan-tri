@@ -345,6 +345,7 @@ async function inspectFileForIntake(file) {
   let headerCells = [];
   let jsonObj = null;
   let preOcrText = '';
+  let preOcrTables = [];
   let driveFileId = '';
   let usedPreOcr = false;
   let pdfDocForPreview = null;
@@ -436,9 +437,10 @@ async function inspectFileForIntake(file) {
       if (!usedPreOcr) {
         renderUniversalIntakeQueue(`☁️ Google Drive OCR đang đọc nội dung thật của "${name}"...`);
         const gRes = await runGoogleDriveOcrForFile(file);
-        if (gRes && gRes.ok && gRes.text) {
-          preOcrText = gRes.text;
-          textSample = gRes.text.slice(0, 12000);
+        if (gRes && gRes.ok && (gRes.text || (Array.isArray(gRes.tables) && gRes.tables.length))) {
+          preOcrText = gRes.text || '';
+          preOcrTables = Array.isArray(gRes.tables) ? gRes.tables : [];
+          textSample = (preOcrText || JSON.stringify(preOcrTables)).slice(0, 12000);
           driveFileId = gRes.fileId || '';
           usedPreOcr = true;
         } else if (gRes && gRes.fileId) {
@@ -480,6 +482,7 @@ async function inspectFileForIntake(file) {
     reason: usedPreOcr ? `☁️ Google OCR đọc sạch · ${cls.reason}` : cls.reason,
     crossLink: cls.crossLink,
     preOcrText,
+    preOcrTables,
     page1Snap,
     page1OcrText,
     driveFileId,
@@ -632,6 +635,22 @@ async function uiFileToBase64(file) {
 async function runGoogleDriveOcrForFile(file) {
   if (!uiCanUseGoogleDriveOcr()) return { ok: false, reason: 'offline_or_unconfigured' };
   const ext = String(file.name || '').split('.').pop().toLowerCase();
+  const isImage = ['jpg', 'jpeg', 'png', 'webp', 'bmp'].includes(ext) || (file.type && file.type.startsWith('image/'));
+  if (isImage && typeof runHardenedOcrForFile === 'function') {
+    try {
+      const hRes = await runHardenedOcrForFile(file);
+      if (hRes && hRes.ok && (hRes.text || (hRes.tables && hRes.tables.length))) {
+        return {
+          ok: true,
+          text: hRes.text || '',
+          tables: hRes.tables || [],
+          fileId: '', // Giữ rỗng để archiveIntakeItemToDrive tải nguyên file màu gốc lên Drive
+          method: hRes.method || 'drive_ocr_vi'
+        };
+      }
+    } catch (_) {}
+  }
+
   const mime = file.type || (ext === 'pdf' ? 'application/pdf' : 'image/jpeg');
   const base64 = await uiFileToBase64(file);
   if (!base64) return { ok: false, reason: 'empty_file' };
@@ -642,10 +661,17 @@ async function runGoogleDriveOcrForFile(file) {
     base64
   });
   const item = res && res.item;
-  if (item && item.ocrOk && item.text && item.text.trim().length >= 20) {
-    return { ok: true, text: item.text, fileId: item.id || res.id || '', method: item.method || 'drive_ocr_vi' };
+  const tables = Array.isArray(res && res.tables) ? res.tables : [];
+  if ((item && item.ocrOk && item.text && item.text.trim().length >= 20) || tables.length > 0) {
+    return {
+      ok: true,
+      text: (item && item.text) || '',
+      tables,
+      fileId: (item && item.id) || res.id || '',
+      method: (item && item.method) || 'drive_ocr_vi'
+    };
   }
-  return { ok: false, reason: 'drive_ocr_empty', fileId: (res && res.id) || '' };
+  return { ok: false, reason: 'drive_ocr_empty', fileId: (res && res.id) || '', tables: [] };
 }
 
 function updateUniversalIntakeItemType(id, newType) {
@@ -895,13 +921,16 @@ async function executeUniversalIntakeQueue() {
       targetTab = 'search';
     }
 
-    // 4. Thông tin / Hồ sơ cá nhân A–Z (Tab 5 Info Hub — tái sử dụng preOcrText nếu có)
+    // 4. Thông tin / Hồ sơ cá nhân A–Z (Tab 5 Info Hub — truyền thẳng tables + text + giữ file ảnh gốc để soi)
     if (byType.has('personal_info')) {
       const items = byType.get('personal_info');
-      const files = items.map(it => it.preOcrText ? uiMakeVirtualTextFile(it.name, it.preOcrText) : it.file);
+      const files = items.map(it => it.file);
+      const preParsedList = items.map(it => (it.preOcrText || (it.preOcrTables && it.preOcrTables.length))
+        ? { text: it.preOcrText || '', tables: it.preOcrTables || [] }
+        : null);
       if (typeof switchTab === 'function') switchTab('search');
       if (typeof handleInfoHubFilesSelected === 'function') {
-        await handleInfoHubFilesSelected(files);
+        await handleInfoHubFilesSelected(files, preParsedList);
       }
       summaryLogs.push(`👤 Gom ${files.length} tệp Thông tin cá nhân vào Info Hub (Tab 5)`);
       targetTab = 'search';

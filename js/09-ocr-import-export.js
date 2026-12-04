@@ -166,6 +166,9 @@ function detectPageTextAxis(canvas) {
 
 // Tiền xử lý ảnh tối ưu riêng cho chữ Tiếng Việt có dấu + khử dấu mộc đỏ + xóa khung kẻ bảng
 function preprocessVietnamScan(canvas, opts = { removeGrid: true }) {
+  if (typeof removeRedStampOnCanvas === 'function') {
+    try { removeRedStampOnCanvas(canvas); } catch (_) {}
+  }
   const w = canvas.width, h = canvas.height;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const imgData = ctx.getImageData(0, 0, w, h);
