@@ -15,6 +15,7 @@ let infoHubDetectedFields = []; // Danh sách các trường phát hiện trong 
 let infoHubMergeMode = 'fillEmpty';
 let infoHubPreviewErrors = [];
 let infoHubLockedSkippedOutside = 0;
+let infoHubPreviewImageUrls = [];
 
 const INFO_HUB_BASE_FIELDS = [
   { key: 'mnv', label: 'Mã nhân viên (MNV)', group: 'basic' },
@@ -159,7 +160,7 @@ function infoHubFindStaffMatch({ mnv, cccd, hoTen }) {
       const rn = infoHubNorm(r.hoTen);
       return rn.length >= 6 && (cName.includes(rn) || rn.includes(cName));
     });
-    if (subHits.length === 1) return { record: subHits[0], via: 'Họ tên gần đúng' };
+    if (subHits.length === 1) return { record: subHits[0], via: 'Họ tên gần đúng', isFuzzyMatch: true };
   }
   if (typeof fuzzyMatchChknStaff === 'function') {
     const fm = fuzzyMatchChknStaff({ mnv, cccd, hoTen }, list);
@@ -519,6 +520,9 @@ function infoHubExtractFromPlainText(text, sourceName) {
           }
         }
         if (!columnarDates && run.length === matchedPeople.length) columnarDates = run.slice();
+        if (!columnarDates && allDates.length >= 2 && Array.isArray(infoHubPreviewErrors)) {
+          infoHubPreviewErrors.push(`Ảnh OCR "${sourceName}" nhận ${matchedPeople.length} nhân sự nhưng có ${allDates.length} mốc ngày (lệch dòng) — đã để trống cột ngày để tránh ghép nhầm người. Nên chụp trọn vẹn bảng không cắt mép hoặc nạp file Excel/Word gốc.`);
+        }
       }
     }
 
@@ -831,10 +835,27 @@ async function handleInfoHubFilesSelected(fileList, preParsedList = null) {
     infoHubLockedSkippedOutside = beforeLen - infoHubPendingItems.length;
   }
 
-  // Khởi tạo tập trường được chọn mặc định cho từng nhân sự (tất cả trường không trùng)
+  // Giải phóng ảnh xem trước cũ (nếu có) và tạo Object URL cho các tệp ảnh gốc mới để đối chiếu
+  infoHubRevokePreviewImageUrls();
+  if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+    for (const f of files) {
+      const isImg = f && (/\.(png|jpe?g|webp|bmp)$/i.test(f.name || '') || (f.type && f.type.startsWith('image/')));
+      if (isImg) {
+        try {
+          infoHubPreviewImageUrls.push({ name: f.name || 'Ảnh gốc', url: URL.createObjectURL(f) });
+        } catch (_) {}
+      }
+    }
+  }
+
+  // Khởi tạo tập trường được chọn mặc định cho từng nhân sự (tự bỏ chọn ô suspect để chống ghi sai)
   for (const it of infoHubPendingItems) {
     const { fields } = infoHubAnalyzeItemFields(it);
-    it.selectedFields = new Set(fields.map(f => f.id));
+    const meta = it.fieldMeta || {};
+    it.selectedFields = new Set(fields.filter(f => !(meta[f.id] && meta[f.id].suspect)).map(f => f.id));
+    if (it.matchedRecord && (it.selectedFields.size === 0 || it.isFuzzyMatch)) {
+      it.checked = false;
+    }
   }
 
   renderInfoHubPreview(errors);
@@ -1022,42 +1043,56 @@ function renderInfoHubPreview(errors = null) {
   const overwrite = infoHubMergeMode === 'overwrite';
 
   const rowsHtml = analyzedRows.map(({ it, idx, fields, pDup, hasChange }) => {
+    const metaMap = it.fieldMeta || {};
     const pills = fields.map(f => {
       const fIdx = fieldIdxMap.get(f.id);
       const isSel = it.selectedFields.has(f.id);
+      const fMeta = metaMap[f.id] || {};
+      const isSuspect = !!fMeta.suspect;
       const skippedByMode = isSel && f.isDiff && !overwrite;
-      const baseCls = !isSel
-        ? 'pill'
-        : (f.isDiff ? 'pill soon' : (f.kind === 'std' ? 'pill valid' : 'pill teal'));
-      const extraStyle = !isSel
-        ? 'cursor:pointer;font-size:11px;opacity:.42;text-decoration:line-through;border:1px dashed var(--ln);background:var(--sf-2);color:var(--mut)'
-        : (skippedByMode
-          ? 'cursor:pointer;font-size:11px;opacity:.7;border:1px dashed #d97706'
-          : 'cursor:pointer;font-size:11px;border:1px solid rgba(0,0,0,.08)');
-      const mark = isSel ? '☑' : '☐';
-      const title = !isSel
-        ? `Đang bỏ chọn — Bấm để chọn lại mục '${esc(f.label)}' cho ${esc(it.hoTen)}`
-        : (skippedByMode
-          ? `Đang bật chế độ Chỉ điền ô trống nên mục khác dữ liệu cũ này sẽ giữ nguyên. Chuyển sang 'Cập nhật đè' để ghi đè, hoặc bấm để bỏ chọn.`
-          : `Bấm để bỏ chọn riêng mục '${esc(f.label)}' của ${esc(it.hoTen)}`);
+      const baseCls = isSuspect
+        ? 'pill soon'
+        : (!isSel
+          ? 'pill'
+          : (f.isDiff ? 'pill soon' : (f.kind === 'std' ? 'pill valid' : 'pill teal')));
+      const extraStyle = isSuspect
+        ? 'cursor:pointer;font-size:11px;border:1.5px solid #d97706;background:rgba(245,158,11,.14);color:#b45309'
+        : (!isSel
+          ? 'cursor:pointer;font-size:11px;opacity:.42;text-decoration:line-through;border:1px dashed var(--ln);background:var(--sf-2);color:var(--mut)'
+          : (skippedByMode
+            ? 'cursor:pointer;font-size:11px;opacity:.7;border:1px dashed #d97706'
+            : 'cursor:pointer;font-size:11px;border:1px solid rgba(0,0,0,.08)'));
+      const mark = isSuspect ? '⚠️' : (isSel ? '☑' : '☐');
+      const title = isSuspect
+        ? `Cần kiểm tra: ${esc(fMeta.reason || 'Giá trị đáng ngờ')} — bấm nút ✎ bên cạnh để sửa nhanh`
+        : (!isSel
+          ? `Đang bỏ chọn — Bấm để chọn lại mục '${esc(f.label)}' cho ${esc(it.hoTen)}`
+          : (skippedByMode
+            ? `Đang bật chế độ Chỉ điền ô trống nên mục khác dữ liệu cũ này sẽ giữ nguyên. Chuyển sang 'Cập nhật đè' để ghi đè, hoặc bấm để bỏ chọn.`
+            : `Bấm để bỏ chọn riêng mục '${esc(f.label)}' của ${esc(it.hoTen)}`));
       const bodyHtml = f.isDiff
         ? `${mark} <b>${esc(f.label)}:</b> <span style="text-decoration:line-through;opacity:.7">${esc(f.oldValue)}</span> → ${esc(f.value)}`
         : `${mark} <b>${esc(f.label)}:</b> ${esc(f.value)} <i>(mới)</i>`;
-      return `<button type="button" class="${baseCls}" style="${extraStyle}" title="${title}" onclick="toggleInfoHubItemField(${idx}, ${fIdx})">${bodyHtml}</button>`;
+      return `<span style="display:inline-flex;align-items:center;gap:2px"><button type="button" class="${baseCls}" style="${extraStyle}" title="${title}" onclick="toggleInfoHubItemField(${idx}, ${fIdx})">${bodyHtml}</button><button type="button" onclick="editInfoHubItemField(${idx}, ${fIdx})" title="Sửa nhanh giá trị '${esc(f.label)}' của ${esc(it.hoTen)}" style="cursor:pointer;border:1px solid var(--ln);background:var(--sf);color:var(--mut);border-radius:6px;padding:1px 5px;font-size:11px;line-height:1.4">✎</button></span>`;
     });
 
     const dupNote = pDup > 0 ? `<span class="pill" style="font-size:11px;opacity:.78">⚪ Trùng ${pDup} mục (bỏ qua)</span>` : '';
     const selCountOnRow = fields.filter(f => it.selectedFields.has(f.id)).length;
     const rowDim = !hasChange || (it.matchedRecord && selCountOnRow === 0);
+    const matchBadge = it.matchedRecord
+      ? (it.isFuzzyMatch
+        ? `<span style="color:#b45309;font-weight:600">⚠️ Khớp gần đúng (${esc(it.matchedRecord.mnv)}) — cần kiểm</span>`
+        : `✅ Khớp ${esc(it.matchVia)} (${esc(it.matchedRecord.mnv)})`)
+      : '🆕 Chưa có trong danh sách';
 
     return `
     <tr style="${rowDim ? 'opacity:.58' : ''}">
       <td style="text-align:center"><input type="checkbox" class="ih-row-chk" data-idx="${idx}" ${it.checked ? 'checked' : ''} ${!hasChange ? 'disabled' : ''} onchange="infoHubPendingItems[${idx}].checked=this.checked;updateInfoHubCommitCount()" /></td>
       <td>
         <b>${esc(typeof formatTitleCaseName === 'function' ? formatTitleCaseName(it.hoTen) : it.hoTen)}</b>
-        <div class="small muted">${it.matchedRecord ? `✅ Khớp ${esc(it.matchVia)} (${esc(it.matchedRecord.mnv)})` : '🆕 Chưa có trong danh sách'}</div>
+        <div class="small muted">${matchBadge}</div>
       </td>
-      <td><div style="display:flex;flex-wrap:wrap;gap:4px">${pills.join('')}${dupNote}${!pills.length && !dupNote ? '<span class="muted small">Không có trường bổ sung</span>' : ''}</div></td>
+      <td><div style="display:flex;flex-wrap:wrap;gap:5px">${pills.join('')}${dupNote}${!pills.length && !dupNote ? '<span class="muted small">Không có trường bổ sung</span>' : ''}</div></td>
     </tr>
   `;
   }).join('');
@@ -1076,14 +1111,17 @@ function renderInfoHubPreview(errors = null) {
           ${unmatchedCount ? `<span class="pill">${unmatchedCount} người ngoài danh sách</span>` : ''}
           ${lockedSkippedOutside ? `<span class="pill teal">🔒 Đã tự bỏ qua ${lockedSkippedOutside} người ngoài Đội CHKN</span>` : ''}
         </div>
-        <button type="button" class="btn sm ghost" onclick="clearInfoHubPreview()">✕ Hủy bỏ</button>
+        <div class="row center" style="gap:6px">
+          ${infoHubPreviewImageUrls.length ? `<button type="button" class="btn sm" onclick="openInfoHubSourceImageModal(0)" title="Mở ảnh gốc phóng to để đối chiếu dữ liệu OCR">👁️ Xem ảnh gốc${infoHubPreviewImageUrls.length > 1 ? ` (${infoHubPreviewImageUrls.length})` : ''}</button>` : ''}
+          <button type="button" class="btn sm ghost" onclick="clearInfoHubPreview()">✕ Hủy bỏ</button>
+        </div>
       </div>
       ${totalDup ? `<div class="small muted" style="margin-bottom:6px">ℹ️ Các thông tin trùng y hệt với dữ liệu đã có trong hồ sơ đã được <b>tự động loại bỏ (không lưu lặp)</b>.${totalDiff ? ' Các mục <b>khác dữ liệu cũ</b> hiển thị dạng <s>Cũ</s> → Mới để bạn kiểm tra.' : ''}</div>` : ''}
-      ${activeErrors.length ? `<div class="msg warn small" style="margin-bottom:8px">⚠️ Một số tệp gặp lỗi: ${esc(activeErrors.join(' · '))}</div>` : ''}
+      ${activeErrors.length ? `<div class="msg warn small" style="margin-bottom:8px">⚠️ Lưu ý / Lỗi đọc tệp: ${esc(activeErrors.join(' · '))}</div>` : ''}
       ${infoHubDetectedFields.length ? `
         <div style="background:var(--sf);border:1px solid var(--ln);border-radius:8px;padding:8px 10px;margin-bottom:8px">
           <div class="row center between" style="gap:8px;flex-wrap:wrap;margin-bottom:6px">
-            <span class="small">🎯 <b>Chọn trường thông tin sẽ ghi</b> (<b style="color:var(--teal)">${selectedFieldTypesCount}/${infoHubDetectedFields.length}</b> trường) <span class="muted">— bấm từng trường bên dưới hoặc bấm trực tiếp từng thẻ của mỗi nhân sự:</span></span>
+            <span class="small">🎯 <b>Chọn trường thông tin sẽ ghi</b> (<b style="color:var(--teal)">${selectedFieldTypesCount}/${infoHubDetectedFields.length}</b> trường) <span class="muted">— bấm từng trường bên dưới, bấm từng thẻ để bật/tắt riêng, hoặc bấm <b>✎</b> để sửa nhanh:</span></span>
             <div class="row center" style="gap:5px">
               <button type="button" class="btn sm" onclick="toggleAllInfoHubFields(true)">Chọn hết trường</button>
               <button type="button" class="btn sm ghost" onclick="toggleAllInfoHubFields(false)">Bỏ chọn hết</button>
@@ -1110,7 +1148,7 @@ function renderInfoHubPreview(errors = null) {
       </div>
       <div id="ihPreviewTableWrap" style="max-height:340px;overflow:auto;border:1px solid var(--ln);border-radius:8px;background:var(--sf)">
         <table class="tbl" style="margin:0">
-          <thead><tr><th style="width:36px">Chọn</th><th style="min-width:170px">Nhân sự</th><th>Thay đổi sẽ ghi (bấm từng thẻ để bật/tắt riêng)</th></tr></thead>
+          <thead><tr><th style="width:36px">Chọn</th><th style="min-width:170px">Nhân sự</th><th>Thay đổi sẽ ghi (bấm thẻ để bật/tắt · bấm ✎ để sửa nhanh)</th></tr></thead>
           <tbody>${rowsHtml}</tbody>
         </table>
       </div>
@@ -1176,6 +1214,74 @@ function toggleInfoHubItemField(idx, fIdx) {
   renderInfoHubPreview();
 }
 
+function applyInfoHubInlineFieldEdit(idx, fIdx, rawNewVal) {
+  const it = infoHubPendingItems[idx];
+  const meta = infoHubDetectedFields[fIdx];
+  if (!it || !meta) return;
+  const trimmed = String(rawNewVal ?? '').trim();
+  if (!trimmed) return;
+
+  const checked = (typeof sanitizeOcrFieldValue === 'function')
+    ? sanitizeOcrFieldValue(trimmed, meta.kind === 'std' ? meta.key : '', meta.label)
+    : { value: trimmed, suspect: false, reason: '' };
+
+  if (meta.kind === 'std') it.stdFields[meta.key] = checked.value;
+  else it.extraFields[meta.key] = checked.value;
+
+  if (!it.fieldMeta || typeof it.fieldMeta !== 'object') it.fieldMeta = {};
+  if (checked.suspect) {
+    it.fieldMeta[meta.id] = { suspect: true, reason: checked.reason };
+  } else {
+    delete it.fieldMeta[meta.id];
+    if (!(it.selectedFields instanceof Set)) it.selectedFields = new Set();
+    it.selectedFields.add(meta.id);
+    it.checked = true;
+  }
+  renderInfoHubPreview();
+}
+
+function editInfoHubItemField(idx, fIdx) {
+  const it = infoHubPendingItems[idx];
+  const meta = infoHubDetectedFields[fIdx];
+  if (!it || !meta) return;
+  const curVal = meta.kind === 'std' ? (it.stdFields[meta.key] || '') : (it.extraFields[meta.key] || '');
+  const nextVal = prompt(`Sửa nhanh "${meta.label}" cho ${it.hoTen}:`, curVal);
+  if (nextVal === null) return;
+  applyInfoHubInlineFieldEdit(idx, fIdx, nextVal);
+}
+
+function openInfoHubSourceImageModal(imgIdx = 0) {
+  if (!infoHubPreviewImageUrls.length || typeof openModal !== 'function') return;
+  const safeIdx = Math.max(0, Math.min(infoHubPreviewImageUrls.length - 1, Number(imgIdx) || 0));
+  const cur = infoHubPreviewImageUrls[safeIdx];
+  const navHtml = infoHubPreviewImageUrls.length > 1
+    ? `<div class="row center between" style="gap:8px;margin-bottom:8px">
+         <button type="button" class="btn sm" ${safeIdx <= 0 ? 'disabled' : ''} onclick="openInfoHubSourceImageModal(${safeIdx - 1})">◀ Ảnh trước</button>
+         <span class="small muted">${safeIdx + 1}/${infoHubPreviewImageUrls.length} — ${esc(cur.name)}</span>
+         <button type="button" class="btn sm" ${safeIdx >= infoHubPreviewImageUrls.length - 1 ? 'disabled' : ''} onclick="openInfoHubSourceImageModal(${safeIdx + 1})">Ảnh sau ▶</button>
+       </div>`
+    : `<div class="small muted" style="margin-bottom:6px">Tệp gốc: <b>${esc(cur.name)}</b></div>`;
+
+  openModal(
+    '👁️ Ảnh gốc đối chiếu OCR',
+    `${navHtml}<div style="max-height:72vh;overflow:auto;text-align:center;background:#0f172a;border-radius:8px;padding:8px">
+       <img src="${cur.url}" alt="${esc(cur.name)}" style="max-width:100%;height:auto;border-radius:4px" />
+     </div>`,
+    `<button type="button" class="btn primary" onclick="closeModal()">Đóng</button>`
+  );
+}
+
+function infoHubRevokePreviewImageUrls() {
+  if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+    for (const item of infoHubPreviewImageUrls) {
+      if (item && item.url) {
+        try { URL.revokeObjectURL(item.url); } catch (_) {}
+      }
+    }
+  }
+  infoHubPreviewImageUrls = [];
+}
+
 function updateInfoHubCommitCount() {
   const el = document.getElementById('ihCommitCount');
   if (!el) return;
@@ -1199,6 +1305,7 @@ function toggleAllInfoHubRows(onlyMatched = true) {
 }
 
 function clearInfoHubPreview() {
+  infoHubRevokePreviewImageUrls();
   infoHubPendingItems = [];
   infoHubSourceFiles = [];
   infoHubDetectedFields = [];
