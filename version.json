@@ -1,5 +1,5 @@
 {
-  "version": "3.3.0",
-  "build": "2026-12-04.1",
-  "notes": "Thêm bộ lọc 🟢 Còn hạn & 📋 Tất cả trạng thái cho 1/nhiều môn bất kỳ ở Tab 8 + tùy chọn Ẩn các môn đã hết hạn khi xuất Excel"
+  "version": "3.3.1",
+  "build": "2026-12-04.2",
+  "notes": "Cho phép tích chọn từng trường thông tin (chung và riêng từng người) khi xem trước nạp hồ sơ A–Z / OCR ở Tab 5"
 }

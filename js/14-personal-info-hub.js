@@ -11,6 +11,10 @@
 let infoHubPendingItems = [];
 let infoHubSourceFiles = [];
 let infoHubSelectedExportFields = null; // null = mặc định chọn tất cả
+let infoHubDetectedFields = []; // Danh sách các trường phát hiện trong lần nạp hiện tại
+let infoHubMergeMode = 'fillEmpty';
+let infoHubPreviewErrors = [];
+let infoHubLockedSkippedOutside = 0;
 
 const INFO_HUB_BASE_FIELDS = [
   { key: 'mnv', label: 'Mã nhân viên (MNV)', group: 'basic' },
@@ -579,6 +583,23 @@ async function handleInfoHubFilesSelected(fileList) {
   infoHubPendingItems = Array.from(grouped.values()).filter(g =>
     Object.keys(g.stdFields).length > 0 || Object.keys(g.extraFields).length > 0
   );
+  infoHubMergeMode = 'fillEmpty';
+  infoHubPreviewErrors = errors;
+  infoHubLockedSkippedOutside = 0;
+
+  const rosterLocked = (typeof isRosterLocked === 'function' && isRosterLocked() && records.length > 0);
+  if (rosterLocked && infoHubPendingItems.length) {
+    const beforeLen = infoHubPendingItems.length;
+    infoHubPendingItems = infoHubPendingItems.filter(it => !!it.matchedRecord);
+    infoHubLockedSkippedOutside = beforeLen - infoHubPendingItems.length;
+  }
+
+  // Khởi tạo tập trường được chọn mặc định cho từng nhân sự (tất cả trường không trùng)
+  for (const it of infoHubPendingItems) {
+    const { fields } = infoHubAnalyzeItemFields(it);
+    it.selectedFields = new Set(fields.map(f => f.id));
+  }
+
   renderInfoHubPreview(errors);
 }
 
@@ -592,82 +613,136 @@ function infoHubValEquals(a, b, fieldKey = '') {
   return s1.replace(/\s+/g, ' ').toLowerCase() === s2.replace(/\s+/g, ' ').toLowerCase();
 }
 
-function renderInfoHubPreview(errors = []) {
+function infoHubStdLabelOf(k) {
+  return (INFO_HUB_BASE_FIELDS.find(f => f.key === k)?.label || k);
+}
+
+function infoHubAnalyzeItemFields(it) {
+  const rec = it.matchedRecord;
+  const fields = [];
+  let pNew = 0, pDiff = 0, pDup = 0;
+
+  for (const [k, v] of Object.entries(it.stdFields || {})) {
+    if (k === 'hoTen' || k === 'mnv' || !v) continue;
+    const oldV = rec ? String(rec[k] || '').trim() : '';
+    if (oldV && infoHubValEquals(oldV, v, k)) {
+      pDup++;
+      continue;
+    }
+    const isDiff = !!oldV;
+    if (isDiff) pDiff++; else pNew++;
+    fields.push({
+      id: `std:${k}`,
+      kind: 'std',
+      key: k,
+      label: infoHubStdLabelOf(k),
+      value: v,
+      oldValue: oldV,
+      isDiff
+    });
+  }
+  for (const [k, v] of Object.entries(it.extraFields || {})) {
+    if (!k || !v) continue;
+    const oldV = rec && rec.extraFields ? String(rec.extraFields[k] || '').trim() : '';
+    if (oldV && infoHubValEquals(oldV, v, k)) {
+      pDup++;
+      continue;
+    }
+    const isDiff = !!oldV;
+    if (isDiff) pDiff++; else pNew++;
+    fields.push({
+      id: `extra:${k}`,
+      kind: 'extra',
+      key: k,
+      label: k,
+      value: v,
+      oldValue: oldV,
+      isDiff
+    });
+  }
+  return { fields, pNew, pDiff, pDup };
+}
+
+function infoHubComputeCommitStats() {
+  const overwrite = infoHubMergeMode === 'overwrite';
+  let peopleCount = 0;
+  let fieldsCount = 0;
+  for (const it of infoHubPendingItems) {
+    if (!it.checked) continue;
+    const sel = it.selectedFields instanceof Set ? it.selectedFields : new Set();
+    const { fields } = infoHubAnalyzeItemFields(it);
+    let writable = 0;
+    for (const f of fields) {
+      if (!sel.has(f.id)) continue;
+      if (f.isDiff && !overwrite) continue;
+      writable++;
+    }
+    if (writable > 0 || !it.matchedRecord) {
+      peopleCount++;
+      fieldsCount += writable;
+    }
+  }
+  return { peopleCount, fieldsCount };
+}
+
+function renderInfoHubPreview(errors = null) {
   const box = document.getElementById('infoHubPreviewBox');
   if (!box) return;
-  const rosterLocked = (typeof isRosterLocked === 'function' && isRosterLocked() && records.length > 0);
-  let lockedSkippedOutside = 0;
-  if (rosterLocked && infoHubPendingItems.length) {
-    const beforeLen = infoHubPendingItems.length;
-    infoHubPendingItems = infoHubPendingItems.filter(it => !!it.matchedRecord);
-    lockedSkippedOutside = beforeLen - infoHubPendingItems.length;
-  }
+  if (Array.isArray(errors)) infoHubPreviewErrors = errors;
+  const activeErrors = infoHubPreviewErrors || [];
+  const lockedSkippedOutside = infoHubLockedSkippedOutside || 0;
+
+  const prevWrap = document.getElementById('ihPreviewTableWrap');
+  const prevScrollTop = prevWrap ? prevWrap.scrollTop : 0;
 
   if (!infoHubPendingItems.length) {
     box.hidden = false;
     box.innerHTML = lockedSkippedOutside > 0
       ? `<div class="msg ok small">🔒 <b>Đã khóa danh sách cố định Đội CHKN:</b> Không có nhân sự nào thuộc Đội Cứu hỏa trong <b>${esc(infoHubSourceFiles.join(', '))}</b> (đã tự động bỏ qua <b>${lockedSkippedOutside} người ngoài Đội</b>). <button type="button" class="btn sm teal" onclick="clearInfoHubPreview()">Đóng</button></div>`
       : `<div class="msg warn small">⚠️ Chưa bóc tách được thông tin khớp với nhân sự nào từ <b>${esc(infoHubSourceFiles.join(', '))}</b>.` +
-        (errors.length ? `<br>Chi tiết lỗi: ${esc(errors.join(' · '))}` : '<br>Gợi ý: Tệp Excel/Word nên có cột <b>Họ và tên</b> hoặc <b>MNV</b> hoặc <b>CCCD</b>; tệp văn bản/PDF cần có tên nhân sự rõ ràng.') +
+        (activeErrors.length ? `<br>Chi tiết lỗi: ${esc(activeErrors.join(' · '))}` : '<br>Gợi ý: Tệp Excel/Word nên có cột <b>Họ và tên</b> hoặc <b>MNV</b> hoặc <b>CCCD</b>; tệp văn bản/PDF cần có tên nhân sự rõ ràng.') +
         ` <button type="button" class="btn sm ghost" onclick="clearInfoHubPreview()">Đóng</button></div>`;
     return;
   }
 
-  const stdLabelOf = k => (INFO_HUB_BASE_FIELDS.find(f => f.key === k)?.label || k);
-
   let totalNew = 0;
   let totalDiff = 0;
   let totalDup = 0;
-  let actionablePeople = 0;
+  const fieldRegistry = new Map();
 
   const analyzedRows = infoHubPendingItems.map((it, idx) => {
     const rec = it.matchedRecord;
-    const pills = [];
-    let pNew = 0, pDiff = 0, pDup = 0;
-
-    for (const [k, v] of Object.entries(it.stdFields)) {
-      if (k === 'hoTen' || k === 'mnv') continue;
-      const oldV = rec ? String(rec[k] || '').trim() : '';
-      if (oldV && infoHubValEquals(oldV, v, k)) {
-        pDup++;
-        continue;
-      }
-      if (!oldV) {
-        pNew++;
-        pills.push(`<span class="pill valid" style="font-size:11px"><b>${esc(stdLabelOf(k))}:</b> ${esc(v)} <i>(mới)</i></span>`);
-      } else {
-        pDiff++;
-        pills.push(`<span class="pill soon" style="font-size:11px" title="Cũ: ${esc(oldV)} → Mới: ${esc(v)}"><b>${esc(stdLabelOf(k))}:</b> <span style="text-decoration:line-through;opacity:.7">${esc(oldV)}</span> → ${esc(v)}</span>`);
-      }
-    }
-    for (const [k, v] of Object.entries(it.extraFields)) {
-      const oldV = rec && rec.extraFields ? String(rec.extraFields[k] || '').trim() : '';
-      if (oldV && infoHubValEquals(oldV, v, k)) {
-        pDup++;
-        continue;
-      }
-      if (!oldV) {
-        pNew++;
-        pills.push(`<span class="pill teal" style="font-size:11px"><b>${esc(k)}:</b> ${esc(v)} <i>(mới)</i></span>`);
-      } else {
-        pDiff++;
-        pills.push(`<span class="pill soon" style="font-size:11px" title="Cũ: ${esc(oldV)} → Mới: ${esc(v)}"><b>${esc(k)}:</b> <span style="text-decoration:line-through;opacity:.7">${esc(oldV)}</span> → ${esc(v)}</span>`);
-      }
+    const { fields, pNew, pDiff, pDup } = infoHubAnalyzeItemFields(it);
+    if (!(it.selectedFields instanceof Set)) {
+      it.selectedFields = new Set(fields.map(f => f.id));
     }
 
     totalNew += pNew;
     totalDiff += pDiff;
     totalDup += pDup;
 
+    for (const f of fields) {
+      if (!fieldRegistry.has(f.id)) {
+        fieldRegistry.set(f.id, {
+          id: f.id,
+          kind: f.kind,
+          key: f.key,
+          label: f.label,
+          totalCount: 0,
+          selectedCount: 0
+        });
+      }
+      const meta = fieldRegistry.get(f.id);
+      meta.totalCount++;
+      if (it.selectedFields.has(f.id)) meta.selectedCount++;
+    }
+
     const hasChange = pNew > 0 || pDiff > 0 || !rec;
     if (rec && !hasChange) {
       it.checked = false;
-    } else if (rec && hasChange) {
-      actionablePeople++;
     }
 
-    const dupNote = pDup > 0 ? `<span class="pill" style="font-size:11px;opacity:.78">⚪ Trùng ${pDup} mục (bỏ qua, không lưu)</span>` : '';
-    return { it, idx, pills, dupNote, pNew, pDiff, pDup, hasChange };
+    return { it, idx, fields, pNew, pDiff, pDup, hasChange };
   });
 
   // Trường hợp TOÀN BỘ tệp đều trùng 100% với dữ liệu đã lưu -> thông báo rõ ràng & xác nhận không lưu!
@@ -688,12 +763,58 @@ function renderInfoHubPreview(errors = []) {
     return;
   }
 
+  infoHubDetectedFields = Array.from(fieldRegistry.values());
+  const fieldIdxMap = new Map(infoHubDetectedFields.map((f, i) => [f.id, i]));
+  const selectedFieldTypesCount = infoHubDetectedFields.filter(f => f.selectedCount > 0).length;
+
+  const fieldChipsHtml = infoHubDetectedFields.map((f, fIdx) => {
+    const allSel = f.selectedCount === f.totalCount && f.totalCount > 0;
+    const partSel = f.selectedCount > 0 && f.selectedCount < f.totalCount;
+    const icon = allSel ? '☑' : (partSel ? '◐' : '☐');
+    const countTxt = partSel ? `${f.selectedCount}/${f.totalCount}` : `${f.totalCount}`;
+    const style = allSel
+      ? 'cursor:pointer;font-size:11.5px;border:1px solid var(--teal);background:rgba(13,148,136,.12);color:var(--teal);font-weight:600;padding:4px 9px;border-radius:999px'
+      : (partSel
+        ? 'cursor:pointer;font-size:11.5px;border:1px solid #d97706;background:rgba(217,119,6,.12);color:#b45309;font-weight:600;padding:4px 9px;border-radius:999px'
+        : 'cursor:pointer;font-size:11.5px;border:1px dashed var(--ln);background:var(--sf);color:var(--mut);opacity:.72;padding:4px 9px;border-radius:999px');
+    return `<button type="button" onclick="toggleInfoHubGlobalField(${fIdx})" style="${style}" title="Bấm để bật/tắt trường '${esc(f.label)}' cho tất cả nhân sự">${icon} ${esc(f.label)} <span style="opacity:.8">(${countTxt})</span></button>`;
+  }).join('');
+
   const matchedCount = infoHubPendingItems.filter(it => it.matchedRecord).length;
   const unmatchedCount = infoHubPendingItems.length - matchedCount;
-  const checkedCount = infoHubPendingItems.filter(it => it.checked).length;
+  const overwrite = infoHubMergeMode === 'overwrite';
 
-  const rowsHtml = analyzedRows.map(({ it, idx, pills, dupNote, hasChange }) => `
-    <tr style="${!hasChange ? 'opacity:.62' : ''}">
+  const rowsHtml = analyzedRows.map(({ it, idx, fields, pDup, hasChange }) => {
+    const pills = fields.map(f => {
+      const fIdx = fieldIdxMap.get(f.id);
+      const isSel = it.selectedFields.has(f.id);
+      const skippedByMode = isSel && f.isDiff && !overwrite;
+      const baseCls = !isSel
+        ? 'pill'
+        : (f.isDiff ? 'pill soon' : (f.kind === 'std' ? 'pill valid' : 'pill teal'));
+      const extraStyle = !isSel
+        ? 'cursor:pointer;font-size:11px;opacity:.42;text-decoration:line-through;border:1px dashed var(--ln);background:var(--sf-2);color:var(--mut)'
+        : (skippedByMode
+          ? 'cursor:pointer;font-size:11px;opacity:.7;border:1px dashed #d97706'
+          : 'cursor:pointer;font-size:11px;border:1px solid rgba(0,0,0,.08)');
+      const mark = isSel ? '☑' : '☐';
+      const title = !isSel
+        ? `Đang bỏ chọn — Bấm để chọn lại mục '${esc(f.label)}' cho ${esc(it.hoTen)}`
+        : (skippedByMode
+          ? `Đang bật chế độ Chỉ điền ô trống nên mục khác dữ liệu cũ này sẽ giữ nguyên. Chuyển sang 'Cập nhật đè' để ghi đè, hoặc bấm để bỏ chọn.`
+          : `Bấm để bỏ chọn riêng mục '${esc(f.label)}' của ${esc(it.hoTen)}`);
+      const bodyHtml = f.isDiff
+        ? `${mark} <b>${esc(f.label)}:</b> <span style="text-decoration:line-through;opacity:.7">${esc(f.oldValue)}</span> → ${esc(f.value)}`
+        : `${mark} <b>${esc(f.label)}:</b> ${esc(f.value)} <i>(mới)</i>`;
+      return `<button type="button" class="${baseCls}" style="${extraStyle}" title="${title}" onclick="toggleInfoHubItemField(${idx}, ${fIdx})">${bodyHtml}</button>`;
+    });
+
+    const dupNote = pDup > 0 ? `<span class="pill" style="font-size:11px;opacity:.78">⚪ Trùng ${pDup} mục (bỏ qua)</span>` : '';
+    const selCountOnRow = fields.filter(f => it.selectedFields.has(f.id)).length;
+    const rowDim = !hasChange || (it.matchedRecord && selCountOnRow === 0);
+
+    return `
+    <tr style="${rowDim ? 'opacity:.58' : ''}">
       <td style="text-align:center"><input type="checkbox" class="ih-row-chk" data-idx="${idx}" ${it.checked ? 'checked' : ''} ${!hasChange ? 'disabled' : ''} onchange="infoHubPendingItems[${idx}].checked=this.checked;updateInfoHubCommitCount()" /></td>
       <td>
         <b>${esc(typeof formatTitleCaseName === 'function' ? formatTitleCaseName(it.hoTen) : it.hoTen)}</b>
@@ -701,7 +822,10 @@ function renderInfoHubPreview(errors = []) {
       </td>
       <td><div style="display:flex;flex-wrap:wrap;gap:4px">${pills.join('')}${dupNote}${!pills.length && !dupNote ? '<span class="muted small">Không có trường bổ sung</span>' : ''}</div></td>
     </tr>
-  `).join('');
+  `;
+  }).join('');
+
+  const { peopleCount, fieldsCount } = infoHubComputeCommitStats();
 
   box.hidden = false;
   box.innerHTML = `
@@ -718,41 +842,119 @@ function renderInfoHubPreview(errors = []) {
         <button type="button" class="btn sm ghost" onclick="clearInfoHubPreview()">✕ Hủy bỏ</button>
       </div>
       ${totalDup ? `<div class="small muted" style="margin-bottom:6px">ℹ️ Các thông tin trùng y hệt với dữ liệu đã có trong hồ sơ đã được <b>tự động loại bỏ (không lưu lặp)</b>.${totalDiff ? ' Các mục <b>khác dữ liệu cũ</b> hiển thị dạng <s>Cũ</s> → Mới để bạn kiểm tra.' : ''}</div>` : ''}
-      ${errors.length ? `<div class="msg warn small" style="margin-bottom:8px">⚠️ Một số tệp gặp lỗi: ${esc(errors.join(' · '))}</div>` : ''}
+      ${activeErrors.length ? `<div class="msg warn small" style="margin-bottom:8px">⚠️ Một số tệp gặp lỗi: ${esc(activeErrors.join(' · '))}</div>` : ''}
+      ${infoHubDetectedFields.length ? `
+        <div style="background:var(--sf);border:1px solid var(--ln);border-radius:8px;padding:8px 10px;margin-bottom:8px">
+          <div class="row center between" style="gap:8px;flex-wrap:wrap;margin-bottom:6px">
+            <span class="small">🎯 <b>Chọn trường thông tin sẽ ghi</b> (<b style="color:var(--teal)">${selectedFieldTypesCount}/${infoHubDetectedFields.length}</b> trường) <span class="muted">— bấm từng trường bên dưới hoặc bấm trực tiếp từng thẻ của mỗi nhân sự:</span></span>
+            <div class="row center" style="gap:5px">
+              <button type="button" class="btn sm" onclick="toggleAllInfoHubFields(true)">Chọn hết trường</button>
+              <button type="button" class="btn sm ghost" onclick="toggleAllInfoHubFields(false)">Bỏ chọn hết</button>
+            </div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:5px">${fieldChipsHtml}</div>
+        </div>
+      ` : ''}
       <div class="row center between" style="gap:10px;flex-wrap:wrap;margin-bottom:8px">
         <div class="row center" style="gap:12px;flex-wrap:wrap">
           <label class="chk small">
-            <input type="radio" name="ihMergeMode" value="fillEmpty" checked />
+            <input type="radio" name="ihMergeMode" value="fillEmpty" ${!overwrite ? 'checked' : ''} onchange="setInfoHubMergeMode(this.value)" />
             <b>Chỉ điền vào ô còn trống</b> (bảo toàn dữ liệu cũ)
           </label>
           <label class="chk small">
-            <input type="radio" name="ihMergeMode" value="overwrite" />
+            <input type="radio" name="ihMergeMode" value="overwrite" ${overwrite ? 'checked' : ''} onchange="setInfoHubMergeMode(this.value)" />
             Cập nhật đè các mục khác dữ liệu cũ
           </label>
         </div>
         <div class="row center" style="gap:6px">
           <button type="button" class="btn sm" onclick="toggleAllInfoHubRows(true)">Chọn tất cả có thay đổi</button>
-          <button type="button" class="btn sm primary" id="btnCommitInfoHub" onclick="commitInfoHubPreview()">✅ Ghi vào Hồ sơ (<span id="ihCommitCount">${checkedCount}</span>)</button>
+          <button type="button" class="btn sm primary" id="btnCommitInfoHub" onclick="commitInfoHubPreview()">✅ Ghi vào Hồ sơ (<span id="ihCommitCount">${peopleCount} người · ${fieldsCount} mục</span>)</button>
         </div>
       </div>
-      <div style="max-height:340px;overflow:auto;border:1px solid var(--ln);border-radius:8px;background:var(--sf)">
+      <div id="ihPreviewTableWrap" style="max-height:340px;overflow:auto;border:1px solid var(--ln);border-radius:8px;background:var(--sf)">
         <table class="tbl" style="margin:0">
-          <thead><tr><th style="width:36px">Chọn</th><th style="min-width:170px">Nhân sự</th><th>Thay đổi sẽ ghi &amp; mục trùng đã bỏ qua</th></tr></thead>
+          <thead><tr><th style="width:36px">Chọn</th><th style="min-width:170px">Nhân sự</th><th>Thay đổi sẽ ghi (bấm từng thẻ để bật/tắt riêng)</th></tr></thead>
           <tbody>${rowsHtml}</tbody>
         </table>
       </div>
     </div>
   `;
+
+  if (prevScrollTop > 0) {
+    const newWrap = document.getElementById('ihPreviewTableWrap');
+    if (newWrap) newWrap.scrollTop = prevScrollTop;
+  }
+}
+
+function setInfoHubMergeMode(mode) {
+  infoHubMergeMode = mode === 'overwrite' ? 'overwrite' : 'fillEmpty';
+  renderInfoHubPreview();
+}
+
+function toggleInfoHubGlobalField(fIdx) {
+  const meta = infoHubDetectedFields[fIdx];
+  if (!meta) return;
+  const turnOn = meta.selectedCount === 0;
+  for (const it of infoHubPendingItems) {
+    const { fields } = infoHubAnalyzeItemFields(it);
+    if (!fields.some(f => f.id === meta.id)) continue;
+    if (!(it.selectedFields instanceof Set)) it.selectedFields = new Set();
+    if (turnOn) {
+      it.selectedFields.add(meta.id);
+      if (it.matchedRecord) it.checked = true;
+    } else {
+      it.selectedFields.delete(meta.id);
+      if (it.matchedRecord && it.selectedFields.size === 0) it.checked = false;
+    }
+  }
+  renderInfoHubPreview();
+}
+
+function toggleAllInfoHubFields(selectAll) {
+  for (const it of infoHubPendingItems) {
+    const { fields } = infoHubAnalyzeItemFields(it);
+    if (selectAll) {
+      it.selectedFields = new Set(fields.map(f => f.id));
+      if (it.matchedRecord && fields.length > 0) it.checked = true;
+    } else {
+      it.selectedFields = new Set();
+      if (it.matchedRecord) it.checked = false;
+    }
+  }
+  renderInfoHubPreview();
+}
+
+function toggleInfoHubItemField(idx, fIdx) {
+  const it = infoHubPendingItems[idx];
+  const meta = infoHubDetectedFields[fIdx];
+  if (!it || !meta) return;
+  if (!(it.selectedFields instanceof Set)) it.selectedFields = new Set();
+  if (it.selectedFields.has(meta.id)) {
+    it.selectedFields.delete(meta.id);
+    if (it.matchedRecord && it.selectedFields.size === 0) it.checked = false;
+  } else {
+    it.selectedFields.add(meta.id);
+    it.checked = true;
+  }
+  renderInfoHubPreview();
 }
 
 function updateInfoHubCommitCount() {
   const el = document.getElementById('ihCommitCount');
-  if (el) el.textContent = String(infoHubPendingItems.filter(it => it.checked).length);
+  if (!el) return;
+  const { peopleCount, fieldsCount } = infoHubComputeCommitStats();
+  el.textContent = `${peopleCount} người · ${fieldsCount} mục`;
 }
 
 function toggleAllInfoHubRows(onlyMatched = true) {
   infoHubPendingItems.forEach((it, idx) => {
-    it.checked = onlyMatched ? !!it.matchedRecord : true;
+    const { fields } = infoHubAnalyzeItemFields(it);
+    const hasSelectedField = (it.selectedFields instanceof Set) && fields.some(f => it.selectedFields.has(f.id));
+    if (onlyMatched) {
+      it.checked = !!it.matchedRecord && hasSelectedField;
+    } else {
+      it.checked = hasSelectedField || !it.matchedRecord;
+    }
     const chk = document.querySelector(`.ih-row-chk[data-idx="${idx}"]`);
     if (chk) chk.checked = it.checked;
   });
@@ -762,6 +964,10 @@ function toggleAllInfoHubRows(onlyMatched = true) {
 function clearInfoHubPreview() {
   infoHubPendingItems = [];
   infoHubSourceFiles = [];
+  infoHubDetectedFields = [];
+  infoHubPreviewErrors = [];
+  infoHubLockedSkippedOutside = 0;
+  infoHubMergeMode = 'fillEmpty';
   const box = document.getElementById('infoHubPreviewBox');
   if (box) { box.hidden = true; box.innerHTML = ''; }
 }
@@ -770,7 +976,12 @@ async function commitInfoHubPreview() {
   const selected = infoHubPendingItems.filter(it => it.checked);
   if (!selected.length) return alert('Chưa chọn nhân sự nào để ghi vào hồ sơ.');
   const modeEl = document.querySelector('input[name="ihMergeMode"]:checked');
-  const overwrite = modeEl && modeEl.value === 'overwrite';
+  const overwrite = modeEl ? (modeEl.value === 'overwrite') : (infoHubMergeMode === 'overwrite');
+
+  const { peopleCount, fieldsCount } = infoHubComputeCommitStats();
+  if (peopleCount === 0 && fieldsCount === 0) {
+    return alert('Chưa có trường thông tin nào được chọn để ghi vào hồ sơ. Hãy tích chọn ít nhất 1 trường thông tin.');
+  }
 
   const recMap = new Map(records.map(r => [r.mnv, r]));
   let updatedPeople = 0;
@@ -779,8 +990,10 @@ async function commitInfoHubPreview() {
 
   const rosterLocked = (typeof isRosterLocked === 'function' && isRosterLocked() && records.length > 0);
   for (const it of selected) {
+    const selFields = it.selectedFields instanceof Set ? it.selectedFields : new Set();
     let target = it.matchedRecord ? recMap.get(it.matchedRecord.mnv) : null;
-    if (!target) {
+    const isNew = !target;
+    if (isNew) {
       if (rosterLocked) continue;
       const newMnv = it.mnv || `AUTO-${Date.now().toString(36).toUpperCase().slice(-5)}-${Math.floor(Math.random() * 90 + 10)}`;
       target = {
@@ -797,33 +1010,44 @@ async function commitInfoHubPreview() {
       records.push(target);
       recMap.set(newMnv, target);
       createdPeople++;
-    } else {
-      updatedPeople++;
     }
 
     if (!target.extraFields || typeof target.extraFields !== 'object') target.extraFields = {};
+    let personChangedFields = 0;
 
     for (const [k, v] of Object.entries(it.stdFields || {})) {
       if (k === 'mnv' || !v) continue;
       if (k === 'hoTen' && target.hoTen) continue;
+      if (k !== 'hoTen' && !selFields.has(`std:${k}`)) continue;
       const cur = String(target[k] || '').trim();
       if (!cur || overwrite) {
         if (cur !== v) {
           target[k] = k === 'cccd' && typeof normalizeCccd === 'function' ? normalizeCccd(v) : v;
           updatedFieldsCount++;
+          personChangedFields++;
         }
       }
     }
     for (const [k, v] of Object.entries(it.extraFields || {})) {
       if (!k || !v) continue;
+      if (!selFields.has(`extra:${k}`)) continue;
       const cur = String(target.extraFields[k] || '').trim();
       if (!cur || overwrite) {
         if (cur !== v) {
           target.extraFields[k] = v;
           updatedFieldsCount++;
+          personChangedFields++;
         }
       }
     }
+
+    if (!isNew && personChangedFields > 0) {
+      updatedPeople++;
+    }
+  }
+
+  if (updatedFieldsCount === 0 && createdPeople === 0) {
+    return alert('Không có mục nào đủ điều kiện ghi (có thể các mục đã chọn đều trùng hoặc khác dữ liệu cũ trong chế độ Chỉ điền ô trống).');
   }
 
   await saveAllToDB(records);
