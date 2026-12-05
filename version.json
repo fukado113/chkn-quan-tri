@@ -1,5 +1,5 @@
 {
-  "version": "3.5.0",
-  "build": "2026-12-05.1",
-  "notes": "Hỗ trợ triển khai Cloudflare Pages miễn phí kèm Đăng nhập QR mã hóa đầu-cuối từ điện thoại và Chế độ Máy đơn vị tự xóa sạch khi thoát"
+  "version": "3.5.1",
+  "build": "2026-12-05.2",
+  "notes": "Sửa nguồn thư viện vẽ mã QR sang Cloudflare cdnjs qrcode-generator (dự phòng đa CDN)"
 }

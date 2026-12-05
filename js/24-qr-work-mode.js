@@ -273,14 +273,49 @@ function stopQrLoginPolling() {
 }
 
 async function qrEnsureQrCodeLib() {
-  if (typeof window.QRCode !== 'undefined') return true;
-  return new Promise(resolve => {
-    const s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js';
-    s.onload = () => resolve(typeof window.QRCode !== 'undefined');
-    s.onerror = () => resolve(false);
-    document.head.appendChild(s);
-  });
+  if (typeof window.qrcode === 'function') return true;
+  const urls = [
+    'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js',
+    'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js',
+    'https://unpkg.com/qrcode-generator@1.4.4/qrcode.js'
+  ];
+  for (const src of urls) {
+    const ok = await new Promise(resolve => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.onload = () => resolve(typeof window.qrcode === 'function');
+      s.onerror = () => resolve(false);
+      document.head.appendChild(s);
+    });
+    if (ok) return true;
+  }
+  return false;
+}
+
+function qrRenderToCanvas(canvas, text, size = 220) {
+  if (!canvas || typeof window.qrcode !== 'function') return false;
+  const qr = window.qrcode(0, 'M');
+  qr.addData(String(text || ''));
+  qr.make();
+  const count = qr.getModuleCount();
+  const quiet = 2;
+  const total = count + quiet * 2;
+  const cell = Math.floor(size / total) || 4;
+  const actualSize = cell * total;
+  canvas.width = actualSize;
+  canvas.height = actualSize;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, actualSize, actualSize);
+  ctx.fillStyle = '#0F172A';
+  for (let r = 0; r < count; r++) {
+    for (let c = 0; c < count; c++) {
+      if (qr.isDark(r, c)) {
+        ctx.fillRect((c + quiet) * cell, (r + quiet) * cell, cell, cell);
+      }
+    }
+  }
+  return true;
 }
 
 async function openWorkQrLoginModal() {
@@ -288,7 +323,7 @@ async function openWorkQrLoginModal() {
     alert(
       '🛡️ Máy này đang lưu sẵn dữ liệu cá nhân của bạn!\n\n' +
       'Hệ thống tự động chặn Chế độ Máy đơn vị trên trình duyệt này để tránh việc xóa nhầm dữ liệu cá nhân khi thoát.\n' +
-      'Hãy mở địa chỉ Cloudflare Pages trên máy tính đơn vị (hoặc cửa sổ Ẩn danh) để dùng tính năng quét QR.'
+      'Hãy mở địa chỉ Cloudflare trên máy tính đơn vị (hoặc cửa sổ Ẩn danh) để dùng tính năng quét QR.'
     );
     return;
   }
@@ -321,10 +356,8 @@ async function openWorkQrLoginModal() {
   // Vẽ mã QR lên canvas
   const cvs = document.getElementById('chknQrLoginCanvas');
   const libOk = await qrEnsureQrCodeLib();
-  if (cvs && libOk && typeof window.QRCode?.toCanvas === 'function') {
-    try {
-      await window.QRCode.toCanvas(cvs, qrPayload, { width: 220, margin: 1, errorCorrectionLevel: 'M' });
-    } catch (_) {}
+  if (cvs && libOk && qrRenderToCanvas(cvs, qrPayload, 240)) {
+    // Vẽ QR thành công
   } else if (cvs) {
     const ctx = cvs.getContext('2d');
     ctx.fillStyle = '#f8fafc';
