@@ -15,7 +15,7 @@ function buildCorsHeaders(request) {
     !origin ||
     origin === url.origin ||
     origin === 'https://fukado113.github.io' ||
-    /^https:\/\/[a-z0-9-]+\.pages\.dev$/i.test(origin);
+    /^https:\/\/[a-z0-9.-]+\.(pages|workers)\.dev$/i.test(origin);
 
   const headers = {
     'Content-Type': 'application/json; charset=utf-8',
