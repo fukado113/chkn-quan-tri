@@ -1,6 +1,6 @@
-/* Service Worker — CHKN Offline-Ready PWA (v3.5.4) */
-const SW_VERSION = '3.5.4';
-const CACHE_NAME = 'chkn-pwa-v3.5.4';
+/* Service Worker — CHKN Offline-Ready PWA (v3.5.5) */
+const SW_VERSION = '3.5.5';
+const CACHE_NAME = 'chkn-pwa-v3.5.5';
 const APP_SHELL = [
   './',
   './index.html',
@@ -82,6 +82,7 @@ self.addEventListener('fetch', event => {
   if (
     url.hostname.includes('script.google.com') ||
     url.hostname.includes('googleusercontent.com') ||
+    url.pathname.startsWith('/api/') ||
     url.pathname.endsWith('/version.json') ||
     url.pathname.endsWith('/sw.js')
   ) {

@@ -707,21 +707,47 @@ function handleScannedQrString(rawStr) {
 
       if (stEl) stEl.textContent = '🔒 Đang mã hóa đầu-cuối & gửi sang máy đơn vị...';
       const encrypted = await qrEncryptPayload(payload, parsed.keyBytes);
-      const resp = await fetch(`${parsed.origin}/api/qr-login`, {
-        method: 'POST',
-        mode: 'cors',
-        credentials: 'omit',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ id: parsed.sessionId, iv: encrypted.iv, ciphertext: encrypted.ciphertext })
-      });
-      const resJson = await resp.json().catch(() => ({}));
-      if (!resp.ok || !resJson.ok) {
-        throw new Error(resJson.error || `HTTP ${resp.status}`);
+      const endpoint = `${parsed.origin}/api/qr-login`;
+      const bodyStr = JSON.stringify({ id: parsed.sessionId, iv: encrypted.iv, ciphertext: encrypted.ciphertext });
+      let pushedOk = false;
+      try {
+        const resp = await fetch(endpoint, {
+          method: 'POST',
+          mode: 'cors',
+          credentials: 'omit',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: bodyStr
+        });
+        const resJson = await resp.json().catch(() => ({}));
+        if (!resp.ok || !resJson.ok) {
+          throw new Error(resJson.error || `HTTP ${resp.status}`);
+        }
+        pushedOk = true;
+      } catch (fetchErr) {
+        // Fallback no-cors nếu trình duyệt/WebView chặn đọc phản hồi CORS dù vẫn gửi được POST
+        if (/failed to fetch|load failed|networkerror/i.test(String(fetchErr && fetchErr.message || fetchErr))) {
+          try {
+            await fetch(endpoint, {
+              method: 'POST',
+              mode: 'no-cors',
+              credentials: 'omit',
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: bodyStr
+            });
+            pushedOk = true;
+          } catch (_) {
+            throw new Error(`Không kết nối được tới ${parsed.origin} (có thể mạng 4G/Wi-Fi điện thoại đang chặn tên miền workers.dev).`);
+          }
+        } else {
+          throw fetchErr;
+        }
       }
 
-      if (typeof closeModal === 'function') closeModal();
-      if (typeof showToast === 'function') {
-        showToast('✅ Đã đẩy cấu hình sang Máy đơn vị! Màn hình máy tính sẽ tự mở trong 2 giây.');
+      if (pushedOk) {
+        if (typeof closeModal === 'function') closeModal();
+        if (typeof showToast === 'function') {
+          showToast('✅ Đã đẩy cấu hình sang Máy đơn vị! Màn hình máy tính sẽ tự mở trong 2 giây.');
+        }
       }
     } catch (err) {
       if (btn) btn.disabled = false;

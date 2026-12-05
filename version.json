@@ -1,5 +1,5 @@
 {
-  "version": "3.5.4",
-  "build": "2026-12-05.5",
-  "notes": "Khắc phục lỗi Failed to fetch khi điện thoại gửi gói mã hóa QR sang Cloudflare (bỏ CORS preflight OPTIONS và mở CORS rộng cho gói mã hóa E2EE)"
+  "version": "3.5.5",
+  "build": "2026-12-05.6",
+  "notes": "Bỏ qua cache Service Worker cho /api/* và thêm fallback no-cors kèm thông báo chẩn đoán khi điện thoại đẩy QR sang Cloudflare"
 }
