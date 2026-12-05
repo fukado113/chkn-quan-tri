@@ -1,5 +1,5 @@
 {
-  "version": "3.5.2",
-  "build": "2026-12-05.3",
-  "notes": "Thêm nút Quét QR mở trên Máy đơn vị ngay trong mục Thêm (Phân hệ và Công cụ quản trị) trên điện thoại"
+  "version": "3.5.3",
+  "build": "2026-12-05.4",
+  "notes": "Khắc phục lỗi nhận diện kết nối Google Drive khi mở quét mã QR trên điện thoại"
 }

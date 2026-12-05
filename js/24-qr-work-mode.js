@@ -94,16 +94,41 @@ function isWorkModeActive() {
   }
 }
 
+function qrGetActiveDriveCfg() {
+  try {
+    if (typeof driveCfg !== 'undefined' && driveCfg && driveCfg.url && String(driveCfg.url).trim()) {
+      return driveCfg;
+    }
+    const key = (typeof DRIVE_CFG_KEY !== 'undefined' && DRIVE_CFG_KEY) ? DRIVE_CFG_KEY : 'chkn_drive_bridge_cfg_v1';
+    const raw = localStorage.getItem(key) || localStorage.getItem('chkn_drive_bridge_cfg_v1') || localStorage.getItem('chkn_drive_cfg_v1');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && parsed.url) return parsed;
+    }
+  } catch (_) {}
+  return null;
+}
+
+function qrApplyDriveCfg(patch) {
+  try {
+    if (typeof driveCfg !== 'undefined' && driveCfg && typeof driveCfg === 'object') {
+      Object.assign(driveCfg, patch);
+      if (typeof saveDriveConfig === 'function') saveDriveConfig();
+      if (typeof loadDriveConfig === 'function') loadDriveConfig();
+      return;
+    }
+    const key = (typeof DRIVE_CFG_KEY !== 'undefined' && DRIVE_CFG_KEY) ? DRIVE_CFG_KEY : 'chkn_drive_bridge_cfg_v1';
+    const cur = qrGetActiveDriveCfg() || {};
+    localStorage.setItem(key, JSON.stringify({ ...cur, ...patch }));
+  } catch (_) {}
+}
+
 function hasExistingPersonalData() {
   try {
     if (isWorkModeActive()) return false;
     if (localStorage.getItem(WORK_MODE_DIRTY_KEY) === '1') return false;
-    const driveRaw = localStorage.getItem('chkn_drive_cfg_v1') || localStorage.getItem('chkn_drive_config');
-    if (driveRaw && driveRaw.includes('script.google.com')) return true;
-    if (typeof loadDriveConfig === 'function') {
-      const cfg = loadDriveConfig();
-      if (cfg && cfg.url && cfg.url.trim().length > 10) return true;
-    }
+    const cfg = qrGetActiveDriveCfg();
+    if (cfg && cfg.url && String(cfg.url).trim().length > 10) return true;
     if (typeof records !== 'undefined' && Array.isArray(records) && records.length > 0) return true;
   } catch (_) {}
   return false;
@@ -436,29 +461,26 @@ async function completePcWorkLoginFromEncrypted(ivB64, cipherB64, rawKeyBytes) {
     }
 
     // Nạp cấu hình Drive: ưu tiên đổi pairingCode lấy token thiết bị tạm riêng cho PC
-    let cfg = (typeof loadDriveConfig === 'function') ? loadDriveConfig() : {};
-    cfg.url = payload.url;
-    cfg.enabled = true;
-
+    const patch = { url: payload.url, autoSync: true };
     if (payload.pairingCode && typeof callDriveBridge === 'function') {
-      if (typeof saveDriveConfig === 'function') saveDriveConfig({ ...cfg, pin: '' });
+      qrApplyDriveCfg({ ...patch, pin: '', deviceToken: '' });
       const redeem = await callDriveBridge('redeemPairingCode', {
         code: payload.pairingCode,
         deviceLabel: 'Máy đơn vị (Phiên tạm)'
       }).catch(() => null);
       if (redeem && redeem.ok && redeem.deviceToken) {
-        cfg.deviceId = redeem.deviceId || '';
-        cfg.deviceToken = redeem.deviceToken;
-        cfg.pin = '';
+        patch.deviceId = redeem.deviceId || '';
+        patch.deviceToken = redeem.deviceToken;
+        patch.pin = '';
         if (redeem.deviceId) sessionStorage.setItem(WORK_MODE_DEVICE_ID_KEY, redeem.deviceId);
       } else if (payload.pinFallback) {
-        cfg.pin = payload.pinFallback;
+        patch.pin = payload.pinFallback;
       }
     } else if (payload.pinFallback) {
-      cfg.pin = payload.pinFallback;
+      patch.pin = payload.pinFallback;
     }
 
-    if (typeof saveDriveConfig === 'function') saveDriveConfig(cfg);
+    qrApplyDriveCfg(patch);
     if (typeof closeModal === 'function') closeModal();
     renderWorkModeBar();
 
@@ -501,8 +523,8 @@ async function qrEnsureJsQrLib() {
 }
 
 async function openPhoneQrScannerModal() {
-  const driveCfg = (typeof loadDriveConfig === 'function') ? loadDriveConfig() : null;
-  if (!driveCfg || !driveCfg.url) {
+  const activeCfg = qrGetActiveDriveCfg();
+  if (!activeCfg || !activeCfg.url) {
     alert('⚠️ Thiết bị này chưa kết nối Google Drive (Tab 9). Hãy mở tính năng này trên điện thoại đã đồng bộ Google Drive.');
     return;
   }
@@ -663,7 +685,8 @@ function handleScannedQrString(rawStr) {
         await pushAllToDrive({ silent: true }).catch(() => {});
       }
 
-      const driveCfg = loadDriveConfig();
+      const activeCfg = qrGetActiveDriveCfg();
+      if (!activeCfg || !activeCfg.url) throw new Error('Không tìm thấy cấu hình Google Drive.');
       let pairingCode = '';
       if (typeof callDriveBridge === 'function') {
         if (stEl) stEl.textContent = '🔐 Đang tạo mã phiên tạm riêng cho máy đơn vị...';
@@ -675,9 +698,9 @@ function handleScannedQrString(rawStr) {
 
       const payload = {
         v: 1,
-        url: driveCfg.url,
+        url: activeCfg.url,
         pairingCode,
-        pinFallback: pairingCode ? '' : (driveCfg.pin || ''),
+        pinFallback: pairingCode ? '' : (activeCfg.pin || ''),
         activeDekB64: (shareDek && hasUnlockedVault) ? qrBytesToB64Url(activeDekBytes) : '',
         ts: Date.now()
       };
