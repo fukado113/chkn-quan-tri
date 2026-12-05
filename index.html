@@ -123,7 +123,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v3.4.0</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v3.5.0</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -133,6 +133,8 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
               <input type="file" id="headerJsonInput" accept=".json" hidden />
             </label>
             <button type="button" id="btnMenuSafeSandbox" onclick="closeMoreMenu();toggleSafeSandboxMode()">🧪 Bật Chế độ Chạy thử An toàn</button>
+            <button type="button" id="btnMenuQrScanToPc" onclick="closeMoreMenu();openPhoneQrScannerModal()">📱 Quét QR mở trên Máy đơn vị</button>
+            <button type="button" id="btnMenuWorkQrLogin" onclick="closeMoreMenu();openWorkQrLoginModal()">🏢 Đăng nhập Máy đơn vị (Hiện QR)</button>
             <button type="button" onclick="closeMoreMenu();switchTab('sync')"><svg class="ico" aria-hidden="true"><use href="#i-settings"/></svg>Lưu trữ &amp; Bảo mật</button>
           </div>
         </div>
@@ -2458,7 +2460,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="quick-act-btn" style="border-color:var(--warn)" onclick="closeMobileMoreSheet();switchTab('equip')"><span class="qa-ico">🚒</span><span><span class="qa-t">10. Kho thiết bị (Thử nghiệm)</span><span class="qa-s">Tách riêng · Xe, bể nước, bình, SCBA</span></span></button>
         <button type="button" class="quick-act-btn" style="border-color:var(--warn)" onclick="closeMobileMoreSheet();switchTab('annual')"><span class="qa-ico">📊</span><span><span class="qa-t">11. Phép &amp; Tăng cường năm (Thử nghiệm)</span><span class="qa-s">Sổ năm riêng · Ngày phép &amp; Tăng cường</span></span></button>
         <button type="button" class="quick-act-btn" onclick="closeMobileMoreSheet();openTrainingHistoryModal()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-clock"/></svg></span><span><span class="qa-t">Lịch sử cập nhật ĐT (<span class="tr-hist-count-badge">0</span>)</span><span class="qa-s">Xem ai vừa cập nhật &amp; hoàn tác</span></span></button>
-        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v3.4.0</span></span></button>
+        <button type="button" class="quick-act-btn" id="btnMobileCheckUpdate" onclick="closeMobileMoreSheet();handleUpdateActionFromMenu()"><span class="qa-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-refresh"/></svg></span><span><span class="qa-t" id="mobileUpdTitle">Kiểm tra cập nhật</span><span class="qa-s" id="mobileUpdSub">Phiên bản v3.5.0</span></span></button>
       </div>
     </div>
   </div>
@@ -2633,6 +2635,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
 <script src="./js/21-sync-backup-guard.js"></script>
 <script src="./js/22-training-valid-filter.js"></script>
 <script src="./js/23-ocr-hardening.js"></script>
+<script src="./js/24-qr-work-mode.js"></script>
 <script src="./js/12-dashboard-pwa.js"></script>
 </body>
 </html>

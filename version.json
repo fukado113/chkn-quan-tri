@@ -1,5 +1,5 @@
 {
-  "version": "3.4.0",
-  "build": "2026-12-04.6",
-  "notes": "Hệ thống chống lỗi OCR 4 lớp (Bridge v2.6 giữ cấu trúc bảng, lọc dấu đỏ, cắt dải bảng dày, khớp mờ 37 nhân sự, sửa nhanh ô và soi ảnh gốc)"
+  "version": "3.5.0",
+  "build": "2026-12-05.1",
+  "notes": "Hỗ trợ triển khai Cloudflare Pages miễn phí kèm Đăng nhập QR mã hóa đầu-cuối từ điện thoại và Chế độ Máy đơn vị tự xóa sạch khi thoát"
 }
