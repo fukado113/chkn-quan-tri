@@ -40,7 +40,7 @@ import { onRequestGet, onRequestPost } from '../functions/api/qr-login.js';
     env
   });
   assert.equal(rPost.status, 200);
-  assert.equal(rPost.headers.get('Access-Control-Allow-Origin'), 'https://fukado113.github.io');
+  assert.equal(rPost.headers.get('Access-Control-Allow-Origin'), '*');
   assert.equal(lastPutOpts.expirationTtl, 90);
 
   // First GET -> ready + burns key

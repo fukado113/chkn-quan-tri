@@ -8,50 +8,39 @@
 const ID_RX = /^[A-Za-z0-9_-]{16,64}$/;
 const MAX_CIPHER_LEN = 32768; // 32 KB
 
-function buildCorsHeaders(request) {
-  const origin = request.headers.get('Origin') || '';
-  const url = new URL(request.url);
-  const allowed =
-    !origin ||
-    origin === url.origin ||
-    origin === 'https://fukado113.github.io' ||
-    /^https:\/\/[a-z0-9.-]+\.(pages|workers)\.dev$/i.test(origin);
-
-  const headers = {
+function buildCorsHeaders() {
+  return {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store, no-cache, must-revalidate',
-    'Vary': 'Origin'
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type'
   };
-  if (allowed && origin) {
-    headers['Access-Control-Allow-Origin'] = origin;
-    headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS';
-    headers['Access-Control-Allow-Headers'] = 'Content-Type';
-  }
-  return headers;
 }
 
-function jsonResp(request, obj, status = 200) {
+function jsonResp(_request, obj, status = 200) {
   return new Response(JSON.stringify(obj), {
     status,
-    headers: buildCorsHeaders(request)
+    headers: buildCorsHeaders()
   });
 }
 
-export async function onRequestOptions({ request }) {
-  return new Response(null, { status: 204, headers: buildCorsHeaders(request) });
+export async function onRequestOptions() {
+  return new Response(null, { status: 204, headers: buildCorsHeaders() });
 }
 
 export async function onRequestPost({ request, env }) {
   if (!env || !env.CHKN_QR_KV) {
     return jsonResp(request, {
       ok: false,
-      error: 'Chưa gắn KV Namespace CHKN_QR_KV trên Cloudflare Pages (xem CLOUDFLARE_DEPLOY.md).'
+      error: 'Chưa gắn KV Namespace CHKN_QR_KV trên Cloudflare (xem CLOUDFLARE_DEPLOY.md).'
     }, 503);
   }
 
   let body = null;
   try {
-    body = await request.json();
+    const rawTxt = await request.text();
+    body = JSON.parse(rawTxt);
   } catch (_) {
     return jsonResp(request, { ok: false, error: 'Dữ liệu JSON không hợp lệ.' }, 400);
   }

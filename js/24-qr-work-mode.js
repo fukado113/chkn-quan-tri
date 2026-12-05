@@ -709,7 +709,9 @@ function handleScannedQrString(rawStr) {
       const encrypted = await qrEncryptPayload(payload, parsed.keyBytes);
       const resp = await fetch(`${parsed.origin}/api/qr-login`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        mode: 'cors',
+        credentials: 'omit',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({ id: parsed.sessionId, iv: encrypted.iv, ciphertext: encrypted.ciphertext })
       });
       const resJson = await resp.json().catch(() => ({}));
