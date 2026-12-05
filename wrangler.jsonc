@@ -5,5 +5,11 @@
   "assets": {
     "directory": ".",
     "binding": "ASSETS"
-  }
+  },
+  "kv_namespaces": [
+    {
+      "binding": "CHKN_QR_KV",
+      "id": "4678cf466a3946ecb01339720526a564"
+    }
+  ]
 }
