@@ -1,5 +1,5 @@
 {
-  "version": "3.5.1",
-  "build": "2026-12-05.2",
-  "notes": "Sửa nguồn thư viện vẽ mã QR sang Cloudflare cdnjs qrcode-generator (dự phòng đa CDN)"
+  "version": "3.5.2",
+  "build": "2026-12-05.3",
+  "notes": "Thêm nút Quét QR mở trên Máy đơn vị ngay trong mục Thêm (Phân hệ và Công cụ quản trị) trên điện thoại"
 }
