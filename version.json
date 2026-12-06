@@ -1,5 +1,5 @@
 {
-  "version": "1.9.2",
-  "build": "2026-11-28.10",
-  "notes": "Hiển thị Lịch sử cập nhật đào tạo trực tiếp trong Hộp thư Drive, nút mở nhanh ngay đầu Tab 5/6/7, menu Thêm trên điện thoại và đồng bộ lịch sử qua Google Drive."
+  "version": "1.9.3",
+  "build": "2026-12-06.1",
+  "notes": "Tự động đồng bộ liên tục 2 chiều PC ↔ Điện thoại qua Google Drive (tự đẩy khi sửa, tự tải khi mở App, gộp thông minh chống ghi đè) và nâng cấp CHKN_Drive_Bridge.gs v1.3 giữ cấu trúc bảng OCR tiếng Việt."
 }

@@ -1212,6 +1212,7 @@ function saveTrainingUpdateHistory(list) {
   try {
     localStorage.setItem(TRAINING_HISTORY_KEY, JSON.stringify((list || []).slice(0, 60)));
   } catch (_) {}
+  if (typeof notifyDriveLocalChange === 'function') notifyDriveLocalChange('history');
 }
 
 function recordTrainingUpdateHistory(batch) {

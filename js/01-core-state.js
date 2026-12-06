@@ -187,6 +187,7 @@ function saveState(){
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
       if (pill){ pill.classList.remove('saving'); if (lbl) lbl.textContent = 'Đã lưu tự động'; }
+      if (typeof notifyDriveLocalChange === 'function') notifyDriveLocalChange('sched');
     } catch (e) {}
   }, 150);
 }

@@ -536,8 +536,8 @@ async function triggerPwaInstall() {
   const btn = document.getElementById('btnInstallPwa');
   if (btn) btn.hidden = true;
 }
-const APP_VERSION = '1.9.2';
-const APP_BUILD = '2026-11-28.10';
+const APP_VERSION = '1.9.3';
+const APP_BUILD = '2026-12-06.1';
 const PWA_INDEX_SIG_KEY = 'chkn_pwa_index_sig_v1';
 const isHttpHosted = typeof location !== 'undefined' && /^https?:/i.test(location.protocol || '');
 let swRegistration = null;
@@ -822,7 +822,12 @@ loadFromDB().then(() => {
   if (isDriveBridgeConfigured() && driveCfg.autoCheckInbox) {
     setTimeout(() => checkDriveInbox(false), 1200);
   }
-  if (isDriveBridgeConfigured() && isLocalDataEmpty()) {
+  if (isDriveBridgeConfigured() && driveCfg.autoSync !== false && typeof startDriveAutoSync === 'function') {
+    // Mở App / bắt đầu làm việc → tự tải bản mới nhất từ thiết bị khác & bật đồng bộ liên tục
+    setTimeout(() => startDriveAutoSync(), 400);
+  } else if (isDriveBridgeConfigured() && isLocalDataEmpty()) {
     setTimeout(() => pullAllFromDrive(), 600);
+  } else if (typeof renderDriveAutoSyncStatus === 'function') {
+    renderDriveAutoSyncStatus();
   }
 });

@@ -303,6 +303,8 @@ async function loadFromDB() {
 
 async function saveAllToDB(list) {
   const { list: cleanList } = deduplicateRecords(list);
+  // Đóng dấu thời điểm sửa (_mtime) cho từng hồ sơ thay đổi thật sự — phục vụ gộp dữ liệu PC ↔ điện thoại khi tự đồng bộ Drive
+  if (typeof stampRecordMtimes === 'function') stampRecordMtimes(records, cleanList);
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction([STORE_STAFF, STORE_META], 'readwrite');
@@ -315,6 +317,7 @@ async function saveAllToDB(list) {
     tx.oncomplete = () => {
       records = cleanList;
       refreshAllViews();
+      if (typeof notifyDriveLocalChange === 'function') notifyDriveLocalChange('records');
       resolve();
     };
     tx.onerror = () => reject(tx.error);
