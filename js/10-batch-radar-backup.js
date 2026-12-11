@@ -345,7 +345,7 @@ function renderRadar(filterMode) {
     const pList = Array.from(byPerson.values());
     tbody.innerHTML = pList.length ? pList.map((entry, idx) => {
       const pills = entry.items.map(it => {
-        const cls = it.ev.status === 'expired' ? 'expired' : it.ev.status === 'soon' ? 'soon' : 'none';
+        const cls = it.ev.status === 'expired' ? 'expired' : (it.ev.status === 'soon' ? 'soon' : (it.ev.status === 'valid' ? 'valid' : 'none'));
         const shortSub = it.subjectStt < 999 && typeof shortSubjectLabel === 'function' ? shortSubjectLabel(it.subject, it.subjectStt) : it.subject;
         return `<span class="pill ${cls}" style="margin:2px 4px 2px 0">${esc(shortSub)} (${esc(it.retrain || it.ev.label)})</span>`;
       }).join('');
@@ -370,7 +370,7 @@ function renderRadar(filterMode) {
   }
 
   tbody.innerHTML = rows.length ? rows.map(item => {
-    const cls = item.ev.status === 'expired' ? 'expired' : item.ev.status === 'soon' ? 'soon' : 'none';
+    const cls = item.ev.status === 'expired' ? 'expired' : (item.ev.status === 'soon' ? 'soon' : (item.ev.status === 'valid' ? 'valid' : 'none'));
     return `<tr>
       <td><span class="pill ${cls}">${esc(item.ev.label)}</span></td>
       <td class="mono">${esc(item.r.mnv)}</td>
@@ -389,128 +389,181 @@ function renderRadar(filterMode) {
   </div></td></tr>`;
 }
 
-async function exportRadarFilteredXlsx() {
-  if (!lastRadarFilteredRows.length) {
-    return alert('Không có dữ liệu nào trong bộ lọc hiện tại để xuất Excel.');
-  }
+function getRadarStatusTitleLabel(statusMode) {
   const statusLabels = {
-    expired: 'DA QUA HAN DAO TAO',
-    exp_soon: 'QUA HAN & SAP HET HAN',
-    soon: 'SAP HET HAN DAO TAO',
-    untrained: 'CHUA DAO TAO',
-    all: 'TONG HOP CANH BAO DAO TAO'
+    expired: 'ĐÃ QUÁ HẠN ĐÀO TẠO',
+    exp_soon: 'QUÁ HẠN & SẮP HẾT HẠN ĐÀO TẠO',
+    soon: 'SẮP HẾT HẠN ĐÀO TẠO',
+    valid: 'ĐÀO TẠO CÒN HẠN',
+    untrained: 'CHƯA ĐÀO TẠO',
+    all: 'TỔNG HỢP CẢNH BÁO ĐÀO TẠO',
+    all_status: 'TỔNG HỢP TẤT CẢ TRẠNG THÁI ĐÀO TẠO'
   };
-  const titleLabel = statusLabels[radarState.statusMode] || 'CANH BAO DAO TAO';
-  const unit = ((typeof state !== 'undefined' && state.config && state.config.unitName) || 'ĐỘI CỨU HỎA KHẨN NGUY').toUpperCase();
-  const todayStr = new Date().toLocaleDateString('vi-VN');
+  return statusLabels[statusMode] || 'THEO DÕI HẠN ĐÀO TẠO';
+}
 
-  // Sắp xếp Sheet 1 theo từng Môn -> MNV để tiện lập danh sách mở lớp
-  const sortedDetail = [...lastRadarFilteredRows].sort((a, b) => {
-    if (a.subjectStt !== b.subjectStt) return a.subjectStt - b.subjectStt;
-    return String(a.r.hoTen || '').localeCompare(String(b.r.hoTen || ''), 'vi');
-  });
-
-  const detailHeaders = ['STT', 'Mã NV', 'Họ và tên', 'Chức vụ', 'Tổ trực', 'Chuyên đề / Môn học', 'Năm học gần nhất', 'Hạn đào tạo lại', 'Trạng thái', 'Căn cứ hiện tại'];
-  const s1Rows = [
-    { r: 1, ht: 20, cells: [{ c: 1, s: 2, v: unit }] },
-    { r: 2, ht: 26, cells: [{ c: 1, s: 1, v: `DANH SÁCH NHÂN SỰ ${titleLabel} (NGÀY ${todayStr})` }] },
-    { r: 4, ht: 24, cells: detailHeaders.map((h, i) => ({ c: i + 1, s: 11, v: h })) }
-  ];
-  sortedDetail.forEach((it, idx) => {
-    const rn = 5 + idx;
-    const zC = idx % 2 === 1 ? 16 : 5;
-    const zL = idx % 2 === 1 ? 15 : 6;
-    const zB = idx % 2 === 1 ? 18 : 17;
-    const stStyle = it.ev.status === 'expired' ? 14 : (it.ev.status === 'soon' ? 13 : zC);
-    s1Rows.push({
-      r: rn, ht: 21,
-      cells: [
-        { c: 1, s: zC, v: idx + 1 },
-        { c: 2, s: zC, v: it.r.mnv || '' },
-        { c: 3, s: zB, v: it.r.hoTen || '' },
-        { c: 4, s: zL, v: it.r.chucVu || '' },
-        { c: 5, s: zC, v: it.teamLabel || '' },
-        { c: 6, s: zL, v: it.subject || '' },
-        { c: 7, s: zC, v: it.year || '' },
-        { c: 8, s: zC, v: it.retrain || '' },
-        { c: 9, s: stStyle, v: it.ev.label || '' },
-        { c: 10, s: zL, v: it.canCu || '' }
-      ]
-    });
-  });
-
-  // Sheet 2: Tổng hợp theo từng nhân sự
-  const byPerson = new Map();
-  sortedDetail.forEach(it => {
-    if (!byPerson.has(it.r.mnv)) byPerson.set(it.r.mnv, { r: it.r, teamLabel: it.teamLabel, items: [] });
-    byPerson.get(it.r.mnv).items.push(it);
-  });
-  const sumHeaders = ['STT', 'Mã NV', 'Họ và tên', 'Chức vụ', 'Tổ trực', 'Số môn', 'Danh sách các môn cần đào tạo / gia hạn'];
-  const s2Rows = [
-    { r: 1, ht: 20, cells: [{ c: 1, s: 2, v: unit }] },
-    { r: 2, ht: 26, cells: [{ c: 1, s: 1, v: `TỔNG HỢP THEO NHÂN SỰ — ${titleLabel} (${byPerson.size} NGƯỜI)` }] },
-    { r: 4, ht: 24, cells: sumHeaders.map((h, i) => ({ c: i + 1, s: 11, v: h })) }
-  ];
-  Array.from(byPerson.values()).forEach((entry, idx) => {
-    const rn = 5 + idx;
-    const zC = idx % 2 === 1 ? 16 : 5;
-    const zL = idx % 2 === 1 ? 15 : 6;
-    const zB = idx % 2 === 1 ? 18 : 17;
-    const listTxt = entry.items.map(it => `• ${it.subject} [${it.ev.label}${it.retrain ? ' - Hạn: ' + it.retrain : ''}]`).join('\n');
-    s2Rows.push({
-      r: rn, ht: Math.max(22, entry.items.length * 16 + 6),
-      cells: [
-        { c: 1, s: zC, v: idx + 1 },
-        { c: 2, s: zC, v: entry.r.mnv || '' },
-        { c: 3, s: zB, v: entry.r.hoTen || '' },
-        { c: 4, s: zL, v: entry.r.chucVu || '' },
-        { c: 5, s: zC, v: entry.teamLabel || '' },
-        { c: 6, s: 7, v: entry.items.length },
-        { c: 7, s: zL, v: listTxt }
-      ]
-    });
-  });
-
-  const blob = await buildStandaloneXlsx([
-    {
-      name: 'Chi tiet theo mon',
-      cols: [
-        { min: 1, max: 1, w: 5.5 }, { min: 2, max: 2, w: 10 }, { min: 3, max: 3, w: 23 },
-        { min: 4, max: 4, w: 20 }, { min: 5, max: 5, w: 11 }, { min: 6, max: 6, w: 34 },
-        { min: 7, max: 7, w: 13 }, { min: 8, max: 8, w: 14 }, { min: 9, max: 9, w: 16 }, { min: 10, max: 10, w: 28 }
-      ],
-      rows: s1Rows,
-      merges: ['A1:D1', 'A2:J2'],
-      freezeRow: 4,
-      repeatRows: 4
-    },
-    {
-      name: 'Tong hop nhan su',
-      cols: [
-        { min: 1, max: 1, w: 5.5 }, { min: 2, max: 2, w: 10 }, { min: 3, max: 3, w: 23 },
-        { min: 4, max: 4, w: 20 }, { min: 5, max: 5, w: 11 }, { min: 6, max: 6, w: 10 }, { min: 7, max: 7, w: 58 }
-      ],
-      rows: s2Rows,
-      merges: ['A1:D1', 'A2:G2'],
-      freezeRow: 4,
-      repeatRows: 4
+async function exportRadarFilteredXlsx() {
+  try {
+    if (!lastRadarFilteredRows.length && typeof renderRadar === 'function') {
+      renderRadar(radarState.statusMode);
     }
-  ]);
+    if (!lastRadarFilteredRows.length) {
+      return alert('Không có dữ liệu nào trong bộ lọc hiện tại để xuất Excel.');
+    }
+    const mode = radarState.statusMode || 'expired';
+    const titleLabel = getRadarStatusTitleLabel(mode);
+    const unit = ((typeof state !== 'undefined' && state.config && state.config.unitName) || 'ĐỘI CỨU HỎA KHẨN NGUY').toUpperCase();
+    const todayStr = new Date().toLocaleDateString('vi-VN');
 
-  const stamp = new Date().toISOString().slice(0, 10);
-  const outName = `CHKN_DaoTao_${radarState.statusMode}_${stamp}.xlsx`;
-  downloadBlob(blob, outName, 'hrExport');
-  if (typeof showToast === 'function') {
-    showToast(`📥 Đã xuất Excel (${sortedDetail.length} lượt / ${byPerson.size} nhân sự)!`);
+    const teamMap = { all: 'Tất cả các Tổ', '1': 'Tổ 1', '2': 'Tổ 2', '3': 'Tổ 3', '4': 'Tổ 4', '5': 'Hành chính (HC)', '0': 'Chưa phân tổ' };
+    const teamScopeTxt = teamMap[String(radarState.teamFilter || 'all')] || 'Tất cả các Tổ';
+    const selectedSubNames = [];
+    if (radarState.selectedSubjects && radarState.selectedSubjects.size) {
+      radarState.selectedSubjects.forEach(key => {
+        if (key === 'ktvhtb') {
+          selectedSubNames.push('Giấy phép, năng định KTVHTB');
+        } else if (key.startsWith('sub_')) {
+          const stt = Number(key.slice(4));
+          const hit = (typeof subjectCatalog !== 'undefined' && Array.isArray(subjectCatalog))
+            ? subjectCatalog.find(s => Number(s.stt) === stt)
+            : null;
+          selectedSubNames.push(hit ? `${hit.stt}. ${hit.name}` : key);
+        }
+      });
+    }
+    const subScopeTxt = selectedSubNames.length ? `Chuyên đề: ${selectedSubNames.join(' | ')}` : 'Tất cả chuyên đề quản lý';
+    const filterSubTitle = `Phạm vi lọc: ${teamScopeTxt} — ${subScopeTxt}`;
+
+    // Sắp xếp Sheet 1 theo từng Môn -> Họ tên để tiện lập danh sách theo dõi / mở lớp
+    const sortedDetail = [...lastRadarFilteredRows].sort((a, b) => {
+      if (a.subjectStt !== b.subjectStt) return a.subjectStt - b.subjectStt;
+      return String(a.r.hoTen || '').localeCompare(String(b.r.hoTen || ''), 'vi');
+    });
+
+    const detailHeaders = ['STT', 'Mã NV', 'Họ và tên', 'Chức vụ', 'Tổ trực', 'Chuyên đề / Môn học', 'Năm học gần nhất', 'Hạn đào tạo lại', 'Trạng thái', 'Căn cứ hiện tại'];
+    const s1Rows = [
+      { r: 1, ht: 20, cells: [{ c: 1, s: 2, v: unit }] },
+      { r: 2, ht: 26, cells: [{ c: 1, s: 1, v: `DANH SÁCH NHÂN SỰ ${titleLabel} (NGÀY ${todayStr})` }] },
+      { r: 3, ht: 20, cells: [{ c: 1, s: 2, v: filterSubTitle }] },
+      { r: 4, ht: 24, cells: detailHeaders.map((h, i) => ({ c: i + 1, s: 11, v: h })) }
+    ];
+    sortedDetail.forEach((it, idx) => {
+      const rn = 5 + idx;
+      const zC = idx % 2 === 1 ? 16 : 5;
+      const zL = idx % 2 === 1 ? 15 : 6;
+      const zB = idx % 2 === 1 ? 18 : 17;
+      const stStyle = it.ev.status === 'expired' ? 14 : (it.ev.status === 'soon' ? 13 : (it.ev.status === 'valid' ? 12 : zC));
+      s1Rows.push({
+        r: rn, ht: 21,
+        cells: [
+          { c: 1, s: zC, v: idx + 1 },
+          { c: 2, s: zC, v: it.r.mnv || '' },
+          { c: 3, s: zB, v: it.r.hoTen || '' },
+          { c: 4, s: zL, v: it.r.chucVu || '' },
+          { c: 5, s: zC, v: it.teamLabel || '' },
+          { c: 6, s: zL, v: it.subject || '' },
+          { c: 7, s: zC, v: it.year || '' },
+          { c: 8, s: zC, v: it.retrain || '' },
+          { c: 9, s: stStyle, v: it.ev.label || '' },
+          { c: 10, s: zL, v: it.canCu || '' }
+        ]
+      });
+    });
+
+    // Sheet 2: Tổng hợp theo từng nhân sự
+    const byPerson = new Map();
+    sortedDetail.forEach(it => {
+      if (!byPerson.has(it.r.mnv)) byPerson.set(it.r.mnv, { r: it.r, teamLabel: it.teamLabel, items: [] });
+      byPerson.get(it.r.mnv).items.push(it);
+    });
+    const listColTitle = mode === 'valid'
+      ? 'Danh sách các môn đang còn hạn'
+      : (mode === 'all_status' ? 'Danh sách các môn đào tạo' : 'Danh sách các môn cần đào tạo / gia hạn');
+    const sumHeaders = ['STT', 'Mã NV', 'Họ và tên', 'Chức vụ', 'Tổ trực', 'Số môn', listColTitle];
+    const s2Rows = [
+      { r: 1, ht: 20, cells: [{ c: 1, s: 2, v: unit }] },
+      { r: 2, ht: 26, cells: [{ c: 1, s: 1, v: `TỔNG HỢP THEO NHÂN SỰ — ${titleLabel} (${byPerson.size} NGƯỜI)` }] },
+      { r: 3, ht: 20, cells: [{ c: 1, s: 2, v: filterSubTitle }] },
+      { r: 4, ht: 24, cells: sumHeaders.map((h, i) => ({ c: i + 1, s: 11, v: h })) }
+    ];
+    Array.from(byPerson.values()).forEach((entry, idx) => {
+      const rn = 5 + idx;
+      const zC = idx % 2 === 1 ? 16 : 5;
+      const zL = idx % 2 === 1 ? 15 : 6;
+      const zB = idx % 2 === 1 ? 18 : 17;
+      const listTxt = entry.items.map(it => `• ${it.subject} [${it.ev.label}${it.retrain ? ' - Hạn: ' + it.retrain : ''}]`).join('\n');
+      s2Rows.push({
+        r: rn, ht: Math.max(22, entry.items.length * 16 + 6),
+        cells: [
+          { c: 1, s: zC, v: idx + 1 },
+          { c: 2, s: zC, v: entry.r.mnv || '' },
+          { c: 3, s: zB, v: entry.r.hoTen || '' },
+          { c: 4, s: zL, v: entry.r.chucVu || '' },
+          { c: 5, s: zC, v: entry.teamLabel || '' },
+          { c: 6, s: 7, v: entry.items.length },
+          { c: 7, s: zL, v: listTxt }
+        ]
+      });
+    });
+
+    const sheetDefs = [
+      {
+        name: 'Chi tiet theo mon',
+        cols: [
+          { min: 1, max: 1, w: 5.5 }, { min: 2, max: 2, w: 10 }, { min: 3, max: 3, w: 23 },
+          { min: 4, max: 4, w: 20 }, { min: 5, max: 5, w: 11 }, { min: 6, max: 6, w: 34 },
+          { min: 7, max: 7, w: 13 }, { min: 8, max: 8, w: 14 }, { min: 9, max: 9, w: 16 }, { min: 10, max: 10, w: 34 }
+        ],
+        rows: s1Rows,
+        merges: ['A1:J1', 'A2:J2', 'A3:J3'],
+        landscape: true,
+        freezeRow: 4,
+        repeatRows: 4
+      },
+      {
+        name: 'Tong hop nhan su',
+        cols: [
+          { min: 1, max: 1, w: 5.5 }, { min: 2, max: 2, w: 10 }, { min: 3, max: 3, w: 23 },
+          { min: 4, max: 4, w: 20 }, { min: 5, max: 5, w: 11 }, { min: 6, max: 6, w: 10 }, { min: 7, max: 7, w: 58 }
+        ],
+        rows: s2Rows,
+        merges: ['A1:G1', 'A2:G2', 'A3:G3'],
+        landscape: true,
+        freezeRow: 4,
+        repeatRows: 4
+      }
+    ];
+
+    const xlsxBuilder = typeof createMultiSheetWorkbookBlob === 'function'
+      ? createMultiSheetWorkbookBlob
+      : (typeof buildStandaloneXlsx === 'function' ? buildStandaloneXlsx : null);
+    if (!xlsxBuilder) {
+      throw new Error('Không tìm thấy bộ dựng tệp Excel (createMultiSheetWorkbookBlob).');
+    }
+    const blob = await xlsxBuilder(sheetDefs);
+
+    const stamp = new Date().toISOString().slice(0, 10);
+    const subSlug = radarState.selectedSubjects && radarState.selectedSubjects.size === 1
+      ? '_' + Array.from(radarState.selectedSubjects)[0].replace(/^sub_/, 'Mon')
+      : (radarState.selectedSubjects && radarState.selectedSubjects.size > 1 ? `_${radarState.selectedSubjects.size}Mon` : '');
+    const outName = `CHKN_DaoTao_${mode}${subSlug}_${stamp}.xlsx`;
+    downloadBlob(blob, outName, 'hrExport');
+    if (typeof showToast === 'function') {
+      showToast(`📥 Đã xuất Excel (${sortedDetail.length} lượt / ${byPerson.size} nhân sự)!`);
+    }
+  } catch (err) {
+    console.error('[exportRadarFilteredXlsx]', err);
+    alert('Lỗi xuất Excel danh sách lọc: ' + (err && err.message ? err.message : err));
   }
 }
 
 function copyRadarFilteredText() {
   if (!lastRadarFilteredRows.length) return alert('Chưa có dữ liệu trong bộ lọc để sao chép.');
+  const titleLabel = getRadarStatusTitleLabel(radarState.statusMode || 'expired');
   const lines = lastRadarFilteredRows.map((it, i) =>
     `${i + 1}. ${it.r.hoTen} (${it.r.mnv}${it.teamLabel ? ' - ' + it.teamLabel : ''}) | ${it.subject} | ${it.ev.label}${it.retrain ? ' (Hạn: ' + it.retrain + ')' : ''}`
   );
-  const text = `DANH SÁCH ĐÀO TẠO CẦN XỬ LÝ (${lastRadarFilteredRows.length} lượt):\n` + lines.join('\n');
+  const text = `DANH SÁCH ${titleLabel} (${lastRadarFilteredRows.length} lượt):\n` + lines.join('\n');
   try { navigator.clipboard.writeText(text); } catch (_) {}
   if (typeof showToast === 'function') showToast(`📋 Đã copy ${lastRadarFilteredRows.length} dòng để dán vào Zalo/Email!`);
 }

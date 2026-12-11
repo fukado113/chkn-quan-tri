@@ -1,5 +1,5 @@
 {
-  "version": "3.5.5",
-  "build": "2026-12-05.6",
-  "notes": "Bỏ qua cache Service Worker cho /api/* và thêm fallback no-cors kèm thông báo chẩn đoán khi điện thoại đẩy QR sang Cloudflare"
+  "version": "3.5.6",
+  "build": "2026-12-11.1",
+  "notes": "Sửa lỗi xuất Excel danh sách lọc đào tạo ở Tab 8 và hỗ trợ nhãn màu Còn hạn"
 }
