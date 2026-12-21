@@ -256,4 +256,39 @@ assert.equal(arcExec.ok, true);
 assert.equal(archivedCategory, 'leave_slip', 'Phải tự lưu bản gốc vào thư mục phân loại leave_slip (Giay_NghiPhep)');
 assert.equal(archivedFileId, 'drv_img_999', 'Phải di chuyển đúng fileId đã Pre-OCR thay vì tải lên 2 lần');
 
-console.log('✅ Tất cả 11/11 kịch bản kiểm thử Cổng Nạp 1 Ô Duy Nhất + Google Drive Pre-OCR + Lưu Thư Mục Tự Phân Loại đều ĐẠT!');
+// 12. Kiểm thử nhánh equipment giữ nguyên bảng preOcrTables + phân loại giấy đăng kiểm có biển số xe
+let equipReceivedArgs = null;
+sandbox.handleEquipFilesSelected = async (files, preParsedList) => {
+  equipReceivedArgs = { files, preParsedList };
+};
+const regCls = sandbox.classifyIntakeDocument({
+  fileName: 'IMG_2026.jpg',
+  ext: 'txt',
+  textSample: 'GIẤY CHỨNG NHẬN ĐĂNG KIỂM\nBiển kiểm soát: 43A-001.23\nXe chữa cháy Rosenbauer Panther 6x6',
+  staffList,
+  subjectTokens
+});
+assert.equal(regCls.type, 'equipment', 'Phải nhận diện giấy đăng kiểm xe chữa cháy vào Tab 10');
+
+vm.runInContext(`
+  universalIntakeQueue = [
+    {
+      id: 'q12',
+      file: { name: 'BangThietBi.jpg', type: 'image/jpeg', arrayBuffer: async () => new Uint8Array([1,2,3]).buffer },
+      name: 'BangThietBi.jpg',
+      ext: 'jpg',
+      type: 'equipment',
+      subKind: 'txt',
+      preOcrText: 'Xe chữa cháy Panther',
+      preOcrTables: [[['Tên thiết bị', 'Biển số'], ['Panther 1', '43A-001.23']]],
+      crossLink: false,
+      selected: true
+    }
+  ];
+`, sandbox);
+await sandbox.executeUniversalIntakeQueue();
+assert.ok(equipReceivedArgs && Array.isArray(equipReceivedArgs.preParsedList), 'Phải truyền preParsedList sang handleEquipFilesSelected');
+assert.equal(equipReceivedArgs.preParsedList[0].tables.length, 1, 'Không được làm mất bảng preOcrTables khi chuyển sang Tab 10');
+assert.equal(equipReceivedArgs.files[0].name, 'BangThietBi.jpg', 'Phải truyền nguyên file gốc thay vì file .txt phẳng');
+
+console.log('✅ Tất cả 12/12 kịch bản kiểm thử Cổng Nạp 1 Ô Duy Nhất + Truyền bảng OCR Tab 10 + Pre-OCR đều ĐẠT!');

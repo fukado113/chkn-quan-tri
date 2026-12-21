@@ -123,7 +123,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v3.5.9</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v3.6.0</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -142,76 +142,80 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
     <nav class="tabs nav-groups" role="tablist" aria-label="Các phân hệ quản trị">
       <div class="nav-group">
         <span class="nav-group-label">Điều hành</span>
-        <button type="button" role="tab" data-tab="dash" aria-selected="true" title="0. Bảng điều hành nhanh & Biểu đồ">
+        <button type="button" role="tab" data-tab="dash" aria-selected="true" title="Bảng điều hành nhanh & Biểu đồ">
           <span class="step-num">0</span>
           <span class="nav-txt">Bảng điều hành</span>
         </button>
       </div>
       <span class="nav-divider" aria-hidden="true"></span>
       <div class="nav-group">
-        <span class="nav-group-label">Trực ca &amp; Chấm công</span>
-        <button type="button" role="tab" data-tab="hr" aria-selected="false" title="1. Tổ trực & Nghỉ phép">
+        <span class="nav-group-label">Lịch &amp; Chấm công</span>
+        <button type="button" role="tab" data-tab="hr" aria-selected="false" title="Tổ trực & Phân tổ">
           <span class="step-num">1</span>
-          <span class="nav-txt">Tổ trực &amp; Nghỉ phép</span>
+          <span class="nav-txt">Tổ trực &amp; Phân tổ</span>
           <span class="tab-badge" id="bdgHr">0</span>
         </button>
-        <button type="button" role="tab" data-tab="sched" aria-selected="false" title="2. Lịch trực 4 Tổ">
+        <button type="button" role="tab" data-tab="sched" aria-selected="false" title="Lịch trực 4 Tổ">
           <span class="step-num">2</span>
           <span class="nav-txt">Lịch trực 4 Tổ</span>
           <span class="tab-badge" id="bdgSched">0 ngày</span>
         </button>
-        <button type="button" role="tab" data-tab="att" aria-selected="false" title="3. Bảng chấm công Mẫu 1·2·3">
+        <button type="button" role="tab" data-tab="att" aria-selected="false" title="Bảng chấm công Mẫu 1·2·3">
           <span class="step-num">3</span>
           <span class="nav-txt">Bảng chấm công</span>
           <span class="tab-badge" id="bdgAtt">0</span>
         </button>
-        <button type="button" role="tab" data-tab="exp" aria-selected="false" title="4. Xuất biểu mẫu công & Lịch trực">
+        <button type="button" role="tab" data-tab="exp" aria-selected="false" title="Xuất biểu mẫu công & Lịch trực">
           <span class="step-num">4</span>
-          <span class="nav-txt">Xuất biểu mẫu công</span>
+          <span class="nav-txt">Xuất biểu mẫu</span>
+        </button>
+      </div>
+      <span class="nav-divider" aria-hidden="true"></span>
+      <div class="nav-group">
+        <span class="nav-group-label">Nghỉ phép &amp; Tăng cường</span>
+        <button type="button" role="tab" data-tab="annual" aria-selected="false" title="Sổ Phép năm & Lịch Tăng cường xuyên suốt">
+          <span class="step-num">11</span>
+          <span class="nav-txt">Phép &amp; TC năm</span>
+          <span class="tab-badge" id="bdgAnnual">0P · 0TC</span>
         </button>
       </div>
       <span class="nav-divider" aria-hidden="true"></span>
       <div class="nav-group">
         <span class="nav-group-label">Hồ sơ &amp; Đào tạo</span>
-        <button type="button" role="tab" data-tab="search" aria-selected="false" title="5. Hồ sơ nhân sự tổng hợp (A–Z) & Tra cứu">
+        <button type="button" role="tab" data-tab="search" aria-selected="false" title="Hồ sơ nhân sự tổng hợp (A–Z) & Tra cứu">
           <span class="step-num">5</span>
           <span class="nav-txt">Hồ sơ nhân sự (A–Z)</span>
           <span class="tab-badge" id="countBadge">0 hồ sơ</span>
         </button>
-        <button type="button" role="tab" data-tab="ocr" aria-selected="false" title="6. Nạp Quyết định / Kết quả huấn luyện (PDF/Ảnh)">
+        <button type="button" role="tab" data-tab="ocr" aria-selected="false" title="Quét Quyết định / Kết quả huấn luyện (PDF/Ảnh)">
           <span class="step-num">6</span>
-          <span class="nav-txt">Nạp QĐ / KQ huấn luyện</span>
+          <span class="nav-txt">Quét QĐ (OCR)</span>
         </button>
-        <button type="button" role="tab" data-tab="batch" aria-selected="false" title="7. Nhập kết quả huấn luyện thủ công">
+        <button type="button" role="tab" data-tab="batch" aria-selected="false" title="Nhập kết quả huấn luyện thủ công">
           <span class="step-num">7</span>
-          <span class="nav-txt">Nhập KQ huấn luyện tay</span>
+          <span class="nav-txt">Nhập KQ tay</span>
         </button>
-        <button type="button" role="tab" data-tab="radar" aria-selected="false" title="8. Theo dõi hạn chứng chỉ đào tạo">
+        <button type="button" role="tab" data-tab="radar" aria-selected="false" title="Theo dõi hạn chứng chỉ đào tạo">
           <span class="step-num">8</span>
-          <span class="nav-txt">Theo dõi hạn chứng chỉ</span>
+          <span class="nav-txt">Hạn chứng chỉ</span>
           <span class="tab-badge" id="bdgRadar">Ổn</span>
         </button>
       </div>
       <span class="nav-divider" aria-hidden="true"></span>
       <div class="nav-group">
-        <span class="nav-group-label">Dữ liệu &amp; Bảo mật</span>
-        <button type="button" role="tab" data-tab="sync" aria-selected="false" title="9. Lưu trữ đám mây, Sao lưu Email & Bảo mật">
-          <span class="step-num">9</span>
-          <span class="nav-txt">Lưu trữ &amp; Bảo mật</span>
+        <span class="nav-group-label">Phương tiện &amp; TB</span>
+        <button type="button" role="tab" data-tab="equip" aria-selected="false" title="Kho Phương tiện, Xe chữa cháy & Thiết bị PCCC CHKN">
+          <span class="step-num">10</span>
+          <span class="nav-txt">Phương tiện &amp; TB</span>
+          <span class="tab-badge" id="bdgEquip">0 mục</span>
         </button>
       </div>
       <span class="nav-divider" aria-hidden="true"></span>
       <div class="nav-group">
-        <span class="nav-group-label">Thử nghiệm mới</span>
-        <button type="button" role="tab" data-tab="equip" aria-selected="false" title="10. Kho thiết bị & Hạ tầng PCCC CHKN (Tách riêng để thử nghiệm)">
-          <span class="step-num">10</span>
-          <span class="nav-txt">Kho thiết bị</span>
-          <span class="tab-badge" id="bdgEquip">0 mục</span>
-        </button>
-        <button type="button" role="tab" data-tab="annual" aria-selected="false" title="11. Sổ Tổng kết Phép năm & Trực tăng cường (Tách riêng)">
-          <span class="step-num">11</span>
-          <span class="nav-txt">Phép &amp; TC năm</span>
-          <span class="tab-badge" id="bdgAnnual">0P · 0TC</span>
+        <span class="nav-group-label">Cài đặt</span>
+        <button type="button" role="tab" data-tab="sync" aria-selected="false" title="Lưu trữ đám mây, Sao lưu Email & Bảo mật">
+          <span class="step-num">9</span>
+          <span class="nav-txt">Lưu trữ &amp; Bảo mật</span>
         </button>
       </div>
     </nav>
@@ -1662,16 +1666,18 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
       <div class="card-h">
         <div class="card-title-group">
           <div class="row center" style="gap:8px;flex-wrap:wrap">
-            <h2 style="margin:0">🚒 10. Kho Thiết bị &amp; Hạ tầng PCCC CHKN</h2>
-            <span class="badge warn">Thử nghiệm tách riêng</span>
+            <h2 style="margin:0">🚒 10. Phương tiện &amp; Thiết bị PCCC CHKN</h2>
           </div>
-          <p class="muted small" style="margin:4px 0 0">Phân hệ chạy độc lập (không ảnh hưởng dữ liệu Tab 0–9). Dùng nút <b>📥 Nạp file</b> / <b>📸 Chụp</b> ở thanh trên cùng để tải lên tài liệu xe chữa cháy, bể/trụ nước, bình chữa cháy, SCBA — hệ thống tự phân loại và rút gọn thông số vắn tắt.</p>
+          <p class="muted small" style="margin:4px 0 0">Quản lý tập trung xe chữa cháy (biển số, dung tích, hạn đăng kiểm, bảo hiểm), bể/trụ nước, bình chữa cháy, SCBA &amp; thiết bị bảo hộ. Hỗ trợ nạp trực tiếp <b>Excel, Word, PDF (cả scan), Ảnh chụp</b> qua Google Drive OCR.</p>
         </div>
         <div class="row center" style="gap:6px;flex-wrap:wrap">
-          <input type="file" id="equipFilesInput" accept=".xlsx,.xls,.csv,.docx,.pdf,.txt" multiple hidden onchange="if(this.files && this.files.length){handleEquipFilesSelected(this.files);this.value='';}" />
-          <button type="button" class="btn sm teal" onclick="openEquipEditModal('')">+ Thêm tay</button>
-          <button type="button" class="btn sm" onclick="copyEquipZaloSummary()">📋 Copy Zalo</button>
-          <button type="button" class="btn sm" onclick="exportEquipXlsx()">⬇️ Xuất Excel</button>
+          <input type="file" id="equipFilesInput" accept=".xlsx,.xls,.csv,.docx,.pdf,.txt,image/*" multiple hidden onchange="if(this.files && this.files.length){handleEquipFilesSelected(this.files);this.value='';}" />
+          <input type="file" id="equipCamInput" accept="image/*" capture="environment" hidden onchange="if(this.files && this.files.length){handleEquipFilesSelected(this.files);this.value='';}" />
+          <button type="button" class="btn sm primary" onclick="document.getElementById('equipFilesInput')?.click()">📥 Quét / Nạp file</button>
+          <button type="button" class="btn sm teal" onclick="document.getElementById('equipCamInput')?.click()">📸 Chụp ĐK/TB</button>
+          <button type="button" class="btn sm" onclick="openEquipEditModal('')">+ Thêm tay</button>
+          <button type="button" class="btn sm" onclick="copyEquipZaloSummary()">Copy Zalo</button>
+          <button type="button" class="btn sm" onclick="exportEquipXlsx()">Xuất Excel</button>
         </div>
       </div>
 
@@ -1699,12 +1705,15 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         </div>
       </div>
 
+      <!-- Cảnh báo hạn đăng kiểm / kiểm định / bảo hiểm -->
+      <div id="equipAlertStrip" hidden></div>
+
       <!-- Khung xem trước khi nạp file -->
       <div id="equipImportPreviewBox" hidden></div>
 
       <!-- Thanh tìm kiếm & lọc gọn -->
       <div class="row center between" style="gap:8px;margin-top:10px;flex-wrap:wrap">
-        <input type="text" id="inpEquipSearch" oninput="equipSearchText=this.value;renderEquipTab()" placeholder="🔍 Tìm xe, bể nước, bình CO2, SCBA, vị trí..." style="flex:1;min-width:200px" />
+        <input type="text" id="inpEquipSearch" oninput="equipSearchText=this.value;renderEquipTab()" placeholder="🔍 Tìm xe, biển số, bể nước, bình CO2, SCBA, vị trí..." style="flex:1;min-width:200px" />
         <div class="row center" style="gap:5px;flex-wrap:wrap">
           <button type="button" class="btn sm teal" data-eq-cat="all" onclick="setEquipCategoryFilter('all')">Tất cả</button>
           <button type="button" class="btn sm" data-eq-cat="vehicle" onclick="setEquipCategoryFilter('vehicle')">🚒 Xe</button>
@@ -1718,14 +1727,14 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
 
     <div class="card">
       <div class="table-wrap">
-        <table>
+        <table class="eq-cards-table">
           <thead>
             <tr>
-              <th>Tên thiết bị / Hạng mục</th>
+              <th>Tên / Biển số / Vị trí</th>
               <th>Nhóm</th>
               <th>Số lượng</th>
-              <th>Thông số chính (vắn tắt)</th>
-              <th>Hạn kiểm định / Trạng thái</th>
+              <th>Thông số chính</th>
+              <th>Hạn KĐ / ĐK / Trạng thái</th>
             </tr>
           </thead>
           <tbody id="equipTableBody"></tbody>
@@ -1733,32 +1742,33 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
       </div>
 
       <div class="row center between" style="margin-top:10px;gap:8px;flex-wrap:wrap">
-        <span class="small muted">💡 Chạm vào bất kỳ dòng nào để xem hoặc chỉnh sửa nhanh.</span>
+        <span class="small muted">💡 Chạm vào bất kỳ dòng nào để xem đầy đủ hoặc chỉnh sửa nhanh.</span>
         <div class="row center" style="gap:6px;flex-wrap:wrap">
           <button type="button" class="btn sm" onclick="loadSampleChknEquipment()">☁️ Khôi phục dữ liệu từ Drive (22 mục)</button>
-          <button type="button" class="btn sm danger" onclick="clearAllEquipSandbox()">🗑️ Xóa sạch dữ liệu thử nghiệm</button>
+          <button type="button" class="btn sm danger" onclick="clearAllEquipSandbox()">🗑️ Xóa sạch dữ liệu Kho</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- TAB 11: TỔNG KẾT PHÉP NĂM & TRỰC TĂNG CƯỜNG (TÁCH RIÊNG ĐỂ THỬ NGHIỆM) -->
+  <!-- TAB 11: SỔ PHÉP NĂM & LỊCH TĂNG CƯỜNG XUYÊN SUỐT -->
   <div id="tab-annual" class="tab-pane hr-mod" hidden>
     <div class="card">
       <div class="card-h">
         <div class="card-title-group">
           <div class="row center" style="gap:8px;flex-wrap:wrap">
-            <h2 style="margin:0">📊 11. Sổ Phép năm &amp; Lịch Tăng cường xuyên suốt</h2>
-            <span class="badge warn">Thử nghiệm tách riêng</span>
+            <h2 style="margin:0">📊 11. Sổ Phép năm &amp; Lịch Tăng cường</h2>
             <span class="pill" id="annualDriveSyncBadge" style="font-size:12px">☁️ Sẵn sàng đồng bộ Drive</span>
           </div>
-          <p class="muted small" style="margin:4px 0 0">Kho lưu riêng xuyên suốt các tháng/năm (không bị mất khi sang tháng mới ở Tab 2). Khi bấm <b>💾 Lưu &amp; Đồng bộ Drive</b>, sổ sẽ tự động lưu lên Google Drive và tải về tất cả thiết bị đang đăng nhập.</p>
+          <p class="muted small" style="margin:4px 0 0">Quản lý xuyên suốt mọi tháng/năm — nạp trực tiếp giấy nghỉ phép (<b>PDF/Word/Ảnh OCR lọc dấu đỏ</b>), tự cảnh báo thiếu quân số ca trực và đồng bộ Google Drive đa thiết bị.</p>
         </div>
         <div class="row center" style="gap:6px;flex-wrap:wrap">
           <select id="selAnnualYear" onchange="setAnnualYear(this.value)" aria-label="Chọn năm tổng kết" style="min-width:130px"></select>
-          <button type="button" class="btn teal" id="btnAnnualSaveSync" onclick="saveAndSyncAnnualLedgerToDrive()" title="Lưu Sổ Phép & Tăng cường lên Google Drive và tự động tải về các thiết bị đang đăng nhập">💾 Lưu &amp; Đồng bộ Drive</button>
-          <button type="button" class="btn sm" onclick="captureCurrentScheduleToAnnualLedger()">📌 Đối soát lịch App vào Sổ</button>
-          <button type="button" class="btn sm" onclick="syncAnnualLeavesToActiveSchedule()" title="Đẩy các đợt phép trong Sổ Năm thuộc kỳ lịch hiện tại sang Tab 2 & tự chia lại lịch trực">🔄 Đẩy Phép → Chia Lịch</button>
+          <button type="button" class="btn sm primary" onclick="document.getElementById('annualSlipFileInput')?.click()">📄 Nạp Giấy phép</button>
+          <button type="button" class="btn sm teal" onclick="document.getElementById('annualSlipCamInput')?.click()">📸 Chụp đơn phép</button>
+          <button type="button" class="btn sm teal" id="btnAnnualSaveSync" onclick="saveAndSyncAnnualLedgerToDrive()" title="Lưu Sổ Phép & Tăng cường lên Google Drive và tự động tải về các thiết bị đang đăng nhập">💾 Lưu &amp; Đồng bộ</button>
+          <button type="button" class="btn sm" onclick="captureCurrentScheduleToAnnualLedger()">📌 Đối soát lịch App</button>
+          <button type="button" class="btn sm" onclick="syncAnnualLeavesToActiveSchedule()" title="Đẩy các đợt phép trong Sổ Năm thuộc kỳ lịch hiện tại sang Tab 2 & tự chia lại lịch trực">🔄 Đẩy Phép → Lịch</button>
         </div>
       </div>
 
@@ -1769,6 +1779,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
       </div>
 
       <input type="file" id="annualSlipFileInput" accept=".pdf,.docx,.xlsx,.xls,.csv,.txt,image/*" multiple hidden onchange="if(this.files && this.files.length){importLeaveSlipToAnnualAndSchedule(this.files);this.value='';}" />
+      <input type="file" id="annualSlipCamInput" accept="image/*" capture="environment" hidden onchange="if(this.files && this.files.length){importLeaveSlipToAnnualAndSchedule(this.files);this.value='';}" />
       <input type="file" id="annualSchedFileInput" accept=".xlsx,.xls,.docx,.csv" hidden onchange="if(this.files && this.files[0]){importExternalScheduleToAnnualLedger(this.files[0]);this.value='';}" />
 
       <!-- Khung xem trước khi Up Giấy Nghỉ Phép -->
@@ -1800,9 +1811,9 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
 
       <!-- 3 Mục con gọn -->
       <div class="sync-subtabs" role="tablist" aria-label="Phân mục Sổ Tổng kết Năm">
-        <button type="button" id="annualSubBtn-leave" class="active" role="tab" aria-selected="true" onclick="switchAnnualSubTab('leave')">🏖️ Tổng kết Phép năm</button>
-        <button type="button" id="annualSubBtn-ot" role="tab" aria-selected="false" onclick="switchAnnualSubTab('ot')">⚡ Sổ Lịch Tăng cường xuyên suốt</button>
-        <button type="button" id="annualSubBtn-backup" role="tab" aria-selected="false" onclick="switchAnnualSubTab('backup')">💾 Đồng bộ &amp; Sao lưu riêng</button>
+        <button type="button" id="annualSubBtn-leave" class="active" role="tab" aria-selected="true" onclick="switchAnnualSubTab('leave')">🏖️ Phép năm<span class="hide-sm"> (Tổng kết)</span></button>
+        <button type="button" id="annualSubBtn-ot" role="tab" aria-selected="false" onclick="switchAnnualSubTab('ot')">⚡ Tăng cường<span class="hide-sm"> xuyên suốt</span></button>
+        <button type="button" id="annualSubBtn-backup" role="tab" aria-selected="false" onclick="switchAnnualSubTab('backup')">💾 Đồng bộ<span class="hide-sm"> &amp; Sao lưu</span></button>
       </div>
 
       <!-- Thanh tìm & lọc Tổ chung -->
@@ -1969,9 +1980,9 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
       <strong id="eqModalTitle">➕ Thêm thiết bị vào Kho CHKN</strong>
       <button type="button" class="btn sm ghost" onclick="closeEquipEditModal()">✕</button>
     </div>
-    <div class="cmd-modal-body" style="display:flex;flex-direction:column;gap:10px">
+    <div class="cmd-modal-body" style="display:flex;flex-direction:column;gap:9px;max-height:78vh;overflow-y:auto">
       <div class="field">
-        <label for="eqInpName">Tên thiết bị / Hạng mục</label>
+        <label for="eqInpName">Tên phương tiện / Thiết bị</label>
         <input type="text" id="eqInpName" placeholder="VD: Xe chữa cháy Rosenbauer Panther 6x6" />
       </div>
       <div class="grid-2" style="gap:8px">
@@ -1991,6 +2002,30 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
       </div>
       <div class="grid-3" style="gap:8px">
         <div class="field">
+          <label for="eqInpPlate">Biển số / Số hiệu</label>
+          <input type="text" id="eqInpPlate" placeholder="VD: 43A-001.23" />
+        </div>
+        <div class="field">
+          <label for="eqInpAsset">Mã TS / Serial</label>
+          <input type="text" id="eqInpAsset" placeholder="Số khung / Mã TS" />
+        </div>
+        <div class="field">
+          <label for="eqInpYear">Năm SX / SD</label>
+          <input type="text" id="eqInpYear" placeholder="VD: 2018" />
+        </div>
+      </div>
+      <div class="grid-2" style="gap:8px">
+        <div class="field">
+          <label for="eqInpBrand">Hãng / Model</label>
+          <input type="text" id="eqInpBrand" placeholder="VD: Rosenbauer Panther 6x6" />
+        </div>
+        <div class="field">
+          <label for="eqInpCap">Dung tích / Công suất</label>
+          <input type="text" id="eqInpCap" placeholder="VD: 12.500L nước · 970 m³" />
+        </div>
+      </div>
+      <div class="grid-3" style="gap:8px">
+        <div class="field">
           <label for="eqInpQty">Số lượng</label>
           <input type="number" id="eqInpQty" min="0" step="any" value="1" />
         </div>
@@ -1999,23 +2034,33 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
           <input type="text" id="eqInpUnit" placeholder="chiếc / bể / bình..." />
         </div>
         <div class="field">
-          <label for="eqInpExp">Hạn kiểm định</label>
+          <label for="eqInpStatus">Trạng thái</label>
+          <input type="text" id="eqInpStatus" placeholder="Sẵn sàng / Bảo dưỡng..." />
+        </div>
+      </div>
+      <div class="grid-2" style="gap:8px">
+        <div class="field">
+          <label for="eqInpExp">Hạn kiểm định / Đăng kiểm</label>
           <input type="text" id="eqInpExp" placeholder="DD/MM/YYYY" />
+        </div>
+        <div class="field">
+          <label for="eqInpIns">Hạn bảo hiểm (nếu có)</label>
+          <input type="text" id="eqInpIns" placeholder="DD/MM/YYYY" />
         </div>
       </div>
       <div class="field">
-        <label for="eqInpStatus">Trạng thái hoạt động</label>
-        <input type="text" id="eqInpStatus" placeholder="Sẵn sàng / Bảo dưỡng..." />
+        <label for="eqInpSpecs">Thông số chính kèm theo</label>
+        <textarea id="eqInpSpecs" rows="2" placeholder="VD: 5 bộ SCBA · 5 vòi 30m · 7 lăng nước..."></textarea>
       </div>
       <div class="field">
-        <label for="eqInpSpecs">Thông số chính (vắn tắt)</label>
-        <textarea id="eqInpSpecs" rows="2" placeholder="VD: Bồn nước 12.500L · Bọt 1.500L · Bơm 7.000L/p"></textarea>
+        <label for="eqInpNote">Ghi chú / Bảo dưỡng gần nhất</label>
+        <input type="text" id="eqInpNote" placeholder="VD: Thay dầu định kỳ 10/2026..." />
       </div>
       <div class="row center between" style="margin-top:6px;gap:8px;flex-wrap:wrap">
         <button type="button" class="btn sm danger" id="btnEqDelete" hidden onclick="deleteCurrentEquipItem()">🗑️ Xóa mục này</button>
         <div class="row center" style="gap:6px;margin-left:auto">
           <button type="button" class="btn sm ghost" onclick="closeEquipEditModal()">Hủy</button>
-          <button type="button" class="btn sm teal" onclick="saveEquipEditModal()">💾 Lưu thiết bị</button>
+          <button type="button" class="btn sm teal" onclick="saveEquipEditModal()">💾 Lưu</button>
         </div>
       </div>
     </div>
@@ -2468,43 +2513,39 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         </button>
       </div>
 
-      <div class="ms-sec-lbl">Phân hệ khác</div>
+      <div class="ms-sec-lbl">Quản trị nghiệp vụ</div>
       <div class="ms-grid-2">
         <button type="button" class="ms-tile" onclick="closeMobileMoreSheet();switchTab('hr')">
           <span class="ms-ico"><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg></span>
-          <span class="ms-t">1. Tổ trực &amp; Phép</span>
-        </button>
-        <button type="button" class="ms-tile" onclick="closeMobileMoreSheet();switchTab('exp')">
-          <span class="ms-ico"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg></span>
-          <span class="ms-t">4. Xuất biểu mẫu</span>
-        </button>
-        <button type="button" class="ms-tile" onclick="closeMobileMoreSheet();switchTab('ocr')">
-          <span class="ms-ico"><svg class="ico" aria-hidden="true"><use href="#i-scan"/></svg></span>
-          <span class="ms-t">6. Nạp QĐ (OCR)</span>
-        </button>
-        <button type="button" class="ms-tile" onclick="closeMobileMoreSheet();switchTab('batch')">
-          <span class="ms-ico"><svg class="ico" aria-hidden="true"><use href="#i-edit"/></svg></span>
-          <span class="ms-t">7. Nhập KQ tay</span>
-        </button>
-        <button type="button" class="ms-tile" onclick="closeMobileMoreSheet();switchTab('radar')">
-          <span class="ms-ico"><svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg></span>
-          <span class="ms-t">8. Hạn chứng chỉ</span>
-        </button>
-        <button type="button" class="ms-tile" onclick="closeMobileMoreSheet();switchTab('sync')">
-          <span class="ms-ico"><svg class="ico" aria-hidden="true"><use href="#i-cloud"/></svg></span>
-          <span class="ms-t">9. Lưu trữ &amp; Bảo mật</span>
-        </button>
-      </div>
-
-      <div class="ms-sec-lbl">Thử nghiệm tách riêng</div>
-      <div class="ms-grid-2">
-        <button type="button" class="ms-tile" onclick="closeMobileMoreSheet();switchTab('equip')">
-          <span class="ms-ico">🚒</span>
-          <span class="ms-t">10. Kho thiết bị</span>
+          <span class="ms-t">Tổ trực &amp; Phân tổ</span>
         </button>
         <button type="button" class="ms-tile" onclick="closeMobileMoreSheet();switchTab('annual')">
           <span class="ms-ico">📊</span>
-          <span class="ms-t">11. Phép &amp; TC năm</span>
+          <span class="ms-t">Phép &amp; TC năm</span>
+        </button>
+        <button type="button" class="ms-tile" onclick="closeMobileMoreSheet();switchTab('equip')">
+          <span class="ms-ico">🚒</span>
+          <span class="ms-t">Phương tiện &amp; TB</span>
+        </button>
+        <button type="button" class="ms-tile" onclick="closeMobileMoreSheet();switchTab('exp')">
+          <span class="ms-ico"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg></span>
+          <span class="ms-t">Xuất biểu mẫu</span>
+        </button>
+        <button type="button" class="ms-tile" onclick="closeMobileMoreSheet();switchTab('ocr')">
+          <span class="ms-ico"><svg class="ico" aria-hidden="true"><use href="#i-scan"/></svg></span>
+          <span class="ms-t">Quét QĐ (OCR)</span>
+        </button>
+        <button type="button" class="ms-tile" onclick="closeMobileMoreSheet();switchTab('batch')">
+          <span class="ms-ico"><svg class="ico" aria-hidden="true"><use href="#i-edit"/></svg></span>
+          <span class="ms-t">Nhập KQ tay</span>
+        </button>
+        <button type="button" class="ms-tile" onclick="closeMobileMoreSheet();switchTab('radar')">
+          <span class="ms-ico"><svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg></span>
+          <span class="ms-t">Hạn chứng chỉ</span>
+        </button>
+        <button type="button" class="ms-tile" onclick="closeMobileMoreSheet();switchTab('sync')">
+          <span class="ms-ico"><svg class="ico" aria-hidden="true"><use href="#i-cloud"/></svg></span>
+          <span class="ms-t">Cài đặt &amp; Bảo mật</span>
         </button>
       </div>
 

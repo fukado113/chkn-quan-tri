@@ -822,6 +822,80 @@
     padding: 8px 6px !important;
     letter-spacing: -0.01em;
   }
+
+  /* Tab 10 & Tab 11 — KPI gọn 2×2 & bảng Phương tiện dạng thẻ đọc 1 chạm (0 cuộn ngang) */
+  #tab-equip .kpi-card,
+  #tab-annual .kpi-card {
+    padding: 10px 10px !important;
+  }
+
+  #tab-equip .table-wrap {
+    overflow-x: hidden !important;
+  }
+
+  #tab-equip table.eq-cards-table,
+  #tab-equip table.eq-cards-table tbody {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  #tab-equip table.eq-cards-table thead {
+    display: none !important;
+  }
+
+  #tab-equip table.eq-cards-table tr.eq-row {
+    display: grid !important;
+    grid-template-columns: 1fr auto !important;
+    gap: 4px 8px !important;
+    padding: 10px 11px !important;
+    border: 1px solid var(--ln, #e2e8f0) !important;
+    border-radius: 12px !important;
+    background: var(--sf, #ffffff) !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+    box-sizing: border-box !important;
+  }
+
+  #tab-equip table.eq-cards-table tr.eq-row td {
+    display: block !important;
+    border: 0 !important;
+    padding: 0 !important;
+    white-space: normal !important;
+    word-break: break-word !important;
+    min-width: 0 !important;
+  }
+
+  #tab-equip table.eq-cards-table tr.eq-row td[data-label="Tên"] {
+    grid-column: 1 / -1 !important;
+    font-size: 13.5px !important;
+  }
+
+  #tab-equip table.eq-cards-table tr.eq-row td[data-label="Nhóm"] {
+    grid-column: 1 !important;
+    font-size: 12px !important;
+    color: var(--mu, #64748b) !important;
+  }
+
+  #tab-equip table.eq-cards-table tr.eq-row td[data-label="SL"] {
+    grid-column: 2 !important;
+    text-align: right !important;
+    font-size: 13px !important;
+  }
+
+  #tab-equip table.eq-cards-table tr.eq-row td[data-label="Thông số"] {
+    grid-column: 1 / -1 !important;
+    font-size: 12px !important;
+    color: var(--tx-2, #334155) !important;
+    padding-top: 3px !important;
+    border-top: 1px dashed var(--ln, #e2e8f0) !important;
+  }
+
+  #tab-equip table.eq-cards-table tr.eq-row td[data-label="Trạng thái"] {
+    grid-column: 1 / -1 !important;
+    padding-top: 2px !important;
+  }
 }
 
 @media (max-width: 420px) {

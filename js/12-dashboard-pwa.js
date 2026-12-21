@@ -183,13 +183,18 @@ function renderDashboardTab() {
       </div>${noteBar}`;
     }
   } else {
-    if (elToday) elToday.textContent = 'Chưa có lịch';
-    if (elTodaySub) elTodaySub.textContent = `Tổng ${Object.keys(state.schedDays || {}).length} ngày đã lập`;
+    const schedKeys = Object.keys(state.schedDays || {}).sort();
+    const hasAnySched = schedKeys.length > 0;
+    const rangeHint = hasAnySched
+      ? `Đang có ${schedKeys.length} ngày (${fmtDM(schedKeys[0])}–${fmtDM(schedKeys[schedKeys.length - 1])})`
+      : 'Tổng 0 ngày đã lập';
+    if (elToday) elToday.textContent = hasAnySched ? `${schedKeys.length} ngày` : 'Chưa có lịch';
+    if (elTodaySub) elTodaySub.textContent = rangeHint;
     if (bodyEl) {
       bodyEl.innerHTML = `<div class="empty-state">
         <div class="empty-state-ico"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-calendar"/></svg></div>
         <div class="empty-state-title">Chưa có lịch trực ngày hôm nay (${fmtDMY(todayIso)})</div>
-        <div class="empty-state-desc">Khởi tạo lịch trực 4 Tổ hoặc nạp nhanh Đội mẫu 37 người để theo dõi quân số trực Ca Ngày, Ca Đêm và Ra ca ngay tại đây.</div>
+        <div class="empty-state-desc">${hasAnySched ? `Lịch đang mở: <b>${fmtDMY(schedKeys[0])} – ${fmtDMY(schedKeys[schedKeys.length - 1])}</b>. Bấm nút bên dưới để xem hoặc tạo lịch tháng hiện tại.` : 'Khởi tạo lịch trực 4 Tổ hoặc nạp nhanh Đội mẫu 37 người để theo dõi quân số trực Ca Ngày, Ca Đêm và Ra ca ngay tại đây.'}</div>
         <div class="empty-state-act">
           <button type="button" class="btn primary sm" onclick="switchTab('sched')">Mở Lịch trực 4 Tổ</button>
           ${!state.staff.length ? `<button type="button" class="btn sm" onclick="loadSampleCHKN();showToast('Đã nạp Đội mẫu CHKN (37 nhân sự) & tạo lịch trực')">Nạp đội mẫu (37 người)</button>` : ''}
@@ -579,8 +584,8 @@ async function triggerPwaInstall() {
   const btn = document.getElementById('btnInstallPwa');
   if (btn) btn.hidden = true;
 }
-const APP_VERSION = '3.5.9';
-const APP_BUILD = '2026-12-21.3';
+const APP_VERSION = '3.6.0';
+const APP_BUILD = '2026-12-21.4';
 const PWA_INDEX_SIG_KEY = 'chkn_pwa_index_sig_v1';
 const isHttpHosted = typeof location !== 'undefined' && /^https?:/i.test(location.protocol || '');
 let swRegistration = null;

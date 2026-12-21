@@ -238,4 +238,24 @@ assert.equal(m02bSlips[0].team, 2);
 assert.equal(m02bSlips[0].from, '2026-11-08', 'Ngày bắt đầu phải là 08/11/2026');
 assert.equal(m02bSlips[0].to, '2026-11-12', 'Ngày kết thúc phải là 12/11/2026 (không được hụt về 08/11)');
 
-console.log('✅ Tất cả 9/9 kịch bản kiểm thử Sổ Năm + Mẫu M02b + Đối soát Lịch thay đổi liên tục + Đồng bộ Drive (Tab 11) đều ĐẠT!');
+// 10. Kiểm thử cảnh báo thiếu quân số ngay khi duyệt Giấy nghỉ phép & dùng OCR 4 lớp js/23
+sandbox.state.schedDays = {
+  '2026-11-08': {
+    iso: '2026-11-08',
+    shifts: [{ idx: 0, name: 'Ngày', team: 1, minH: 9 }] // Tổ 2 = index 1
+  }
+};
+const shWarn = sandbox.checkShiftShortageForLeaveSlip(m02bSlips[0]);
+assert.equal(shWarn.level, 'warn', 'Phải cảnh báo thiếu quân số khi quân số còn lại < minH');
+assert.ok(shWarn.text.includes('08/11'), 'Cảnh báo phải nêu rõ ngày trùng ca trực');
+
+let hardenedCalled = false;
+sandbox.runHardenedOcrForFile = async () => {
+  hardenedCalled = true;
+  return { ok: true, text: 'Họ và tên: Lê Ngọc Châu\nTừ 10/11/2026 đến 11/11/2026' };
+};
+const slipTxt = await sandbox.extractTextFromAnySlipFile({ name: 'don_phep.jpg', type: 'image/jpeg' });
+assert.equal(hardenedCalled, true, 'Ảnh giấy phép phải ưu tiên đi qua runHardenedOcrForFile (Google Drive OCR + lọc dấu đỏ)');
+assert.ok(slipTxt.includes('Lê Ngọc Châu'));
+
+console.log('✅ Tất cả 10/10 kịch bản kiểm thử Sổ Năm + Mẫu M02b + Cảnh báo quân số + OCR 4 lớp (Tab 11) đều ĐẠT!');

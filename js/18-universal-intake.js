@@ -233,12 +233,15 @@ function classifyIntakeDocument(info) {
   }
 
   // --- Thiết bị / Phương tiện PCCC (Tab 10) ---
-  if (/\b(thiet bi|phuong tien|pccc|cnch|xe chua chay|qd 238|nd 105|phu luc ttb)\b/.test(fnNorm)) {
-    addScore('equipment', 50, 'Tên file Thiết bị / Phương tiện PCCC');
+  if (/\b(thiet bi|phuong tien|pccc|cnch|xe chua chay|dang kiem|kiem dinh|qd 238|nd 105|phu luc ttb|thong ke pt)\b/.test(fnNorm)) {
+    addScore('equipment', 50, 'Tên file Phương tiện / Thiết bị / Kiểm định PCCC');
   }
-  const eqWords = ['xe chua chay', 'rosenbauer', 'panther', 'lang phun', 'voi chua chay', 'may bom', 'binh bot', 'scba', 'mat na phong doc', 'may cat', 'may phat dien', 'thang chua chay', 'phuong tien pccc'];
+  const eqWords = ['xe chua chay', 'rosenbauer', 'panther', 'titan', 'oshkosh', 'dang kiem', 'kiem dinh', 'bao hiem xe', 'bien so', 'lang phun', 'voi chua chay', 'may bom', 'binh bot', 'binh co2', 'scba', 'mat na phong doc', 'may cat', 'may phat dien', 'thang chua chay', 'be nuoc', 'tru nuoc', 'phuong tien pccc'];
   const eqHits = eqWords.filter(w => combined.includes(w)).length;
   if (eqHits >= 2) addScore('equipment', 35 + eqHits * 12, `Phát hiện ${eqHits} từ khóa phương tiện / thiết bị PCCC`);
+  if (/\b\d{2}[a-z]{1,2}[-\s]?\d{3}(?:\.\d{2})?\b/.test(textNorm) && /(dang kiem|xe|kiem dinh|chua chay|bao hiem)/.test(combined)) {
+    addScore('equipment', 35, 'Có biển số xe & thông tin đăng kiểm/kiểm định');
+  }
 
   // PDF scan không có lớp chữ -> mặc định Quét OCR Quyết định (Tab 6)
   if (ext === 'pdf' && textNorm.length < 25 && Math.max(...Object.values(scores)) < 35) {
@@ -427,9 +430,10 @@ async function inspectFileForIntake(file) {
             mimeType: 'image/jpeg',
             base64: p1Url.split(',')[1] || ''
           });
-          if (r1 && r1.ok && r1.text) {
-            page1OcrText = String(r1.text);
-            textSample = page1OcrText.slice(0, 12000);
+          if (r1 && r1.ok && (r1.text || (Array.isArray(r1.tables) && r1.tables.length))) {
+            page1OcrText = String(r1.text || '');
+            if (Array.isArray(r1.tables) && r1.tables.length) preOcrTables = r1.tables;
+            textSample = (page1OcrText || JSON.stringify(preOcrTables)).slice(0, 12000);
             usedPreOcr = true;
           }
         }
@@ -936,15 +940,18 @@ async function executeUniversalIntakeQueue() {
       targetTab = 'search';
     }
 
-    // 5. Thiết bị / Phương tiện PCCC (Tab 10 — tái sử dụng preOcrText nếu có)
+    // 5. Thiết bị / Phương tiện PCCC (Tab 10 — truyền nguyên file + preOcrTables + preOcrText không mất cột bảng)
     if (byType.has('equipment')) {
       const items = byType.get('equipment');
-      const files = items.map(it => it.preOcrText ? uiMakeVirtualTextFile(it.name, it.preOcrText) : it.file);
+      const files = items.map(it => it.file);
+      const preParsedList = items.map(it => (it.preOcrText || it.page1OcrText || (it.preOcrTables && it.preOcrTables.length))
+        ? { text: it.preOcrText || it.page1OcrText || '', tables: it.preOcrTables || [] }
+        : null);
       if (typeof switchTab === 'function') switchTab('equip');
       if (typeof handleEquipFilesSelected === 'function') {
-        await handleEquipFilesSelected(files);
+        await handleEquipFilesSelected(files, preParsedList);
       }
-      summaryLogs.push(`🚒 Nạp ${files.length} tệp Thiết bị PCCC (Tab 10)`);
+      summaryLogs.push(`🚒 Quét & nạp ${files.length} tệp Phương tiện / Thiết bị PCCC (Tab 10)`);
       targetTab = 'equip';
     }
 
@@ -1197,15 +1204,18 @@ async function executeUniversalIntakeQueue() {
       }
     }
 
-    // 7. Đơn / Giấy nghỉ phép (Tab 11 -> tự nhận Tổ + liên kết chia lịch Tab 2, tái sử dụng preOcrText nếu có)
+    // 7. Đơn / Giấy nghỉ phép (Tab 11 -> tự nhận Tổ + cảnh báo thiếu quân số + liên kết chia lịch Tab 2)
     if (byType.has('leave_slip')) {
       const items = byType.get('leave_slip');
-      const files = items.map(it => it.preOcrText ? uiMakeVirtualTextFile(it.name, it.preOcrText) : it.file);
+      const files = items.map(it => it.file);
+      const preParsedList = items.map(it => (it.preOcrText || it.page1OcrText)
+        ? { text: it.preOcrText || it.page1OcrText || '' }
+        : null);
       if (typeof switchTab === 'function') switchTab('annual');
       if (typeof importLeaveSlipToAnnualAndSchedule === 'function') {
-        await importLeaveSlipToAnnualAndSchedule(files);
+        await importLeaveSlipToAnnualAndSchedule(files, preParsedList);
       }
-      summaryLogs.push(`📄 Đọc ${files.length} Giấy nghỉ phép -> nhận diện Tổ & liên kết chia lịch (Tab 11)`);
+      summaryLogs.push(`📄 Đọc ${files.length} Giấy nghỉ phép -> nhận diện Tổ & kiểm tra ca trực (Tab 11)`);
       targetTab = 'annual';
     }
 
@@ -1283,6 +1293,9 @@ function renderDashActionStrip() {
   const inboxCount = (typeof pendingInboxItems !== 'undefined' && Array.isArray(pendingInboxItems)) ? pendingInboxItems.length : 0;
   const schedChanged = typeof hasActiveScheduleChangedSinceAnnualCapture === 'function' && hasActiveScheduleChangedSinceAnnualCapture();
   const annualDirty = typeof annualDriveDirty !== 'undefined' && !!annualDriveDirty;
+  const eqAlerts = (typeof getEquipAlertSummary === 'function')
+    ? getEquipAlertSummary()
+    : { total: 0, expired: 0, soon: 0 };
 
   host.innerHTML = `
     <div class="dash-action-strip-in">
@@ -1290,6 +1303,9 @@ function renderDashActionStrip() {
         <span class="dash-action-lbl small">⚡ Cần lưu ý:</span>
         <button type="button" class="btn sm ${expiringCount ? 'danger' : 'ghost'}" onclick="switchTab('radar')" title="Xem danh sách chứng chỉ sắp hoặc đã hết hạn">
           ${expiringCount ? `🔴 ${expiringCount} CC sắp/hết hạn` : '🟢 Chứng chỉ ổn định'}
+        </button>
+        <button type="button" class="btn sm ${eqAlerts.expired ? 'danger' : (eqAlerts.soon ? 'warn' : 'ghost')}" onclick="switchTab('equip');if(typeof setEquipAlertFilter==='function')setEquipAlertFilter(${eqAlerts.total ? "'warn'" : "'all'"});" title="Xem hạn đăng kiểm, kiểm định và bảo hiểm phương tiện/thiết bị">
+          ${eqAlerts.total ? `🚒 ${eqAlerts.total} PT/TB sắp/quá hạn` : '🚒 PT &amp; TB ổn định'}
         </button>
         <button type="button" class="btn sm ${inboxCount ? 'primary' : 'ghost'}" onclick="openInboxModal()" title="Mở Hộp thư Quyết định trên Google Drive">
           📥 Hộp thư Drive${inboxCount ? ` (${inboxCount})` : ''}

@@ -825,8 +825,11 @@ function parseLeaveSlipText(rawText, sourceName = '') {
   }));
 }
 
-async function extractTextFromAnySlipFile(file) {
-  const lower = String(file.name || '').toLowerCase();
+async function extractTextFromAnySlipFile(file, preParsed = null) {
+  if (preParsed && String(preParsed.text || '').trim().length >= 8) {
+    return String(preParsed.text);
+  }
+  const lower = String((file && file.name) || '').toLowerCase();
   if (lower.endsWith('.docx')) {
     const JSZipLib = typeof ensureLib === 'function' ? await ensureLib('JSZip') : window.JSZip;
     if (!JSZipLib) throw new Error('Chưa tải được thư viện đọc Word (JSZip).');
@@ -854,21 +857,42 @@ async function extractTextFromAnySlipFile(file) {
       const tc = await page.getTextContent();
       txt += tc.items.map(it => it.str || '').join(' ') + '\n';
     }
-    if (txt.trim().length < 20 && typeof ensureLib === 'function') {
-      const Tess = await ensureLib('Tesseract');
-      if (Tess) {
-        const page = await pdf.getPage(1);
-        const vp = page.getViewport({ scale: 2 });
+    if (txt.replace(/\s+/g, '').length < 25 && typeof document !== 'undefined') {
+      const ocrTexts = [];
+      const useDrive = typeof uiCanUseGoogleDriveOcr === 'function' && uiCanUseGoogleDriveOcr() && typeof ocrCallDriveImageTemp === 'function';
+      for (let p = 1; p <= Math.min(pdf.numPages || 1, 2); p++) {
+        const page = await pdf.getPage(p);
+        const vp = page.getViewport({ scale: 1.8 });
         const cvs = document.createElement('canvas');
         cvs.width = vp.width; cvs.height = vp.height;
         await page.render({ canvasContext: cvs.getContext('2d'), viewport: vp }).promise;
-        const r = await Tess.recognize(cvs, 'vie');
-        txt = (r && r.data && r.data.text) ? r.data.text : txt;
+        const enhanced = typeof enhanceCanvasForOcr === 'function' ? enhanceCanvasForOcr(cvs) : cvs;
+        let got = '';
+        if (useDrive) {
+          try {
+            const dr = await ocrCallDriveImageTemp(enhanced, `${file.name}_p${p}.jpg`);
+            if (dr && dr.ok && dr.text) got = dr.text;
+          } catch (_) {}
+        }
+        if (!got && typeof ensureLib === 'function') {
+          const Tess = await ensureLib('Tesseract');
+          if (Tess) {
+            const r = await Tess.recognize(enhanced, 'vie');
+            got = (r && r.data && r.data.text) ? r.data.text : '';
+          }
+        }
+        if (got) ocrTexts.push(got);
       }
+      if (ocrTexts.length) txt = ocrTexts.join('\n');
     }
     return txt;
   }
-  if (/\.(png|jpe?g|webp|bmp)$/i.test(lower)) {
+  if (/\.(png|jpe?g|webp|bmp)$/i.test(lower) || (file && file.type && file.type.startsWith('image/'))) {
+    // Ưu tiên OCR 4 lớp (lọc dấu đỏ + tăng tương phản + Google Drive OCR v2.6 -> fallback Tesseract offline)
+    if (typeof runHardenedOcrForFile === 'function') {
+      const hRes = await runHardenedOcrForFile(file);
+      if (hRes && hRes.text) return String(hRes.text);
+    }
     const Tess = typeof ensureLib === 'function' ? await ensureLib('Tesseract') : window.Tesseract;
     if (!Tess) throw new Error('Chưa tải được bộ OCR ảnh (Tesseract).');
     const r = await Tess.recognize(file, 'vie');
@@ -877,19 +901,82 @@ async function extractTextFromAnySlipFile(file) {
   return file.text();
 }
 
-async function importLeaveSlipToAnnualAndSchedule(fileList) {
+function checkShiftShortageForLeaveSlip(slip) {
+  if (!slip || !slip.pid || !slip.from || !slip.to) return { level: 'none', text: '' };
+  if (typeof state === 'undefined' || !state.schedDays || typeof state.schedDays !== 'object') {
+    return { level: 'none', text: '' };
+  }
+  const staff = Array.isArray(state.staff) ? state.staff.find(p => String(p.id) === String(slip.pid)) : null;
+  if (!staff || !staff.team || staff.team === 5) {
+    return { level: 'ok', text: 'Khối HC (không ảnh hưởng ca)' };
+  }
+  const dates = anExpandDates(slip.from, slip.to);
+  const warnings = [];
+  let matchedDays = 0;
+
+  for (const iso of dates) {
+    const dayRec = state.schedDays[iso];
+    if (!dayRec || !Array.isArray(dayRec.shifts)) continue;
+    for (const sh of dayRec.shifts) {
+      if (Number(sh.team) !== Number(staff.team) - 1) continue;
+      matchedDays++;
+      const minH = Number(sh.minH) || (state.config && Number(state.config.minH)) || 9;
+      if (typeof getEffectiveShiftRoster === 'function') {
+        try {
+          const eff = getEffectiveShiftRoster(dayRec, sh.idx);
+          const alreadyAbsent = eff.absentMap && eff.absentMap.has(staff.id);
+          const remain = alreadyAbsent ? eff.presentCount : (eff.presentCount - 1);
+          if (remain < minH) {
+            warnings.push(`${anFmtDM(iso)} Ca ${sh.name || (sh.idx === 0 ? 'Ngày' : 'Đêm')}: còn ${remain}/${minH}`);
+          }
+        } catch (_) {}
+      } else {
+        const teamCount = state.staff.filter(p => p.active !== false && Number(p.team) === Number(staff.team)).length;
+        if (teamCount - 1 < minH) {
+          warnings.push(`${anFmtDM(iso)} Ca ${sh.name || (sh.idx === 0 ? 'Ngày' : 'Đêm')}: còn ${teamCount - 1}/${minH}`);
+        }
+      }
+    }
+  }
+
+  if (warnings.length) {
+    return { level: 'warn', text: `⚠️ Thiếu quân số: ${warnings.slice(0, 2).join(', ')}${warnings.length > 2 ? ` (+${warnings.length - 2})` : ''}` };
+  }
+  if (matchedDays > 0) {
+    return { level: 'ok', text: `✅ Trùng ${matchedDays} ca (đủ người)` };
+  }
+  return { level: 'info', text: 'Chưa có lịch trực kỳ này' };
+}
+
+function updatePendingSlipStaff(idx, pidVal) {
+  const s = annualPendingSlips[idx];
+  if (!s) return;
+  const staff = (typeof state !== 'undefined' && Array.isArray(state.staff))
+    ? state.staff.find(p => String(p.id) === String(pidVal))
+    : null;
+  if (!staff) return;
+  s.pid = staff.id;
+  s.mnv = staff.code || '';
+  s.name = staff.name;
+  s.team = staff.team || 0;
+  renderAnnualSlipPreview();
+}
+
+async function importLeaveSlipToAnnualAndSchedule(fileList, preParsedList = null) {
   const files = Array.from(fileList || []);
   if (!files.length) return;
   const box = document.getElementById('annualSlipPreviewBox');
   if (box) {
     box.hidden = false;
-    box.innerHTML = '<div class="msg info small">⏳ Đang đọc giấy nghỉ phép &amp; tự nhận diện nhân sự, Tổ trực, ngày nghỉ…</div>';
+    box.innerHTML = `<div class="msg info small">⏳ Đang quét <b>${files.length} giấy nghỉ phép</b> (ưu tiên Google Drive OCR + lọc dấu đỏ), tự nhận diện Tổ &amp; kiểm tra thiếu quân số ca trực…</div>`;
   }
   const found = [];
   const errors = [];
-  for (const f of files) {
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    const pre = Array.isArray(preParsedList) ? preParsedList[i] : null;
     try {
-      const txt = await extractTextFromAnySlipFile(f);
+      const txt = await extractTextFromAnySlipFile(f, pre);
       const slips = parseLeaveSlipText(txt, f.name);
       found.push(...slips);
     } catch (err) {
@@ -909,13 +996,27 @@ function renderAnnualSlipPreview(errors = []) {
     return;
   }
 
+  const activeStaff = (typeof state !== 'undefined' && Array.isArray(state.staff))
+    ? state.staff.filter(p => p && p.active !== false)
+    : [];
+
   const rowsHtml = annualPendingSlips.map((s, i) => {
     const teamLbl = s.team === 5 ? 'Hành chính' : (s.team ? `Tổ ${s.team}` : 'Chưa phân tổ');
     const daysCnt = anExpandDates(s.from, s.to).length;
+    const shortage = checkShiftShortageForLeaveSlip(s);
+    const staffOpts = activeStaff.length
+      ? activeStaff.map(p => `<option value="${esc(p.id)}" ${String(p.id) === String(s.pid) ? 'selected' : ''}>${esc(p.name)} (${p.team === 5 ? 'HC' : 'Tổ ' + (p.team || '?')})</option>`).join('')
+      : `<option value="${esc(s.pid)}">${esc(s.name)}</option>`;
+    const warnHtml = shortage.text
+      ? `<div class="small" style="margin-top:3px;color:${shortage.level === 'warn' ? 'var(--bad)' : (shortage.level === 'ok' ? 'var(--ok)' : 'var(--mu)')};font-weight:${shortage.level === 'warn' ? '700' : '500'}">${esc(shortage.text)}</div>`
+      : '';
     return `
       <tr>
         <td style="text-align:center"><input type="checkbox" ${s.checked ? 'checked' : ''} onchange="annualPendingSlips[${i}].checked=this.checked" /></td>
-        <td><b>${esc(s.name)}</b><div class="small muted">${esc(s.mnv)}</div></td>
+        <td>
+          <select style="min-width:155px;font-weight:600" onchange="updatePendingSlipStaff(${i}, this.value)">${staffOpts}</select>
+          ${warnHtml}
+        </td>
         <td style="white-space:nowrap"><span class="pill teal">${esc(teamLbl)}</span></td>
         <td>
           <select onchange="annualPendingSlips[${i}].code=this.value" style="min-width:68px">
@@ -933,20 +1034,21 @@ function renderAnnualSlipPreview(errors = []) {
   box.innerHTML = `
     <div class="panel-band" style="border:1px solid var(--teal);margin-top:10px">
       <div class="row center between" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
-        <b>📄 Đã nhận diện ${annualPendingSlips.length} đơn nghỉ phép &amp; tự khớp Tổ trực:</b>
+        <b>📄 Đã nhận diện ${annualPendingSlips.length} đơn nghỉ phép &amp; tự đối chiếu ca trực:</b>
         <div class="row center" style="gap:6px;flex-wrap:wrap">
           <button type="button" class="btn sm" onclick="commitAnnualSlips(false)">✅ Chỉ lưu vào Sổ Phép Năm</button>
-          <button type="button" class="btn sm teal" onclick="commitAnnualSlips(true)">⚡ Lưu Sổ Năm + Tự động Chia Lịch trực luôn</button>
+          <button type="button" class="btn sm teal" onclick="commitAnnualSlips(true)">⚡ Lưu Sổ + Chia lại Lịch trực &amp; TC</button>
           <button type="button" class="btn sm ghost" onclick="clearAnnualSlipPreview()">✕ Hủy</button>
         </div>
       </div>
+      ${errors.length ? `<div class="msg warn small" style="margin-bottom:8px">⚠️ ${esc(errors.join(' · '))}</div>` : ''}
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
               <th style="width:36px">Chọn</th>
-              <th>Nhân sự Đội CHKN</th>
-              <th>Tổ (Tự nhận diện)</th>
+              <th>Nhân sự &amp; Cảnh báo ca trực</th>
+              <th>Tổ</th>
               <th>Loại</th>
               <th>Từ ngày</th>
               <th>Đến ngày</th>
@@ -1777,7 +1879,7 @@ function renderAnnualTab() {
   const lvBody = document.getElementById('annualLeaveTableBody');
   if (lvBody) {
     if (!filteredRows.length) {
-      lvBody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:20px" class="muted small">Chưa có dữ liệu Phép ${scopeText}. Hãy bấm <b>📌 Chốt lịch App vào Sổ</b> hoặc <b>📄 Up Giấy Phép</b>!</td></tr>`;
+      lvBody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:20px" class="muted small">Chưa có dữ liệu Phép ${scopeText}. Hãy bấm <b>📌 Đối soát lịch App</b> hoặc <b>📄 Nạp Giấy phép</b>!</td></tr>`;
     } else {
       lvBody.innerHTML = filteredRows.map(r => {
         const teamLbl = r.team === 5 ? 'HC' : (r.team ? `Tổ ${r.team}` : '—');

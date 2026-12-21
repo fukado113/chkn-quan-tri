@@ -101,7 +101,10 @@ function computeEquipVaultCanonicalStr(snap) {
   if (!items.length) return '';
   try {
     return JSON.stringify(items.map(it => [
-      it.id || '', it.category || '', it.name || '', it.qty || '', it.status || '', it.spec || '', it.note || ''
+      it.id || '', it.category || '', it.name || '', it.plateNo || '', it.assetCode || '',
+      it.brandModel || '', it.capacity || '', it.year || '', it.qty || '', it.unit || '',
+      it.location || '', it.expiry || '', it.insuranceExpiry || '',
+      it.statusText || it.status || '', it.specsShort || it.spec || '', it.note || ''
     ]));
   } catch (_) {
     return '';
@@ -133,6 +136,9 @@ function applyEquipVaultSyncSnapshot(remoteSnap) {
     if (typeof renderEquipTab === 'function') {
       try { renderEquipTab(); } catch (_) {}
     }
+    if (typeof renderDashActionStrip === 'function') {
+      try { renderDashActionStrip(); } catch (_) {}
+    }
     return true;
   } catch (_) {
     return false;
@@ -158,7 +164,9 @@ function collectSixGroupCounts() {
   try {
     const stKey = typeof STORAGE_KEY === 'string' ? STORAGE_KEY : 'chkn_sched_state_v1';
     const st = typeof state !== 'undefined' && state ? state : JSON.parse(localStorage.getItem(stKey) || '{}');
-    if (st && st.schedule && typeof st.schedule === 'object') {
+    if (st && st.schedDays && typeof st.schedDays === 'object') {
+      schedDays = Object.keys(st.schedDays).length;
+    } else if (st && st.schedule && typeof st.schedule === 'object') {
       schedDays = Object.keys(st.schedule).length;
     }
     if (!staffCount && st && Array.isArray(st.staff)) {
@@ -183,12 +191,17 @@ function collectSixGroupCounts() {
     const rawAn = localStorage.getItem(SYNC_GUARD_ANNUAL_KEY);
     if (rawAn) {
       const an = JSON.parse(rawAn);
-      const yrs = an && an.years && typeof an.years === 'object' ? Object.values(an.years) : [];
-      yrs.forEach(y => {
-        if (!y) return;
-        if (Array.isArray(y.leaves)) annualCount += y.leaves.length;
-        if (Array.isArray(y.otLog)) annualCount += y.otLog.length;
-      });
+      if (an && (Array.isArray(an.leaveEntries) || Array.isArray(an.otEntries))) {
+        annualCount += (Array.isArray(an.leaveEntries) ? an.leaveEntries.length : 0);
+        annualCount += (Array.isArray(an.otEntries) ? an.otEntries.length : 0);
+      } else {
+        const yrs = an && an.years && typeof an.years === 'object' ? Object.values(an.years) : [];
+        yrs.forEach(y => {
+          if (!y) return;
+          if (Array.isArray(y.leaves)) annualCount += y.leaves.length;
+          if (Array.isArray(y.otLog)) annualCount += y.otLog.length;
+        });
+      }
     }
   } catch (_) {}
 

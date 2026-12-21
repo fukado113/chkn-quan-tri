@@ -1,21 +1,17 @@
 const LIB_SOURCES = {
   XLSX: [
-    'xlsx.full.min.js',
-    'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js',
-    'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'
+    'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
+    'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js'
   ],
   JSZip: [
-    'jszip.min.js',
     'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js',
     'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js'
   ],
   pdfjsLib: [
-    'pdf.min.js',
     'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
     'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js'
   ],
   Tesseract: [
-    'tesseract.min.js',
     'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js',
     'https://unpkg.com/tesseract.js@5/dist/tesseract.min.js'
   ]
@@ -52,9 +48,7 @@ async function ensureLib(globalName) {
     try {
       await loadScriptTag(url);
       if (globalName === 'pdfjsLib' && window.pdfjsLib) {
-        if (!url.startsWith('http')) {
-          window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdf.worker.min.js';
-        } else if (url.includes('jsdelivr.net')) {
+        if (url.includes('jsdelivr.net')) {
           window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
         } else {
           window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -67,7 +61,8 @@ async function ensureLib(globalName) {
 }
 
 window.addEventListener('DOMContentLoaded', () => {
-  ['XLSX', 'JSZip', 'pdfjsLib', 'Tesseract'].forEach(name => ensureLib(name));
+  // Chỉ nạp trước XLSX (nếu chưa có từ head) & giữ JSZip/pdfjsLib/Tesseract tải theo nhu cầu để mở app nhanh và tránh 404
+  if (!window.XLSX) ensureLib('XLSX');
 });
 
 const BASE_COLUMNS = [
