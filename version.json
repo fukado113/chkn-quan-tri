@@ -1,5 +1,5 @@
 {
-  "version": "3.5.6",
-  "build": "2026-12-11.1",
-  "notes": "Sửa lỗi xuất Excel danh sách lọc đào tạo ở Tab 8 và hỗ trợ nhãn màu Còn hạn"
+  "version": "3.5.7",
+  "build": "2026-12-21.1",
+  "notes": "Tối ưu bố cục di động: header 1 hàng, sửa menu 3 chấm, phân nhóm Sheet Thêm, sửa vỡ chữ Tab 2/5/8 và lỗi đếm CC quá hạn trên Tab 0"
 }

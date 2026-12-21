@@ -1269,13 +1269,12 @@ function renderDashActionStrip() {
 
   let expiringCount = 0;
   try {
-    if (typeof records !== 'undefined' && Array.isArray(records) && typeof evaluateExpiry === 'function') {
-      const warnDays = (typeof state !== 'undefined' && state.config && Number(state.config.warnDays)) || 30;
+    if (typeof records !== 'undefined' && Array.isArray(records) && typeof evaluateTrainingItem === 'function') {
       for (const r of records) {
-        const subs = r && r.subjects ? Object.values(r.subjects) : [];
-        for (const sub of subs) {
-          const st = evaluateExpiry(sub, warnDays);
-          if (st && (st.status === 'expired' || st.status === 'soon')) expiringCount++;
+        const list = (r && Array.isArray(r.trainings)) ? r.trainings : [];
+        for (const item of list) {
+          const ev = evaluateTrainingItem(item);
+          if (ev && (ev.status === 'expired' || ev.status === 'soon')) expiringCount++;
         }
       }
     }
@@ -1286,20 +1285,20 @@ function renderDashActionStrip() {
   const annualDirty = typeof annualDriveDirty !== 'undefined' && !!annualDriveDirty;
 
   host.innerHTML = `
-    <div class="row center between" style="gap:8px;flex-wrap:wrap">
-      <div class="row center" style="gap:6px;flex-wrap:wrap">
-        <span class="small" style="font-weight:700">⚡ Việc cần làm ngay:</span>
+    <div class="dash-action-strip-in">
+      <div class="dash-action-chips">
+        <span class="dash-action-lbl small">⚡ Cần lưu ý:</span>
         <button type="button" class="btn sm ${expiringCount ? 'danger' : 'ghost'}" onclick="switchTab('radar')" title="Xem danh sách chứng chỉ sắp hoặc đã hết hạn">
-          ${expiringCount ? `🔴 ${expiringCount} chứng chỉ sắp/hết hạn` : '🟢 Chứng chỉ đang ổn định'}
+          ${expiringCount ? `🔴 ${expiringCount} CC sắp/hết hạn` : '🟢 Chứng chỉ ổn định'}
         </button>
         <button type="button" class="btn sm ${inboxCount ? 'primary' : 'ghost'}" onclick="openInboxModal()" title="Mở Hộp thư Quyết định trên Google Drive">
-          📥 Hộp thư Drive${inboxCount ? ` (${inboxCount} mới)` : ''}
+          📥 Hộp thư Drive${inboxCount ? ` (${inboxCount})` : ''}
         </button>
         <button type="button" class="btn sm ${(schedChanged || annualDirty) ? 'teal' : 'ghost'}" onclick="switchTab('annual')" title="Mở Sổ Phép & Tăng cường xuyên suốt">
-          ${schedChanged ? '⚡ Lịch trực vừa đổi — Đối soát Sổ' : (annualDirty ? '🟡 Sổ Năm chưa nhấn Lưu Drive' : '☁️ Sổ Phép/TC đã khớp')}
+          ${schedChanged ? '⚡ Đối soát Sổ Năm' : (annualDirty ? '🟡 Sổ Năm chưa lưu' : '☁️ Sổ Năm đã khớp')}
         </button>
       </div>
-      <button type="button" class="btn sm primary" onclick="openUniversalIntakeModal()" title="Nạp 1 hoặc nhiều file bất kỳ">
+      <button type="button" class="btn sm primary dash-action-upload-pc" onclick="openUniversalIntakeModal()" title="Nạp 1 hoặc nhiều file bất kỳ">
         📥 Nạp mọi file (1 nút)
       </button>
     </div>

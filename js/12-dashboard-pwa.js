@@ -579,8 +579,8 @@ async function triggerPwaInstall() {
   const btn = document.getElementById('btnInstallPwa');
   if (btn) btn.hidden = true;
 }
-const APP_VERSION = '3.5.6';
-const APP_BUILD = '2026-12-11.1';
+const APP_VERSION = '3.5.7';
+const APP_BUILD = '2026-12-21.1';
 const PWA_INDEX_SIG_KEY = 'chkn_pwa_index_sig_v1';
 const isHttpHosted = typeof location !== 'undefined' && /^https?:/i.test(location.protocol || '');
 let swRegistration = null;
@@ -944,3 +944,15 @@ loadFromDB().then(() => {
   });
 })();
 
+/* Tự thu gọn Bản đồ nhiệt 37×12 trên điện thoại khi mới mở để Tab 0 gọn gàng */
+(function autoCollapseHeavyMobileFolds(){
+  if (typeof window === 'undefined') return;
+  const apply = () => {
+    if (window.innerWidth <= 768) {
+      const hm = document.querySelector('#dashHeatmapCard details');
+      if (hm) hm.removeAttribute('open');
+    }
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', apply);
+  else apply();
+})();

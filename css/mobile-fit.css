@@ -76,6 +76,111 @@
   white-space: nowrap !important;
 }
 
+/* Thanh thao tác nhanh trên Tab 0 chỉ hiện trên điện thoại */
+.mobile-dash-quickbar {
+  display: none;
+}
+
+.dash-action-strip-in {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dash-action-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.dash-action-lbl {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Sheet "Thêm" phân nhóm gọn gàng, không trùng tab thanh đáy */
+.ms-sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px 18px !important;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ms-sec-lbl {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--mu, #64748b);
+  margin-top: 2px;
+}
+
+.ms-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ms-tile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  border: 1px solid var(--ln, #e2e8f0);
+  background: var(--sf-2, #f8fafc);
+  color: var(--tx, #0f172a);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.ms-tile:active {
+  transform: scale(0.98);
+}
+
+.ms-tile.primary {
+  background: var(--pri-soft, #eff6ff);
+  border-color: var(--pri, #2563eb);
+  color: var(--pri, #1d4ed8);
+}
+
+.ms-tile.teal {
+  background: var(--teal-soft, #f0fdfa);
+  border-color: var(--teal, #0f766e);
+  color: var(--teal, #0f766e);
+}
+
+.ms-tile-full {
+  justify-content: flex-start;
+  margin-top: 2px;
+}
+
+.ms-ico {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  font-size: 16px;
+}
+
+.ms-t {
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* ==========================================================================
    MOBILE-FIT OVERRIDES (ANDROID / MÀN HÌNH DỌC <= 768px)
    - Khóa cứng 100% khung màn hình theo chiều ngang (không kéo dịch trái/phải cả trang).
@@ -164,21 +269,28 @@
     box-sizing: border-box !important;
   }
 
-  /* 2. Thanh tiêu đề trên: vừa khít 100%, không tràn mép phải */
+  /* 2. Thanh tiêu đề trên GỌN 1 HÀNG (~54px): không chen chúc, không tràn mép */
+  header.top {
+    overflow: visible !important;
+  }
+
   .top-in {
-    padding-left: 8px !important;
-    padding-right: 8px !important;
+    padding: 4px 10px !important;
+    overflow: visible !important;
   }
 
   .top-bar {
     display: flex !important;
+    flex-wrap: nowrap !important;
     align-items: center !important;
     justify-content: space-between !important;
-    gap: 4px !important;
+    gap: 6px !important;
     width: 100% !important;
     max-width: 100% !important;
     min-width: 0 !important;
-    overflow: hidden !important;
+    min-height: 46px !important;
+    padding: 2px 0 !important;
+    overflow: visible !important;
   }
 
   .top-bar > div:first-child {
@@ -189,15 +301,80 @@
 
   .top-utils {
     display: flex !important;
+    flex-wrap: nowrap !important;
     align-items: center !important;
-    gap: 4px !important;
+    justify-content: flex-end !important;
+    gap: 5px !important;
     flex: 0 0 auto !important;
     max-width: 100% !important;
   }
 
+  /* Ẩn nút thừa khỏi top-bar trên mobile (đã đưa vào Quickbar Tab 0 & Sheet Thêm) */
+  #btnToggleSidebar,
+  #btnUniversalUpload,
+  #btnQuickCamera,
+  #btnInboxBell,
+  #btnThemeToggle,
+  #btnTopDriveSync #topDriveLabel,
+  #btnQuickLock .qs-txt,
+  #btnTopUpdate .qs-txt {
+    display: none !important;
+  }
+
+  /* Nút top-bar dạng icon vuông gọn 34x34 để tiêu đề Quản trị Đội CHKN hiện đủ */
+  .top-utils .qs-trigger,
+  .top-utils .btn.icon-btn,
+  .top-utils #btnTopDriveSync,
+  .top-utils #btnQuickLock,
+  .top-utils #btnTopUpdate {
+    min-width: 34px !important;
+    width: 34px !important;
+    height: 34px !important;
+    min-height: 34px !important;
+    padding: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    position: relative !important;
+    flex: 0 0 34px !important;
+  }
+
+  .top-utils .btn[hidden] {
+    display: none !important;
+  }
+
+  #topDriveHealthDot {
+    position: absolute !important;
+    top: 2px !important;
+    right: 2px !important;
+    margin-left: 0 !important;
+    width: 8px !important;
+    height: 8px !important;
+  }
+
+  /* Sửa dứt điểm lỗi menu ⋮ bị đẩy văng ra khỏi màn hình trái trên điện thoại */
+  .more-pop {
+    position: fixed !important;
+    top: 56px !important;
+    right: 10px !important;
+    left: auto !important;
+    min-width: 228px !important;
+    max-width: calc(100vw - 20px) !important;
+    max-height: calc(100dvh - 80px) !important;
+    overflow-y: auto !important;
+    z-index: 1200 !important;
+  }
+
   .brand {
     min-width: 0 !important;
+    gap: 8px !important;
     overflow: hidden !important;
+  }
+
+  .brand-mark {
+    width: 32px !important;
+    height: 32px !important;
+    flex: 0 0 32px !important;
   }
 
   .brand-text {
@@ -207,10 +384,16 @@
 
   .brand-text h1,
   .brand-title {
-    font-size: 13.5px !important;
+    font-size: 14.5px !important;
+    line-height: 1.2 !important;
     white-space: nowrap !important;
     overflow: hidden !important;
     text-overflow: ellipsis !important;
+  }
+
+  /* Ẩn dải nav.tabs ngang trùng lặp trên mobile (đã có Bottom Nav + Sheet Thêm gọn gàng) */
+  nav.tabs {
+    display: none !important;
   }
 
   /* 3. CHỈ CÁC HÀNG NHIỀU TAB / DẢI CHIP / BẢNG RỘNG MỚI ĐƯỢC VUỐT NGANG (cô lập hoàn toàn) */
@@ -427,6 +610,181 @@
 
   details.smart-fold > summary {
     padding-right: 84px !important;
+  }
+
+  /* 11. Tối ưu bố cục làm việc trên điện thoại: gọn gàng, đỡ rối mắt */
+  .mobile-dash-quickbar {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    margin-bottom: 10px !important;
+  }
+
+  .mobile-dash-quickbar .btn {
+    min-height: 44px !important;
+    justify-content: center !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    padding: 8px 10px !important;
+    border-radius: 12px !important;
+    white-space: nowrap !important;
+  }
+
+  .dash-kpi {
+    padding: 10px 11px !important;
+    gap: 3px !important;
+  }
+
+  #dkpiToday {
+    font-size: 15px !important;
+    line-height: 1.3 !important;
+  }
+
+  .dash-action-upload-pc {
+    display: none !important;
+  }
+
+  .dash-action-strip-in {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 6px !important;
+  }
+
+  .dash-action-chips {
+    gap: 5px !important;
+  }
+
+  .dash-action-chips .btn.sm {
+    font-size: 11.5px !important;
+    padding: 5px 8px !important;
+    min-height: 32px !important;
+    white-space: nowrap !important;
+  }
+
+  /* Thao tác nhanh Tab 0 gọn 2 cột thay vì xếp dọc 6 thẻ khổng lồ */
+  #tab-dash .quick-act-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 7px !important;
+  }
+
+  #tab-dash .quick-act-btn {
+    padding: 9px 10px !important;
+    min-height: 52px !important;
+    gap: 8px !important;
+    align-items: center !important;
+  }
+
+  #tab-dash .quick-act-btn .qa-s {
+    display: none !important;
+  }
+
+  #tab-dash .quick-act-btn .qa-t {
+    font-size: 12.5px !important;
+    line-height: 1.25 !important;
+  }
+
+  /* Sheet "Thêm" vừa màn hình, không che hết và không cuộn lồng nhau */
+  #mobileMoreSheet .cmd-modal-box {
+    max-height: calc(85dvh - env(safe-area-inset-bottom, 0px)) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+  }
+
+  #mobileMoreSheet .cmd-modal-hd {
+    flex-shrink: 0 !important;
+  }
+
+  /* Tab 1 — Tổ trực: 5 thẻ tổng hợp gọn 2 cột */
+  #tab-hr .stats-bar {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 7px !important;
+  }
+
+  /* Tab 2 — Sửa dứt điểm lỗi vỡ chữ dọc trong danh sách đợt vắng (C/T, Đặng/Thàn/h Tú) */
+  .leaves-list {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 6px !important;
+    width: 100% !important;
+  }
+
+  .lv-chip {
+    display: flex !important;
+    position: relative !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    width: 100% !important;
+    gap: 4px 6px !important;
+    padding: 8px 34px 8px 10px !important;
+    font-size: 12.5px !important;
+    line-height: 1.35 !important;
+    box-sizing: border-box !important;
+    white-space: normal !important;
+    word-break: normal !important;
+  }
+
+  .lv-chip .lv-code {
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+  }
+
+  .lv-chip b {
+    white-space: nowrap !important;
+  }
+
+  .lv-chip button {
+    position: absolute !important;
+    top: 6px !important;
+    right: 6px !important;
+    margin-left: 0 !important;
+    flex-shrink: 0 !important;
+  }
+
+  /* Tab 3 — Bảng chấm công: cột ngày gọn đều, không phình 1 CN */
+  #attGridWrap table.grid th,
+  #attGridWrap table.grid td {
+    min-width: 34px !important;
+    padding: 4px 3px !important;
+  }
+
+  #attGridWrap table.grid th.sticky-col,
+  #attGridWrap table.grid td.sticky-col {
+    max-width: 138px !important;
+    min-width: 108px !important;
+  }
+
+  /* Tab 5 & Tab 8 — Empty state luôn nằm gọn trong màn hình điện thoại (không bị cắt mép phải) */
+  #tab-search .table-wrap td .empty-state,
+  #tab-radar .table-wrap td .empty-state,
+  #tab-search .table-wrap tbody tr td[colspan],
+  #tab-radar .table-wrap tbody tr td[colspan] {
+    text-align: left !important;
+    white-space: normal !important;
+  }
+
+  #tab-search .table-wrap td[colspan] > *,
+  #tab-radar .table-wrap td[colspan] > * {
+    position: sticky !important;
+    left: 10px !important;
+    max-width: calc(100vw - 48px) !important;
+    box-sizing: border-box !important;
+  }
+
+  #tab-radar .filter-bar select,
+  #tab-radar .toolbar-strip select {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+
+  /* Tab 9 — 3 sub-tab gọn vừa đủ chữ trên 360px–390px */
+  .sync-subtabs button {
+    font-size: 11.5px !important;
+    padding: 8px 4px !important;
+    letter-spacing: -0.01em;
   }
 }
 
