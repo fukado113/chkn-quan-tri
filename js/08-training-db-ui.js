@@ -1148,7 +1148,7 @@ if (typeof window !== 'undefined') {
 function renderMainTable() {
   if (typeof renderInfoHubStats === 'function') renderInfoHubStats();
   const tbody = document.getElementById('tableBody');
-  const tblWrap = document.getElementById('hrTableWrap');
+  const tblWrap = document.getElementById('hrTrainingTableWrap');
   const cardsGrid = document.getElementById('hrCardsGrid');
   const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
   const useCards = hrViewMode === 'cards' || isMobile;

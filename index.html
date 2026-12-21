@@ -123,7 +123,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v3.5.8</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v3.5.9</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -865,7 +865,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
       </div>
 
       <!-- DANH SÁCH HỒ SƠ NHÂN SỰ -->
-      <div class="table-wrap" id="hrTableWrap" style="margin-top:8px">
+      <div class="table-wrap" id="hrTrainingTableWrap" style="margin-top:8px">
         <table style="min-width:1140px;">
           <thead>
             <tr>
@@ -1279,9 +1279,9 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
       </div>
 
       <div class="sync-subtabs" role="tablist" aria-label="Phân mục Lưu trữ và Bảo mật">
-        <button type="button" id="syncSubTabBtn-backup" class="active" role="tab" aria-selected="true" onclick="switchSyncSubTab('backup')">☁️ Sao lưu &amp; Drive</button>
-        <button type="button" id="syncSubTabBtn-security" role="tab" aria-selected="false" onclick="switchSyncSubTab('security')">🔐 Bảo mật &amp; Thiết bị</button>
-        <button type="button" id="syncSubTabBtn-settings" role="tab" aria-selected="false" onclick="switchSyncSubTab('settings')">⚙️ Cài đặt &amp; Nâng cao</button>
+        <button type="button" id="syncSubTabBtn-backup" class="active" role="tab" aria-selected="true" onclick="switchSyncSubTab('backup')">☁️ Sao lưu<span class="hide-sm"> &amp; Drive</span></button>
+        <button type="button" id="syncSubTabBtn-security" role="tab" aria-selected="false" onclick="switchSyncSubTab('security')">🔐 Bảo mật<span class="hide-sm"> &amp; Thiết bị</span></button>
+        <button type="button" id="syncSubTabBtn-settings" role="tab" aria-selected="false" onclick="switchSyncSubTab('settings')">⚙️ Cài đặt<span class="hide-sm"> &amp; Nâng cao</span></button>
       </div>
     </div>
 
@@ -1296,7 +1296,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         </div>
 
         <div class="toolbar">
-          <button type="button" class="btn teal" id="btnUnifiedBackupNow" onclick="runUnifiedBackupNow()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-cloud"/></svg>🛡️ Sao lưu Toàn phần ngay (Drive + Email + Ổ đĩa)</button>
+          <button type="button" class="btn teal" id="btnUnifiedBackupNow" onclick="runUnifiedBackupNow()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-cloud"/></svg>Sao lưu Toàn phần ngay (Drive + Email + Ổ đĩa)</button>
           <button type="button" class="btn" onclick="pullAllFromDrive()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-download"/></svg>Tải bản mới từ Drive</button>
           <button type="button" class="btn primary" id="btnScanDriveNow" onclick="scanDriveInboxNow({ openModalOnFound: true })" hidden>Quét Quyết định mới trên Drive</button>
         </div>
