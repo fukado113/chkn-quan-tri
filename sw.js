@@ -1,6 +1,6 @@
-/* Service Worker — CHKN Offline-Ready PWA (v3.5.7) */
-const SW_VERSION = '3.5.7';
-const CACHE_NAME = 'chkn-pwa-v3.5.7';
+/* Service Worker — CHKN Offline-Ready PWA (v3.5.8) */
+const SW_VERSION = '3.5.8';
+const CACHE_NAME = 'chkn-pwa-v3.5.8';
 const APP_SHELL = [
   './',
   './index.html',
@@ -33,8 +33,7 @@ const APP_SHELL = [
   './js/20-ocr-multi-subject.js',
   './js/21-sync-backup-guard.js',
   './js/22-training-valid-filter.js',
-  './js/23-ocr-hardening.js',
-  './js/24-qr-work-mode.js'
+  './js/23-ocr-hardening.js'
 ];
 
 self.addEventListener('install', event => {
@@ -82,7 +81,6 @@ self.addEventListener('fetch', event => {
   if (
     url.hostname.includes('script.google.com') ||
     url.hostname.includes('googleusercontent.com') ||
-    url.pathname.startsWith('/api/') ||
     url.pathname.endsWith('/version.json') ||
     url.pathname.endsWith('/sw.js')
   ) {

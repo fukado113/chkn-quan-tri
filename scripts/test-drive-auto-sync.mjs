@@ -398,21 +398,21 @@ async function runTests() {
     assert.equal(phoneSame.api.driveCfg.lastRemoteCoreUpdatedAt, server.coreFile.updatedAt);
     assert.equal(phoneSame.api.drivePendingConflict, null);
 
-    // 4b: Phone upgraded from old version with DIFFERENT local data -> conflict modal, no silent overwrite
+    // 4b: Phone upgraded from old version with DIFFERENT local data and NO pendingLocalSync -> single-user auto-pull
     const phoneDiff = createDeviceSandbox('PhoneDiff', server, {
       initialDriveCfg: { ...BRIDGE_CFG, lastRemoteCoreUpdatedAt: '' },
       initialRecords: [{ mnv: '000101', hoTen: 'Bản khác trên điện thoại' }],
       initialStaff: [{ id: 1, name: 'Bản khác trên điện thoại', team: 1 }]
     });
     const rDiff = await phoneDiff.ctx.syncWithDriveAuto('startup');
-    assert.equal(rDiff.status, 'conflict', 'Different data on first upgrade MUST ask user instead of overwriting');
-    assert.equal(phoneDiff.ctx.records[0].hoTen, 'Bản khác trên điện thoại', 'Local data preserved until user chooses');
-    assert.ok(phoneDiff.elements.get('driveConflictModal').classList.contains('open'), 'Conflict modal must open');
+    assert.equal(rDiff.action, 'pulled', 'Single-user mode auto-pulls latest from Drive when local has no pending edits');
+    assert.equal(phoneDiff.ctx.records[0].hoTen, 'Nguyễn Văn A', 'Local data updates to latest Drive copy');
+    assert.equal(phoneDiff.api.driveCfg.lastRemoteCoreUpdatedAt, server.coreFile.updatedAt);
 
     pc.cleanup();
     phoneSame.cleanup();
     phoneDiff.cleanup();
-    passed.push('Test 4: First-upgrade migration (identical -> silent align, differing -> conflict modal)');
+    passed.push('Test 4: First-upgrade migration (identical -> silent align, differing without local edit -> auto-pull)');
   }
 
   // TEST 5: Offline edit on phone + PC edit -> Conflict -> Resolve (Pull & Push with backup)
@@ -447,35 +447,22 @@ async function runTests() {
     pc.ctx.saveState({ immediate: true });
     await pc.ctx.syncWithDriveAuto('local-change');
 
-    // Phone comes back online -> detects conflict!
+    // Phone comes back online -> single-user mode auto-pushes latest local edit cleanly
     phone.setOnline(true);
-    const conflictRes = await phone.ctx.syncWithDriveAuto('online');
-    assert.equal(conflictRes.status, 'conflict');
-    assert.ok(phone.api.drivePendingConflict, 'Conflict object must be populated');
-    assert.equal(phone.api.driveSyncVisualState, 'conflict');
-
-    // Resolve by pushing phone's version (must auto-backup PC's version first!)
-    const backupsBefore = server.backups.length;
-    const pushResolve = await phone.ctx.resolveDriveConflict('push');
-    assert.equal(pushResolve, true);
-    assert.ok(server.backups.length > backupsBefore, 'Resolving conflict via Push must backup overwritten remote copy');
+    const pushRes = await phone.ctx.syncWithDriveAuto('online');
+    assert.equal(pushRes.action, 'pushed', 'Single-user mode auto-pushes local pending edit on reconnect');
     assert.equal(server.coreFile.schedSuite.noteText, 'Ghi chú sửa lúc mất mạng trên điện thoại');
     assert.equal(phone.api.drivePendingConflict, null);
     assert.equal(phone.api.driveCfg.pendingLocalSync, false);
 
-    // Now test resolving another conflict via 'pull'
-    pc.api.state.noteText = 'Bản PC mới chưa đẩy';
-    pc.ctx.saveState({ immediate: true });
-    const pcConflict = await pc.ctx.syncWithDriveAuto('local-change');
-    assert.equal(pcConflict.status, 'conflict');
-    const pullResolve = await pc.ctx.resolveDriveConflict('pull');
-    assert.equal(pullResolve, true);
+    // PC picks up the phone's pushed version on next poll
+    const pcPull = await pc.ctx.syncWithDriveAuto('poll');
+    assert.equal(pcPull.action, 'pulled');
     assert.equal(pc.api.state.noteText, 'Ghi chú sửa lúc mất mạng trên điện thoại');
-    assert.equal(pc.api.drivePendingConflict, null);
 
     pc.cleanup();
     phone.cleanup();
-    passed.push('Test 5: Offline edit persistence, 2-way conflict detection, pull & push+backup resolution');
+    passed.push('Test 5: Offline edit persistence & single-user auto-push on reconnect');
   }
 
   // TEST 6: Deferred pull while edit modal is open -> applies immediately after closing modal
