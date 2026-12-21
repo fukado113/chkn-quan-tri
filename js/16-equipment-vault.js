@@ -209,6 +209,10 @@ function buildEquipSpecsDisplay(it) {
 }
 
 function extractPlateNo(text) {
+  if (typeof repairOcrPlateNo === 'function') {
+    const rep = repairOcrPlateNo(text);
+    if (rep && rep.valid && rep.plateNo) return rep.plateNo;
+  }
   const s = String(text || '').toUpperCase();
   const m = s.match(/\b(\d{2}[A-Z]{1,2}[-\s]?\d{3}(?:[.\s]?\d{2}|\d{1,2}))\b/);
   return m ? m[1].replace(/\s+/g, '') : '';

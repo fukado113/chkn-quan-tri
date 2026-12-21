@@ -120,4 +120,80 @@ vm.runInContext(code23, sandbox);
   assert.equal(merged[0][2][2], 'Trần Hữu Vịnh');
 }
 
+// 6. normalizeUnevenLightingOnCanvas: uniform image skipped, half-shadowed phone photo lifted cleanly
+{
+  const w = 80, h = 80;
+  const uniform = new Uint8ClampedArray(w * h * 4).fill(245);
+  const uniCanvas = {
+    width: w, height: h,
+    getContext: () => ({
+      getImageData: () => ({ data: uniform, width: w, height: h }),
+      putImageData: () => { throw new Error('Uniform canvas should skip putImageData'); }
+    })
+  };
+  assert.equal(sandbox.normalizeUnevenLightingOnCanvas(uniCanvas, 8).applied, false);
+
+  const shadowed = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const isInk = (x === 12 && y === 40);
+      const bgVal = x < 40 ? 120 : 245; // Left half under dark phone shadow
+      const v = isInk ? 18 : bgVal;
+      shadowed[i] = v; shadowed[i + 1] = v; shadowed[i + 2] = v; shadowed[i + 3] = 255;
+    }
+  }
+  let putCalled = false;
+  const shCanvas = {
+    width: w, height: h,
+    getContext: () => ({
+      getImageData: () => ({ data: shadowed, width: w, height: h }),
+      putImageData: () => { putCalled = true; }
+    })
+  };
+  const shRes = sandbox.normalizeUnevenLightingOnCanvas(shCanvas, 8);
+  assert.equal(shRes.applied, true);
+  assert.equal(putCalled, true);
+  const liftedBg = shadowed[(40 * w + 5) * 4];
+  const preservedInk = shadowed[(40 * w + 12) * 4];
+  assert.ok(liftedBg >= 220, `Shadowed background (120) must lift >= 220, got ${liftedBg}`);
+  assert.ok(preservedInk <= 45, `Dark ink (18) under shadow must stay dark <= 45, got ${preservedInk}`);
+}
+
+// 7. repairOcrPlateNo & fuzzyMatchEquipOcrItem: repair OCR plate typos & protect Panther 1 vs Panther 2
+{
+  const p1 = sandbox.repairOcrPlateNo('43A-OOl.23');
+  assert.equal(p1.valid, true);
+  assert.equal(p1.plateNo, '43A-001.23');
+  assert.equal(p1.wasRepaired, true);
+
+  const p2 = sandbox.repairOcrPlateNo('434-00123');
+  assert.equal(p2.valid, true);
+  assert.equal(p2.plateNo, '43A-001.23');
+
+  const p3 = sandbox.repairOcrPlateNo('4BA-012.34');
+  assert.equal(p3.valid, true);
+  assert.equal(p3.plateNo, '48A-012.34');
+
+  const fleet = [
+    { id: 'eq1', name: 'Xe chữa cháy PANTHER 1', category: 'vehicle', plateNo: '43A-001.23' },
+    { id: 'eq2', name: 'Xe chữa cháy PANTHER 2', category: 'vehicle', plateNo: '43A-002.45' },
+    { id: 'eq3', name: 'Xe chữa cháy TITAN', category: 'vehicle', plateNo: '' }
+  ];
+  const hitByPlate = sandbox.fuzzyMatchEquipOcrItem({ name: 'Ô tô chữa cháy', plateNo: '43A-OOl.23' }, fleet);
+  assert.ok(hitByPlate && hitByPlate.item.id === 'eq1' && hitByPlate.isExact === true);
+
+  const hitPanther2 = sandbox.fuzzyMatchEquipOcrItem({ name: 'Panther 2', plateNo: '' }, fleet);
+  assert.ok(hitPanther2 && hitPanther2.item.id === 'eq2' && hitPanther2.isExact === true, 'Panther 2 must never match Panther 1');
+
+  const noCrossMatch = sandbox.fuzzyMatchEquipOcrItem({ name: 'Panther 3', plateNo: '' }, fleet);
+  assert.equal(noCrossMatch, null, 'Panther 3 must not match Panther 1 or 2');
+}
+
+// 8. Digit-in-name OCR typo repair ("Nguy0n Thanh Quy") flagged as fuzzy for review
+{
+  const mTypo = sandbox.fuzzyMatchChknStaff({ mnv: '', hoTen: 'Nguy0n Thanh Quy' });
+  assert.ok(mTypo && mTypo.record.mnv === '009860' && mTypo.isFuzzyMatch === true);
+}
+
 console.log('ALL OCR HARDENING CORE TESTS PASSED');

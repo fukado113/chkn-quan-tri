@@ -34,7 +34,9 @@ function removeRedStampOnCanvas(canvas) {
   let redCount = 0;
   for (let i = 0; i < data.length; i += 4) {
     const r = data[i], g = data[i + 1], b = data[i + 2];
-    if (r > 130 && (r - g) > 45 && (r - b) > 45) redCount++;
+    if ((r > 130 && (r - g) > 45 && (r - b) > 45) || (r > 108 && (r - g) > 38 && (r - b) > 38 && g < 95 && b < 95)) {
+      redCount++;
+    }
   }
   const redRatio = redCount / totalPixels;
   if (redRatio <= 0.003) {
@@ -43,7 +45,7 @@ function removeRedStampOnCanvas(canvas) {
 
   for (let i = 0; i < data.length; i += 4) {
     const r = data[i], g = data[i + 1], b = data[i + 2];
-    if (r > 130 && (r - g) > 45 && (r - b) > 45) {
+    if ((r > 130 && (r - g) > 45 && (r - b) > 45) || (r > 108 && (r - g) > 38 && (r - b) > 38 && g < 95 && b < 95)) {
       data[i] = 255;
       data[i + 1] = 255;
       data[i + 2] = 255;
@@ -51,6 +53,251 @@ function removeRedStampOnCanvas(canvas) {
   }
   ctx.putImageData(imgData, 0, 0);
   return { applied: true, redRatio };
+}
+
+/**
+ * Cân bằng nền giấy bị bóng đổ / sáng tối lệch góc khi chụp bằng điện thoại.
+ * Chia lưới 8×8, ước lượng độ sáng nền trắng cục bộ (88th percentile mỗi ô),
+ * nội suy song tuyến tính để nâng vùng bóng mờ lên nền trắng sạch mà giữ nguyên nét mực đen.
+ */
+function normalizeUnevenLightingOnCanvas(canvas, gridSize = 8) {
+  if (!canvas || !canvas.width || !canvas.height) return { applied: false, spread: 0 };
+  const w = canvas.width, h = canvas.height;
+  if (w < 64 || h < 64) return { applied: false, spread: 0 };
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx || typeof ctx.getImageData !== 'function') return { applied: false, spread: 0 };
+
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const d = imgData.data;
+  const cols = Math.max(4, Math.min(12, Number(gridSize) || 8));
+  const rows = cols;
+  const rawBg = new Float32Array(cols * rows);
+
+  for (let gy = 0; gy < rows; gy++) {
+    const y0 = Math.floor((gy * h) / rows);
+    const y1 = Math.max(y0 + 1, Math.floor(((gy + 1) * h) / rows));
+    const stepY = Math.max(1, Math.floor((y1 - y0) / 24));
+    for (let gx = 0; gx < cols; gx++) {
+      const x0 = Math.floor((gx * w) / cols);
+      const x1 = Math.max(x0 + 1, Math.floor(((gx + 1) * w) / cols));
+      const stepX = Math.max(1, Math.floor((x1 - x0) / 24));
+      const hist = new Uint16Array(256);
+      let cnt = 0;
+      for (let y = y0; y < y1; y += stepY) {
+        const rowOff = y * w * 4;
+        for (let x = x0; x < x1; x += stepX) {
+          const idx = rowOff + x * 4;
+          const lum = (d[idx] * 77 + d[idx + 1] * 150 + d[idx + 2] * 29) >> 8;
+          hist[lum]++;
+          cnt++;
+        }
+      }
+      const target = Math.floor(cnt * 0.88);
+      let acc = 0, p88 = 240;
+      for (let v = 0; v < 256; v++) {
+        acc += hist[v];
+        if (acc >= target) { p88 = v; break; }
+      }
+      rawBg[gy * cols + gx] = Math.max(85, p88);
+    }
+  }
+
+  // Làm mượt 3×3 giữa các ô lưới để vùng đậm mực lớn không kéo tụt điểm trắng cục bộ
+  const bg = new Float32Array(cols * rows);
+  let minBg = 255, maxBg = 0;
+  for (let gy = 0; gy < rows; gy++) {
+    for (let gx = 0; gx < cols; gx++) {
+      let sum = 0, n = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        const ny = gy + dy;
+        if (ny < 0 || ny >= rows) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = gx + dx;
+          if (nx < 0 || nx >= cols) continue;
+          sum += rawBg[ny * cols + nx];
+          n++;
+        }
+      }
+      const val = sum / Math.max(1, n);
+      bg[gy * cols + gx] = val;
+      if (val < minBg) minBg = val;
+      if (val > maxBg) maxBg = val;
+    }
+  }
+
+  const spread = maxBg - minBg;
+  if (spread < 22) {
+    return { applied: false, spread };
+  }
+
+  for (let y = 0; y < h; y++) {
+    const fy = ((y + 0.5) / h) * rows - 0.5;
+    const gy0 = Math.max(0, Math.min(rows - 1, Math.floor(fy)));
+    const gy1 = Math.min(rows - 1, gy0 + 1);
+    const ty = Math.max(0, Math.min(1, fy - gy0));
+    const rowOff = y * w * 4;
+
+    for (let x = 0; x < w; x++) {
+      const fx = ((x + 0.5) / w) * cols - 0.5;
+      const gx0 = Math.max(0, Math.min(cols - 1, Math.floor(fx)));
+      const gx1 = Math.min(cols - 1, gx0 + 1);
+      const tx = Math.max(0, Math.min(1, fx - gx0));
+
+      const top = bg[gy0 * cols + gx0] * (1 - tx) + bg[gy0 * cols + gx1] * tx;
+      const bot = bg[gy1 * cols + gx0] * (1 - tx) + bg[gy1 * cols + gx1] * tx;
+      const localWhite = Math.max(85, top * (1 - ty) + bot * ty);
+      const gain = 250 / localWhite;
+
+      const idx = rowOff + x * 4;
+      d[idx] = Math.min(255, Math.round(d[idx] * gain));
+      d[idx + 1] = Math.min(255, Math.round(d[idx + 1] * gain));
+      d[idx + 2] = Math.min(255, Math.round(d[idx + 2] * gain));
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+  return { applied: true, spread };
+}
+
+/**
+ * Tự phát hiện & chỉnh thẳng ảnh chụp bị nghiêng nhẹ (-6° .. +6°) bằng phương sai chiếu ngang.
+ * Chỉ xoay khi góc nghiêng >= 0.75° và độ sắc nét dòng ngang tăng >= 12% để không chạm vào bản scan đã thẳng.
+ */
+function deskewCanvasSmallAngle(canvas, maxDeg = 6) {
+  if (!canvas || !canvas.width || !canvas.height || typeof document === 'undefined' || typeof document.createElement !== 'function') {
+    return { canvas, angle: 0, applied: false };
+  }
+  const w = canvas.width, h = canvas.height;
+  if (w < 180 || h < 180) return { canvas, angle: 0, applied: false };
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx || typeof ctx.getImageData !== 'function') return { canvas, angle: 0, applied: false };
+
+  // Lấy vùng trung tâm 80% để tránh viền bàn / bóng mép tờ giấy làm nhiễu góc nghiêng
+  const xStart = Math.floor(w * 0.1), xEnd = Math.ceil(w * 0.9);
+  const yStart = Math.floor(h * 0.1), yEnd = Math.ceil(h * 0.9);
+  const cropW = xEnd - xStart, cropH = yEnd - yStart;
+  const step = Math.max(1, Math.floor(Math.max(cropW, cropH) / 340));
+  const sw = Math.ceil(cropW / step), sh = Math.ceil(cropH / step);
+  if (sw < 40 || sh < 40) return { canvas, angle: 0, applied: false };
+
+  const imgData = ctx.getImageData(xStart, yStart, cropW, cropH).data;
+  const inkPts = [];
+  for (let sy = 0; sy < sh; sy++) {
+    const py = sy * step;
+    const rowOff = py * cropW * 4;
+    for (let sx = 0; sx < sw; sx++) {
+      const px = sx * step;
+      const idx = rowOff + px * 4;
+      const lum = (imgData[idx] * 77 + imgData[idx + 1] * 150 + imgData[idx + 2] * 29) >> 8;
+      if (lum < 168) {
+        inkPts.push(sx, sy);
+      }
+    }
+  }
+  const numPts = inkPts.length >> 1;
+  if (numPts < 120 || numPts > sw * sh * 0.65) {
+    return { canvas, angle: 0, applied: false };
+  }
+
+  const bucketOffset = sw + sh;
+  const bucketLen = (sw + sh) * 2 + 4;
+  const counts = new Int32Array(bucketLen);
+
+  const scoreAngle = deg => {
+    counts.fill(0);
+    const rad = (deg * Math.PI) / 180;
+    const sinA = Math.sin(rad), cosA = Math.cos(rad);
+    let minR = bucketLen, maxR = 0;
+    for (let i = 0; i < inkPts.length; i += 2) {
+      const r = Math.round(-inkPts[i] * sinA + inkPts[i + 1] * cosA) + bucketOffset;
+      if (r >= 0 && r < bucketLen) {
+        counts[r]++;
+        if (r < minR) minR = r;
+        if (r > maxR) maxR = r;
+      }
+    }
+    if (maxR <= minR) return 0;
+    let sumSq = 0;
+    for (let r = minR; r <= maxR; r++) {
+      const c = counts[r];
+      if (c > 1) sumSq += c * c;
+    }
+    return sumSq;
+  };
+
+  const zeroScore = scoreAngle(0);
+  if (!zeroScore) return { canvas, angle: 0, applied: false };
+
+  let bestAngle = 0;
+  let bestScore = zeroScore;
+  const lim = Math.max(2, Math.min(10, Number(maxDeg) || 6));
+  for (let deg = -lim; deg <= lim; deg += 1) {
+    if (deg === 0) continue;
+    const sc = scoreAngle(deg);
+    if (sc > bestScore) { bestScore = sc; bestAngle = deg; }
+  }
+  // Tinh chỉnh bước 0.5° quanh đỉnh tốt nhất
+  for (const delta of [-0.5, 0.5]) {
+    const cand = bestAngle + delta;
+    if (cand === 0 || Math.abs(cand) > lim) continue;
+    const sc = scoreAngle(cand);
+    if (sc > bestScore) { bestScore = sc; bestAngle = cand; }
+  }
+
+  if (Math.abs(bestAngle) < 0.75 || bestScore < zeroScore * 1.12) {
+    return { canvas, angle: 0, applied: false };
+  }
+
+  const rotated = document.createElement('canvas');
+  rotated.width = w;
+  rotated.height = h;
+  const rctx = rotated.getContext('2d', { willReadFrequently: true });
+  rctx.fillStyle = '#FFFFFF';
+  rctx.fillRect(0, 0, w, h);
+  rctx.save();
+  rctx.translate(w / 2, h / 2);
+  rctx.rotate((-bestAngle * Math.PI) / 180);
+  rctx.imageSmoothingEnabled = true;
+  rctx.imageSmoothingQuality = 'high';
+  rctx.drawImage(canvas, -w / 2, -h / 2);
+  rctx.restore();
+  return { canvas: rotated, angle: bestAngle, applied: true };
+}
+
+/**
+ * Tăng độ sắc nét nhẹ (mild 3×3 unsharp) cho biên chữ mờ mà không làm đứt dấu tiếng Việt.
+ */
+function sharpenTextOnCanvas(canvas) {
+  if (!canvas || !canvas.width || !canvas.height) return false;
+  const w = canvas.width, h = canvas.height;
+  if (w < 80 || h < 80) return false;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx || typeof ctx.getImageData !== 'function') return false;
+
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const d = imgData.data;
+  const lum = new Uint8Array(w * h);
+  for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+    lum[p] = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+  }
+
+  for (let y = 1; y < h - 1; y++) {
+    const rowOff = y * w;
+    for (let x = 1; x < w - 1; x++) {
+      const p = rowOff + x;
+      const c = lum[p];
+      if (c >= 245 || c <= 10) continue;
+      const sharp = Math.max(0, Math.min(255, Math.round(
+        c * 1.8 - 0.2 * (lum[p - 1] + lum[p + 1] + lum[p - w] + lum[p + w])
+      )));
+      const idx = p * 4;
+      d[idx] = sharp;
+      d[idx + 1] = sharp;
+      d[idx + 2] = sharp;
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+  return true;
 }
 
 function enhanceCanvasForOcr(srcCanvas, opts = {}) {
@@ -64,20 +311,36 @@ function enhanceCanvasForOcr(srcCanvas, opts = {}) {
     scale = maxW / srcCanvas.width;
   }
 
-  const out = document.createElement('canvas');
+  let out = document.createElement('canvas');
   out.width = Math.round(srcCanvas.width * scale);
   out.height = Math.round(srcCanvas.height * scale);
-  const ctx = out.getContext('2d', { willReadFrequently: true });
+  let ctx = out.getContext('2d', { willReadFrequently: true });
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, out.width, out.height);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(srcCanvas, 0, 0, out.width, out.height);
 
-  // 1. Tự lọc con dấu đỏ nếu ảnh có dấu đỏ (> 0.3% pixel)
-  removeRedStampOnCanvas(out);
+  // 1. Tự lọc con dấu đỏ nếu ảnh có dấu đỏ (> 0.3% pixel) trước khi chuyển xám
+  try { removeRedStampOnCanvas(out); } catch (_) {}
 
-  // 2. Kéo nhẹ tương phản để khử nền xám bóng đổ mà vẫn giữ nét chữ mảnh
+  // 2. Cân bằng bóng đổ cục bộ (chụp điện thoại bị bóng tay/đèn lệch góc)
+  if (opts.normalizeLighting !== false) {
+    try { normalizeUnevenLightingOnCanvas(out, 8); } catch (_) {}
+  }
+
+  // 3. Tự xoay thẳng góc nghiêng nhỏ (-6° .. +6°) giúp giữ chuẩn hàng ngang bảng biểu
+  if (opts.deskew !== false) {
+    try {
+      const dk = deskewCanvasSmallAngle(out, 6);
+      if (dk && dk.applied && dk.canvas) {
+        out = dk.canvas;
+        ctx = out.getContext('2d', { willReadFrequently: true });
+      }
+    } catch (_) {}
+  }
+
+  // 4. Kéo nhẹ tương phản toàn cục để khử nền xám mà vẫn giữ nét chữ mảnh
   try {
     const imgData = ctx.getImageData(0, 0, out.width, out.height);
     const d = imgData.data;
@@ -100,6 +363,11 @@ function enhanceCanvasForOcr(srcCanvas, opts = {}) {
       ctx.putImageData(imgData, 0, 0);
     }
   } catch (_) {}
+
+  // 5. Tăng nét nhẹ cho chữ chụp hơi rung/mờ
+  if (opts.sharpen !== false) {
+    try { sharpenTextOnCanvas(out); } catch (_) {}
+  }
 
   return out;
 }
@@ -209,13 +477,54 @@ function ocrLevenshtein(a, b) {
   return prev[n];
 }
 
+function ocrBuildUnifiedStaffPool(recList = null) {
+  if (Array.isArray(recList)) return recList;
+  const pool = [];
+  const seenMnv = new Set();
+  const seenName = new Set();
+  if (typeof records !== 'undefined' && Array.isArray(records)) {
+    for (const r of records) {
+      if (!r) continue;
+      pool.push(r);
+      const cm = String(r.mnv || '').replace(/\D+/g, '').replace(/^0+/, '');
+      if (cm) seenMnv.add(cm);
+      const cn = ocrNormText(r.hoTen);
+      if (cn) seenName.add(cn);
+    }
+  }
+  if (typeof state !== 'undefined' && state && Array.isArray(state.staff)) {
+    for (const p of state.staff) {
+      if (!p || p.active === false) continue;
+      const cm = String(p.code || '').replace(/\D+/g, '').replace(/^0+/, '');
+      const cn = ocrNormText(p.name);
+      if ((cm && seenMnv.has(cm)) || (cn && seenName.has(cn))) continue;
+      if (cm) seenMnv.add(cm);
+      if (cn) seenName.add(cn);
+      pool.push({
+        mnv: String(p.code || '').trim(),
+        hoTen: String(p.name || '').trim(),
+        cccd: '',
+        chucVu: String(p.role || '').trim(),
+        _fromScheduleStaff: true
+      });
+    }
+  }
+  return pool;
+}
+
+function ocrRepairPersonNameTypos(rawName) {
+  return String(rawName || '')
+    .replace(/([a-zA-ZÀ-ỹ])0([a-zA-ZÀ-ỹ])/g, '$1o$2')
+    .replace(/([a-zA-ZÀ-ỹ])1([a-zA-ZÀ-ỹ])/g, '$1i$2');
+}
+
 function fuzzyMatchChknStaff({ mnv, cccd, hoTen }, recList = null) {
-  const list = Array.isArray(recList) ? recList : (typeof records !== 'undefined' && Array.isArray(records) ? records : []);
+  const list = ocrBuildUnifiedStaffPool(recList);
   if (!list.length) return null;
 
   // 1. Khớp MNV chính xác hoặc tách MNV bị dính STT (VD: "481009871" chứa "009871")
   const rawMnvDigits = String(mnv || '')
-    .replace(/[Oo]/g, '0')
+    .replace(/[OoQqDd]/g, '0')
     .replace(/[lI|]/g, '1')
     .replace(/\D+/g, '');
   if (rawMnvDigits.length >= 4) {
@@ -239,17 +548,21 @@ function fuzzyMatchChknStaff({ mnv, cccd, hoTen }, recList = null) {
   }
 
   // 2. Khớp CCCD chính xác
-  const cCccd = String(cccd || '').replace(/[Oo]/g, '0').replace(/[lI|]/g, '1').replace(/\D+/g, '');
+  const cCccd = String(cccd || '').replace(/[OoQq]/g, '0').replace(/[lI|]/g, '1').replace(/\D+/g, '');
   if (cCccd.length >= 9) {
     const hit = list.find(r => String(r.cccd || '').replace(/\D+/g, '') === cCccd);
     if (hit) return { record: hit, via: 'CCCD', isFuzzyMatch: false };
   }
 
   // 3. Khớp Họ tên chính xác hoặc mờ (Levenshtein <= 2, tương đồng >= 85%, duy nhất 1 ứng viên)
-  const cName = ocrNormText(hoTen);
+  const rawCleanName = ocrNormText(hoTen);
+  const repairedName = ocrNormText(ocrRepairPersonNameTypos(hoTen));
+  const cName = repairedName || rawCleanName;
   if (cName.length >= 6) {
-    const exactName = list.find(r => ocrNormText(r.hoTen) === cName);
-    if (exactName) return { record: exactName, via: 'Họ tên', isFuzzyMatch: false };
+    if (rawCleanName.length >= 6) {
+      const exactName = list.find(r => ocrNormText(r.hoTen) === rawCleanName);
+      if (exactName) return { record: exactName, via: 'Họ tên', isFuzzyMatch: false };
+    }
 
     let bestDist = Infinity;
     let bestCandidates = [];
@@ -277,15 +590,156 @@ function fuzzyMatchChknStaff({ mnv, cccd, hoTen }, recList = null) {
   return null;
 }
 
+/**
+ * Chuẩn hóa & sửa lỗi ký tự OCR cho Biển kiểm soát xe chữa cháy / phương tiện chuyên dùng.
+ * Ví dụ: "43A-OOl.23" -> "43A-001.23", "434-00123" -> "43A-001.23", "4BA-012.34" -> "48A-012.34".
+ */
+function repairOcrPlateNo(rawInput) {
+  const src = String(rawInput || '').trim();
+  if (!src) return { plateNo: '', normPlate: '', valid: false, wasRepaired: false };
+
+  const digitMap = { O: '0', Q: '0', D: '0', I: '1', L: '1', '|': '1', Z: '2', S: '5', G: '6', B: '8' };
+  const letterMap = { '0': 'D', '1': 'I', '2': 'Z', '4': 'A', '5': 'S', '6': 'G', '8': 'B' };
+  const toDigits = str => String(str || '').split('').map(ch => digitMap[ch] || ch).join('');
+
+  const upper = src.toUpperCase();
+  // Mẫu 1: Biển số xe cơ giới Việt Nam (2 số tỉnh + 1-2 chữ seri [kèm 1 số phụ] + 4 hoặc 5 số thứ tự)
+  const rxVn = /(?:^|[^A-Z0-9])([0-9OQILZSBG]{2})\s*([A-Z0124568]{1,2}[0-9]?)\s*[-–.\s]?\s*([0-9OQILD|ZSBG]{3})\s*[.\s]?\s*([0-9OQILD|ZSBG]{1,2})(?=$|[^A-Z0-9])/;
+  const m = rxVn.exec(upper);
+  if (m) {
+    const prov = toDigits(m[1]);
+    let series = m[2];
+    if (/^[0-9]/.test(series) && letterMap[series[0]]) {
+      series = letterMap[series[0]] + series.slice(1);
+    }
+    const serial = toDigits(m[3] + m[4]);
+    if (/^\d{2}$/.test(prov) && Number(prov) >= 10 && /^[A-Z][A-Z0-9]{0,2}$/.test(series) && /^\d{4,5}$/.test(serial)) {
+      const formatted = serial.length === 5
+        ? `${prov}${series}-${serial.slice(0, 3)}.${serial.slice(3)}`
+        : `${prov}${series}-${serial}`;
+      const normPlate = `${prov}${series}${serial}`;
+      const origCompact = upper.replace(/[^A-Z0-9]/g, '');
+      return {
+        plateNo: formatted,
+        normPlate,
+        valid: true,
+        wasRepaired: origCompact !== normPlate
+      };
+    }
+  }
+
+  // Mẫu 2: Mã phương tiện sân bay nội bộ (VD: DAD-01, CHKN-02, PCCC-01)
+  const rxInternal = /\b(DAD|CHK[A-Z]*|PCCC)\s*[-–]\s*([0-9OQIL|]{1,4})\b/;
+  const mi = rxInternal.exec(upper);
+  if (mi) {
+    const num = toDigits(mi[2]);
+    if (/^\d{1,4}$/.test(num)) {
+      const formatted = `${mi[1]}-${num}`;
+      const normPlate = `${mi[1]}${num}`;
+      return {
+        plateNo: formatted,
+        normPlate,
+        valid: true,
+        wasRepaired: mi[2] !== num
+      };
+    }
+  }
+
+  return { plateNo: '', normPlate: '', valid: false, wasRepaired: false };
+}
+
+/**
+ * Khớp phương tiện / thiết bị từ kết quả OCR vào danh mục Kho Tab 10 hiện có.
+ * Bảo vệ tuyệt đối số hiệu xe (Panther 1 != Panther 2).
+ */
+function fuzzyMatchEquipOcrItem(candidate, existingList = null) {
+  const pool = Array.isArray(existingList)
+    ? existingList
+    : (typeof equipItems !== 'undefined' && Array.isArray(equipItems) ? equipItems : []);
+  if (!candidate || !pool.length) return null;
+
+  const rep = repairOcrPlateNo(candidate.plateNo || `${candidate.name || ''} ${candidate.specsShort || ''}`);
+  const cPlate = rep.valid
+    ? rep.normPlate
+    : String(candidate.plateNo || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+  if (cPlate && cPlate.length >= 5) {
+    const exactPlate = pool.find(it => String(it.plateNo || '').toUpperCase().replace(/[^A-Z0-9]/g, '') === cPlate);
+    if (exactPlate) {
+      return { item: exactPlate, via: 'Biển số', isExact: true, repairedPlate: rep.plateNo || exactPlate.plateNo };
+    }
+    // Khớp mờ khoảng cách 1 ký tự với biển số đã có trong kho (nếu duy nhất 1 xe khớp)
+    const nearPlates = pool.filter(it => {
+      const ep = String(it.plateNo || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      return ep.length >= 6 && Math.abs(ep.length - cPlate.length) <= 1 && ocrLevenshtein(ep, cPlate) === 1;
+    });
+    if (nearPlates.length === 1) {
+      return { item: nearPlates[0], via: 'Biển số (sửa OCR)', isExact: false, repairedPlate: nearPlates[0].plateNo };
+    }
+  }
+
+  const cAsset = String(candidate.assetCode || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (cAsset.length >= 4) {
+    const assetHit = pool.find(it => String(it.assetCode || '').toUpperCase().replace(/[^A-Z0-9]/g, '') === cAsset);
+    if (assetHit) {
+      return { item: assetHit, via: 'Mã tài sản', isExact: true, repairedPlate: rep.plateNo || '' };
+    }
+  }
+
+  // Khớp theo tên phương tiện / số hiệu xe (Panther 1, Panther 2, Titan...) — bắt buộc trùng khớp mọi chữ số định danh
+  const stop = new Set(['xe', 'chua', 'chay', 'cuu', 'hoa', 'pccc', 'cnch', 'chiec', 'cai', 'bo', 'binh']);
+  const tokenize = s => ocrNormText(s).split(' ').filter(t => t && !stop.has(t));
+  const extractNums = tokens => tokens.filter(t => /^\d+$/.test(t)).join(',');
+
+  const cToks = tokenize(candidate.name);
+  if (cToks.length >= 1) {
+    const cNums = extractNums(cToks);
+    const matches = [];
+    for (const it of pool) {
+      const eToks = tokenize(it.name);
+      if (!eToks.length) continue;
+      const eNums = extractNums(eToks);
+      if (cNums !== eNums) continue; // Không bao giờ gộp nhầm Panther 1 với Panther 2
+      const eSet = new Set(eToks);
+      const allIn = cToks.every(t => eSet.has(t));
+      const revIn = eToks.every(t => cToks.includes(t));
+      if (allIn || revIn) {
+        matches.push({ item: it, exactLen: cToks.length === eToks.length });
+      }
+    }
+    if (matches.length === 1) {
+      return {
+        item: matches[0].item,
+        via: 'Tên phương tiện',
+        isExact: true,
+        repairedPlate: rep.plateNo || ''
+      };
+    }
+  }
+
+  return null;
+}
+
 function sanitizeOcrFieldValue(rawVal, fieldKey = '', fieldLabel = '') {
   const original = String(rawVal ?? '').trim();
   if (!original) return { value: '', suspect: false, reason: '' };
 
   const hint = ocrNormText(`${fieldKey} ${fieldLabel}`);
+  const isPlateField = fieldKey === 'plateNo' || /\b(bien\s*so|bien\s*kiem\s*soat|bks)\b/.test(hint);
+  if (isPlateField) {
+    const rep = repairOcrPlateNo(original);
+    if (rep.valid) {
+      return { value: rep.plateNo, suspect: false, reason: '' };
+    }
+    return { value: original.toUpperCase(), suspect: true, reason: `Biển số chưa đúng chuẩn (${original})` };
+  }
+
   const isDateField =
     fieldKey === 'ngaySinh' ||
     fieldKey === 'ngayCap' ||
-    /(ngay|date|dob|sinh|vao\s*nganh|tuyen\s*dung|vao\s*dang|het\s*han|hieu\s*luc)/.test(hint);
+    fieldKey === 'expiry' ||
+    fieldKey === 'insuranceExpiry' ||
+    /(ngay|date|dob|sinh|vao\s*nganh|tuyen\s*dung|vao\s*dang|het\s*han|hieu\s*luc|dang\s*kiem|kiem\s*dinh|bao\s*hiem)/.test(hint);
   const isPhoneField = fieldKey === 'sdt' || /\b(sdt|dien\s*thoai|phone|mobile|di\s*dong)\b/.test(hint);
   const isCccdField = fieldKey === 'cccd' || /\b(cccd|cmnd|dinh\s*danh)\b/.test(hint);
 
@@ -343,7 +797,7 @@ function mergeMultiPageTables(tables) {
   const hasHeaderSignature = row => {
     if (!Array.isArray(row)) return false;
     const joined = ocrNormText(row.join(' '));
-    return /(ho\s*va\s*ten|ho\s*ten|ma\s*nv|mnv|chuc\s*vu|cccd)/.test(joined);
+    return /(ho\s*va\s*ten|ho\s*ten|ma\s*nv|mnv|chuc\s*vu|cccd|ten\s*thiet\s*bi|ten\s*phuong\s*tien|bien\s*so|han\s*kiem\s*dinh)/.test(joined);
   };
 
   const out = [];

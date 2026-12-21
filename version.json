@@ -1,5 +1,5 @@
 {
-  "version": "3.6.0",
-  "build": "2026-12-21.4",
-  "notes": "Nâng cấp toàn diện Tab 10 Phương tiện (OCR bảng + Biển số/ĐK/BH + cảnh báo Tab 0), Tab 11 Nghỉ phép (OCR lọc dấu đỏ + cảnh báo thiếu quân số), gom 6 nhóm menu & dọn 404 nạp thư viện"
+  "version": "3.6.1",
+  "build": "2026-12-21.5",
+  "notes": "Tự động hóa Đợt 1: Phân loại bằng OCR thật, tiền xử lý bóng đổ/nghiêng/biển số, tự ghi >=90% & Nhật ký Hoàn tác 1 chạm"
 }

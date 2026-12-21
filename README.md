@@ -1,4 +1,4 @@
-# Quản trị Đội CHKN — PWA Offline & Google Drive Sync (`v3.6.0`)
+# Quản trị Đội CHKN — PWA Offline & Google Drive Sync (`v3.6.1`)
 
 Ứng dụng web **Zero-Build** (HTML / CSS / JS thuần, không cần Vite/Webpack) quản trị toàn diện **Đội Cứu Hỏa Khẩn Nguy (CHKN)** trên cả **PC** và **điện thoại Android**.
 
@@ -57,7 +57,7 @@ chkn-quan-tri/
 
 ## Khóa lưu trữ chính (Client)
 
-- `localStorage`: `chkn.unified.v1` (nhân sự/lịch/chấm công), `chkn.equipment.sandbox.v1` (`{ version: 1, updatedAt, items }` — tương thích ngược mảng cũ), `chkn.annual_ledger.v1`, `chkn_training_history_v1`, `chkn_drive_bridge_cfg_v1`, `chkn_security_vault_v1`, `chkn.sync_guard.v1`, `chkn.roster_lock.v1`, `chkn.export_hide_expired.v1`.
+- `localStorage`: `chkn.unified.v1` (nhân sự/lịch/chấm công), `chkn.equipment.sandbox.v1` (`{ version: 1, updatedAt, items }` — tương thích ngược mảng cũ), `chkn.annual_ledger.v1`, `chkn_training_history_v1`, `chkn_drive_bridge_cfg_v1`, `chkn_security_vault_v1`, `chkn.sync_guard.v1`, `chkn.roster_lock.v1`, `chkn.export_hide_expired.v1`, `chkn.intake_fingerprints.v1`, `chkn.intake_autocommit.v1`, `chkn.auto_intake_log.v1`.
 - `IndexedDB`: `chkn_files_db` (mẫu Excel đơn vị), `CHKN_Personnel_DB` (hồ sơ đào tạo & ảnh thẻ 3×4), `chkn_safety_vault_db` (két sao lưu), `chkn_safe_sandbox_db` (snapshot Chế độ Chạy thử An toàn).
 
 ---
@@ -89,6 +89,7 @@ Khi push lên `main`:
 
 ## Lịch sử phiên bản gần đây
 
+- **`v3.6.1` (2026-12-21):** Tự động hóa Đợt 1 — Phân loại bằng nội dung OCR thật cho ảnh/PDF tên ngẫu nhiên (`IMG_xxx.jpg`, ảnh Zalo), tiền xử lý ảnh chống bóng đổ 8×8 + tự chỉnh nghiêng ±6° + tăng nét + sửa lỗi OCR Biển số xe, chống trùng nội dung, tự động ghi thẳng khi tin cậy `≥ 90%` & khớp `100%` (tự điền trường trống, ưu tiên ngày mới hơn, dừng báo xung đột), kèm Nhật ký Tự động & Hoàn tác phẫu thuật 1 chạm theo từng file.
 - **`v3.6.0` (2026-12-21):** Nâng cấp chính thức Tab 10 (OCR ảnh/PDF scan + bảo toàn bảng + 7 trường xe + chống trùng Biển số/số xe + cảnh báo Tab 0 + thẻ mobile), Tab 11 (OCR lọc dấu đỏ + cảnh báo thiếu quân số trong preview + gọn sub-tab), sửa lỗi đồng bộ Drive Tab 10/11 trong `js/21`, gom 6 nhóm menu + Cài đặt, xóa 4 lỗi `404` nạp thư viện cục bộ.
 - **`v3.5.9` (2026-12-21):** Tinh gọn mobile Tab 1 (`2×2+1`), Tab 3 (bỏ lọc Tổ trùng, sửa cột `1 CN` đều `34px`), Tab 5 (sửa trùng ID `#hrTableWrap` → `#hrTrainingTableWrap`), Tab 9 (sub-tab gọn không cắt `...`).
 - **`v3.5.8` (2026-12-21):** Gỡ tạm thời Cloudflare Pages & QR đăng nhập, cập nhật test đồng bộ Drive 1 người dùng để CI xanh, khôi phục GitHub Pages.
