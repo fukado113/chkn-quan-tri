@@ -97,6 +97,7 @@ vm.runInContext(read('js/14-personal-info-hub.js'), sandbox, { filename: 'js/14-
 vm.runInContext(read('js/16-equipment-vault.js'), sandbox, { filename: 'js/16-equipment-vault.js' });
 vm.runInContext(read('js/17-annual-leave-ot.js'), sandbox, { filename: 'js/17-annual-leave-ot.js' });
 vm.runInContext(read('js/18-universal-intake.js'), sandbox, { filename: 'js/18-universal-intake.js' });
+vm.runInContext(read('js/18b-auto-commit-undo.js'), sandbox, { filename: 'js/18b-auto-commit-undo.js' });
 
 // Seed Tab 10 equipment vault with Panther 1 & Panther 2
 vm.runInContext(`

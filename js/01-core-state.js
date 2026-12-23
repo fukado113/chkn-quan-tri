@@ -289,3 +289,142 @@ async function clearTemplateFromIdb(){
   tx.objectStore(IDB_STORE).delete('unit_template');
 }
 
+/* ==========================================================================
+   3. TIỆN ÍCH BĂM CHUẨN, SỔ ĐĂNG KÝ MIỀN DỮ LIỆU & KHO IDB HOÀN TÁC (v3.7)
+   ========================================================================== */
+function chknQuickHash(str){
+  let h = 2166136261;
+  const s = String(str ?? '');
+  for (let i = 0; i < s.length; i++){
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+const CHKN_DATA_DOMAINS = new Map();
+const CHKN_EXTRA_LS_KEYS = new Set([
+  STORAGE_KEY,
+  'chkn_drive_bridge_cfg_v1',
+  'chkn_training_history_v1',
+  'chkn.intake_fingerprints.v1',
+  'chkn.auto_intake_log.v1',
+  'chkn.roster_lock.v1',
+  'chkn.export_hide_expired.v1',
+  'chkn.sync_guard.v1',
+  'chkn.pre_pull_rollback.v1'
+]);
+const CHKN_EXTRA_IDB_NAMES = new Set([
+  IDB_NAME,
+  'CHKN_Personnel_DB',
+  'chkn_safety_vault_db',
+  'chkn_safe_sandbox_db',
+  'chkn_undo_rollback_db'
+]);
+
+/**
+ * Đăng ký 1 miền dữ liệu mở rộng (Tab 10, Tab 11...) vào luồng đồng bộ lõi,
+ * Safe Sandbox, Rollback và Xóa thiết bị công cộng thay vì monkey-patch chồng lớp.
+ */
+function registerSyncDomain(spec){
+  if (!spec || !spec.payloadKey) return false;
+  CHKN_DATA_DOMAINS.set(String(spec.payloadKey), spec);
+  if (spec.lsKey) CHKN_EXTRA_LS_KEYS.add(String(spec.lsKey));
+  if (Array.isArray(spec.lsKeys)) spec.lsKeys.forEach(k => k && CHKN_EXTRA_LS_KEYS.add(String(k)));
+  if (spec.idbName) CHKN_EXTRA_IDB_NAMES.add(String(spec.idbName));
+  return true;
+}
+function getRegisteredSyncDomains(){
+  return Array.from(CHKN_DATA_DOMAINS.values());
+}
+function getRegisteredLocalStorageKeys(){
+  return Array.from(CHKN_EXTRA_LS_KEYS);
+}
+function getRegisteredIdbNames(){
+  return Array.from(CHKN_EXTRA_IDB_NAMES);
+}
+
+/* Kho IndexedDB nhẹ cho payload Rollback & Undo nặng (tránh đụng trần 5MB localStorage) */
+const CHKN_UNDO_IDB_NAME = 'chkn_undo_rollback_db';
+const CHKN_UNDO_IDB_STORE = 'blobs';
+const chknUndoMemFallback = new Map();
+
+function openUndoRollbackDb(){
+  return new Promise(resolve => {
+    if (typeof indexedDB === 'undefined') return resolve(null);
+    try {
+      const req = indexedDB.open(CHKN_UNDO_IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(CHKN_UNDO_IDB_STORE)) {
+          db.createObjectStore(CHKN_UNDO_IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch (_) {
+      resolve(null);
+    }
+  });
+}
+
+async function putUndoBlob(key, value){
+  const k = String(key || '');
+  if (!k) return false;
+  chknUndoMemFallback.set(k, value);
+  const db = await openUndoRollbackDb();
+  if (!db) return true;
+  return new Promise(resolve => {
+    try {
+      const tx = db.transaction(CHKN_UNDO_IDB_STORE, 'readwrite');
+      tx.objectStore(CHKN_UNDO_IDB_STORE).put(value, k);
+      tx.oncomplete = () => { try { db.close(); } catch (_) {} resolve(true); };
+      tx.onerror = () => { try { db.close(); } catch (_) {} resolve(false); };
+    } catch (_) {
+      try { db.close(); } catch (__) {}
+      resolve(false);
+    }
+  });
+}
+
+async function getUndoBlob(key){
+  const k = String(key || '');
+  if (!k) return null;
+  const db = await openUndoRollbackDb();
+  if (db) {
+    const val = await new Promise(resolve => {
+      try {
+        const tx = db.transaction(CHKN_UNDO_IDB_STORE, 'readonly');
+        const req = tx.objectStore(CHKN_UNDO_IDB_STORE).get(k);
+        req.onsuccess = () => { try { db.close(); } catch (_) {} resolve(req.result ?? null); };
+        req.onerror = () => { try { db.close(); } catch (_) {} resolve(null); };
+      } catch (_) {
+        try { db.close(); } catch (__) {}
+        resolve(null);
+      }
+    });
+    if (val !== null && val !== undefined) return val;
+  }
+  return chknUndoMemFallback.has(k) ? chknUndoMemFallback.get(k) : null;
+}
+
+async function deleteUndoBlob(key){
+  const k = String(key || '');
+  if (!k) return;
+  chknUndoMemFallback.delete(k);
+  const db = await openUndoRollbackDb();
+  if (!db) return;
+  await new Promise(resolve => {
+    try {
+      const tx = db.transaction(CHKN_UNDO_IDB_STORE, 'readwrite');
+      tx.objectStore(CHKN_UNDO_IDB_STORE).delete(k);
+      tx.oncomplete = () => { try { db.close(); } catch (_) {} resolve(); };
+      tx.onerror = () => { try { db.close(); } catch (_) {} resolve(); };
+    } catch (_) {
+      try { db.close(); } catch (__) {}
+      resolve();
+    }
+  });
+}
+
+

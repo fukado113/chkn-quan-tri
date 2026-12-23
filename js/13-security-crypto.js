@@ -176,8 +176,8 @@ function getPortableVaultDescriptor() {
 
 async function setupSecurityVault(passphrase, opts = {}) {
   const cleanPass = String(passphrase || '');
-  if (cleanPass.length < 6) {
-    throw new Error('Mật khẩu bảo mật phải dài ít nhất 6 ký tự (khuyên dùng chữ + số).');
+  if (cleanPass.length < 8) {
+    throw new Error('Mật khẩu bảo mật phải dài ít nhất 8 ký tự (khuyên dùng chữ + số).');
   }
   const iter = Number(opts.kdfIter) || CHKN_KDF_ITER;
   const dekBytes = getRandomBytes(32);
@@ -263,8 +263,8 @@ async function unlockSecurityVault(passphrase, opts = {}) {
 
 async function recoverSecurityVaultWithKey(recoveryKeyInput, newPassphrase, opts = {}) {
   const cleanNew = String(newPassphrase || '');
-  if (cleanNew.length < 6) {
-    throw new Error('Mật khẩu mới phải dài ít nhất 6 ký tự.');
+  if (cleanNew.length < 8) {
+    throw new Error('Mật khẩu mới phải dài ít nhất 8 ký tự.');
   }
   const vault = (opts && opts.vault) || getPortableVaultDescriptor();
   if (!vault || !vault.recoveryWrap) {
@@ -307,7 +307,7 @@ async function recoverSecurityVaultWithKey(recoveryKeyInput, newPassphrase, opts
 async function changeSecurityPassphrase(oldPassphrase, newPassphrase) {
   if (!isSecurityVaultEnabled()) throw new Error('Chưa bật chế độ bảo mật.');
   const cleanNew = String(newPassphrase || '');
-  if (cleanNew.length < 6) throw new Error('Mật khẩu mới phải dài ít nhất 6 ký tự.');
+  if (cleanNew.length < 8) throw new Error('Mật khẩu mới phải dài ít nhất 8 ký tự.');
   const iter = secCfg.kdfIter || CHKN_KDF_ITER;
   const dekBytes = await unwrapDekWithSecret(secCfg.passWrap, String(oldPassphrase || ''), iter);
   const vHash = await computeDekVerifyHash(dekBytes);
@@ -902,8 +902,19 @@ async function wipeLocalDeviceSafely(opts = {}) {
   try { sessionStorage.clear(); } catch (_) {}
   try {
     if (typeof indexedDB !== 'undefined' && indexedDB.deleteDatabase) {
-      indexedDB.deleteDatabase('CHKN_Personnel_DB');
-      indexedDB.deleteDatabase('chkn_files_db');
+      const idbNames = new Set([
+        'CHKN_Personnel_DB',
+        'chkn_files_db',
+        'chkn_safety_vault_db',
+        'chkn_safe_sandbox_db',
+        'chkn_undo_rollback_db'
+      ]);
+      if (typeof getRegisteredIdbNames === 'function') {
+        for (const n of getRegisteredIdbNames()) idbNames.add(n);
+      }
+      idbNames.forEach(dbName => {
+        try { indexedDB.deleteDatabase(dbName); } catch (_) {}
+      });
     }
   } catch (_) {}
 

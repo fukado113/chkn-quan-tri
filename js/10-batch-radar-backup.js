@@ -2,7 +2,7 @@ function initBatchSubjects() {
   const sel = document.getElementById('batchSubject');
   if (!sel) return;
   const cur = sel.value;
-  sel.innerHTML = subjectCatalog.map(s => `<option value="${s.stt}">${s.stt}. ${s.name}</option>`).join('');
+  sel.innerHTML = subjectCatalog.map(s => `<option value="${esc(s.stt)}">${esc(s.stt)}. ${esc(s.name)}</option>`).join('');
   if (cur) sel.value = cur;
   autoCalcRetrainDate();
 }
@@ -924,7 +924,9 @@ function openEditModal(mnv = null) {
   if (delBtn) delBtn.hidden = !mnv;
 
   const prev = document.getElementById('avatarPreview');
-  prev.innerHTML = tempAvatarDataUrl ? `<img src="${tempAvatarDataUrl}" />` : 'Ảnh 3×4';
+  prev.innerHTML = (tempAvatarDataUrl && String(tempAvatarDataUrl).startsWith('data:image/'))
+    ? `<img src="${esc(tempAvatarDataUrl)}" />`
+    : 'Ảnh 3×4';
 
   const fields = [...BASE_COLUMNS, ...EXTRA_COLUMNS];
   const extraEntries = Object.entries(rec.extraFields || {});
@@ -959,7 +961,9 @@ document.getElementById('avatarInput').addEventListener('change', async function
   const reader = new FileReader();
   reader.onload = async () => {
     tempAvatarDataUrl = await compressAvatar(reader.result);
-    document.getElementById('avatarPreview').innerHTML = `<img src="${tempAvatarDataUrl}" />`;
+    document.getElementById('avatarPreview').innerHTML = (tempAvatarDataUrl && String(tempAvatarDataUrl).startsWith('data:image/'))
+      ? `<img src="${esc(tempAvatarDataUrl)}" />`
+      : 'Ảnh 3×4';
   };
   reader.readAsDataURL(file);
 });
@@ -1089,7 +1093,7 @@ function restoreOcrSession(session, silent = false) {
 
   const modeSel = document.getElementById('ocrCourseMode');
   modeSel.innerHTML = `<option value="new">+ TẠO CHUYÊN ĐỀ MỚI (STT ${subjectCatalog.length + 1} — Tự thêm cho cả ${records.length || 37} người)</option>` +
-    subjectCatalog.map(s => `<option value="${s.stt}">Cập nhật vào chuyên đề có sẵn: ${s.stt}. ${s.name}</option>`).join('');
+    subjectCatalog.map(s => `<option value="${esc(s.stt)}">Cập nhật vào chuyên đề có sẵn: ${esc(s.stt)}. ${esc(s.name)}</option>`).join('');
 
   const savedMode = String(session.courseMode || 'new');
   const hasSub = savedMode !== 'new' && subjectCatalog.some(s => String(s.stt) === savedMode);
@@ -1201,7 +1205,7 @@ async function importUniversalJsonFile(file) {
 
     // 1. Khôi phục Hồ sơ nhân sự & Đào tạo (IndexedDB)
     if (data.lastSheetTitle) lastSheetTitle = String(data.lastSheetTitle);
-    if (Array.isArray(data.subjectCatalog) && data.subjectCatalog.length >= 12) {
+    if (Array.isArray(data.subjectCatalog) && data.subjectCatalog.length >= 1) {
       subjectCatalog = data.subjectCatalog;
     }
     if (Array.isArray(data.records) && data.records.length > 0) {

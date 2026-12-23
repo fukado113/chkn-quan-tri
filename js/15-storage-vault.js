@@ -134,7 +134,20 @@ function buildSafetyBackupBundle(statePayload = null) {
     try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch (_) { return null; }
   })();
   const hrRecords = (typeof records !== 'undefined' && Array.isArray(records)) ? records : [];
-  const hrSubjects = (typeof subjects !== 'undefined' && Array.isArray(subjects)) ? subjects : [];
+  const hrSubjectsRaw = (typeof subjectCatalog !== 'undefined' && Array.isArray(subjectCatalog))
+    ? subjectCatalog
+    : ((typeof subjects !== 'undefined' && Array.isArray(subjects)) ? subjects : []);
+  const hrSubjects = hrSubjectsRaw.map(s => (s && typeof s === 'object' ? { ...s } : s));
+  let equipSnap = null;
+  let annualSnap = null;
+  try {
+    const rawEq = localStorage.getItem('chkn.equipment.sandbox.v1');
+    if (rawEq) equipSnap = JSON.parse(rawEq);
+  } catch (_) {}
+  try {
+    const rawAn = localStorage.getItem('chkn.annual_ledger.v1');
+    if (rawAn) annualSnap = JSON.parse(rawAn);
+  } catch (_) {}
   return {
     schema: 'chkn-safety-vault-v1',
     savedAt: new Date().toISOString(),
@@ -143,8 +156,11 @@ function buildSafetyBackupBundle(statePayload = null) {
     training: {
       recordsCount: hrRecords.length,
       records: hrRecords,
+      subjectCatalog: hrSubjects,
       subjects: hrSubjects
-    }
+    },
+    equipmentVault: equipSnap,
+    annualLedger: annualSnap
   };
 }
 
@@ -359,13 +375,35 @@ async function applySafetyBackupBundle(bundle) {
   } catch (_) {}
   if (typeof loadState === 'function') loadState();
   if (bundle.training && Array.isArray(bundle.training.records) && typeof records !== 'undefined') {
+    const incomingSubjects = Array.isArray(bundle.training.subjectCatalog) && bundle.training.subjectCatalog.length
+      ? bundle.training.subjectCatalog
+      : (Array.isArray(bundle.training.subjects) ? bundle.training.subjects : null);
+    if (incomingSubjects && incomingSubjects.length) {
+      if (typeof subjectCatalog !== 'undefined' && Array.isArray(subjectCatalog)) {
+        subjectCatalog.length = 0;
+        incomingSubjects.forEach(s => subjectCatalog.push(s));
+      } else if (typeof subjects !== 'undefined' && Array.isArray(subjects)) {
+        subjects.length = 0;
+        incomingSubjects.forEach(s => subjects.push(s));
+      }
+    }
     records.length = 0;
     bundle.training.records.forEach(r => records.push(r));
-    if (Array.isArray(bundle.training.subjects) && typeof subjects !== 'undefined') {
-      subjects.length = 0;
-      bundle.training.subjects.forEach(s => subjects.push(s));
-    }
-    if (typeof saveAllToDB === 'function') await saveAllToDB();
+    if (typeof saveAllToDB === 'function') await saveAllToDB(records, { silentSync: true });
+  }
+  if (bundle.equipmentVault && typeof bundle.equipmentVault === 'object') {
+    try {
+      localStorage.setItem('chkn.equipment.sandbox.v1', JSON.stringify(bundle.equipmentVault));
+      if (typeof loadEquipItems === 'function') loadEquipItems();
+      if (typeof renderEquipTab === 'function') renderEquipTab();
+    } catch (_) {}
+  }
+  if (bundle.annualLedger && typeof bundle.annualLedger === 'object') {
+    try {
+      localStorage.setItem('chkn.annual_ledger.v1', JSON.stringify(bundle.annualLedger));
+      if (typeof loadAnnualLedger === 'function') loadAnnualLedger();
+      if (typeof renderAnnualTab === 'function') renderAnnualTab();
+    } catch (_) {}
   }
   await mirrorStateToSafetyVault(bundle.state);
   if (typeof renderAll === 'function') renderAll();

@@ -1,17 +1,20 @@
 {
-  "generatedAt": "2026-12-01T16:11:08.555Z",
+  "generatedAt": "2026-12-23T02:53:26.554Z",
   "frozenBusinessFiles": {
     "js/02-zip-openxml.js": "7be32b6b2532cc199b628a75bec02b7397737bfbb757afbe34ba14e95d88e589",
     "js/03-hr-teams.js": "e4b067332fc282cc4a740b1833432df10f955ecfb545c8593187a40ad1d22a6b",
     "js/04-schedule-engine.js": "4069f1b9795176a9c069d0a84c50ff6d47d2a54ee58f45a06177af5badad7745",
     "js/05-attendance-engine.js": "7bd8df2e49b2399cc0feaa867129dfab917d0bc0bf9e1950e62bfd39e6652543",
-    "js/06-export-excel.js": "a8a0f8f010074a45f5622e8d13c9011b6f64849d2905f959e13bbcfe104b1d2d",
+    "js/06-export-excel.js": "9816583492b24a546219c9a0ed2f1c2f64eb9fae2c76e7e8857f599261f52a8d",
     "js/07-sched-ui-modals.js": "5a6c4c1c7c8f98c863772e4121704db705a2c6a0813db01fc0565e2b4305f0ab",
-    "js/08-training-db-ui.js": "7967d74ab52b95608a75f89616de32bf46d0247a9a372f180b73bee9d0cb20d7",
-    "js/09-ocr-import-export.js": "19e69cd18f5d9da332e9b0c4431dfd0c335e54285d7bc9f9b599db7e368b7406",
-    "js/10-batch-radar-backup.js": "8f6072810320d79bce6380c050b9976cbba8a806bb1b60b1f5b24c64bc055d13",
-    "js/13-security-crypto.js": "3caef5e0e3258eb5c43cf6a7818534cf50c586fc33414619187c4f8817bcbc11",
-    "js/14-personal-info-hub.js": "875c09625be3fe50d3a05b1979a2c38ea2594c5e1c531a19b584efd803538b4e"
+    "js/08-training-db-ui.js": "4bd253fea2c4c4491bca36039c29d7b1bac5d645e8f2f9a7af19d084a0be73b3",
+    "js/09-ocr-import-export.js": "ace24d0e428d18f55f9523a9c3e9cb1e4cd43641136434e4de32095894bdc699",
+    "js/09b-smart-import.js": "64bf55f6e8c038cc71497e14d30a77116593e27c6ee9d2de2ef63e410b0375b8",
+    "js/09c-hr-export.js": "f9c0118cefca80b68632c855f9fb223a03d5c23344df050bce97e8b65cc5fda6",
+    "js/09d-cv-canvas.js": "2af2df5a38741684aa9aa78edb599c2cd49c225de244bb87ab93a6dcc64b6868",
+    "js/10-batch-radar-backup.js": "46b46cde919d62b29213bda1129bd19757831736985b2b757e79262a68852abc",
+    "js/13-security-crypto.js": "4ce8ea1f160157fd5d6d9c0e1e30b74cd4ee91a74809a27f55e4d41a163dad7a",
+    "js/14-personal-info-hub.js": "c21b540d2ad7d013a69677391fd0263c442372ab2c36811e1488c0919eb44781"
   },
   "goldenSnapshot": {
     "staffCount": 37,

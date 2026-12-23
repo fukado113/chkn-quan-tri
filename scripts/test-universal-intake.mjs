@@ -51,6 +51,8 @@ sandbox.window = sandbox;
 sandbox.globalThis = sandbox;
 vm.createContext(sandbox);
 vm.runInContext(code, sandbox, { filename: 'js/18-universal-intake.js' });
+const code18b = fs.readFileSync(path.join(ROOT, 'js/18b-auto-commit-undo.js'), 'utf8');
+vm.runInContext(code18b, sandbox, { filename: 'js/18b-auto-commit-undo.js' });
 
 const staffList = sandbox.uiGetStaffList();
 const subjectTokens = sandbox.uiGetSubjectTokens();

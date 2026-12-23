@@ -47,6 +47,7 @@ function sgClockNow() {
 }
 
 function sgQuickHash(str) {
+  if (typeof chknQuickHash === 'function') return chknQuickHash(str);
   let h = 2166136261;
   const s = String(str || '');
   for (let i = 0; i < s.length; i++) {
@@ -162,7 +163,7 @@ function collectSixGroupCounts() {
   } catch (_) {}
 
   try {
-    const stKey = typeof STORAGE_KEY === 'string' ? STORAGE_KEY : 'chkn_sched_state_v1';
+    const stKey = typeof STORAGE_KEY === 'string' ? STORAGE_KEY : 'chkn.unified.v1';
     const st = typeof state !== 'undefined' && state ? state : JSON.parse(localStorage.getItem(stKey) || '{}');
     if (st && st.schedDays && typeof st.schedDays === 'object') {
       schedDays = Object.keys(st.schedDays).length;
@@ -208,10 +209,17 @@ function collectSixGroupCounts() {
   return { staffCount, schedDays, avatarCount, hasTemplate, equipCount, annualCount };
 }
 
+function sgEsc(s) {
+  if (typeof esc === 'function') return esc(s);
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+let syncGuardMemRollbackPayload = null;
+
 function capturePrePullLocalRollback(reason = 'drive-pull') {
   if (syncGuardInRollback) return null;
   try {
-    const stKey = typeof STORAGE_KEY === 'string' ? STORAGE_KEY : 'chkn_sched_state_v1';
+    const stKey = typeof STORAGE_KEY === 'string' ? STORAGE_KEY : 'chkn.unified.v1';
     const rawState = localStorage.getItem(stKey) || '';
     const rawAnnual = localStorage.getItem(SYNC_GUARD_ANNUAL_KEY) || '';
     const rawEquip = localStorage.getItem(SYNC_GUARD_EQUIP_KEY) || '';
@@ -220,21 +228,46 @@ function capturePrePullLocalRollback(reason = 'drive-pull') {
     if (counts.staffCount === 0 && counts.schedDays === 0 && counts.equipCount === 0 && counts.annualCount === 0) {
       return null;
     }
-    const snap = {
+    // Bỏ ảnh base64 khỏi bản ghi rollback để tiết kiệm 90% dung lượng (ảnh thẻ cục bộ sẽ được giữ lại khi hoàn tác)
+    const lightRecordsJson = (typeof records !== 'undefined' && Array.isArray(records) && records.length)
+      ? JSON.stringify(records.map(r => {
+          if (!r || typeof r !== 'object') return r;
+          const c = Object.assign({}, r);
+          delete c.avatar;
+          return c;
+        }))
+      : '';
+    const heavyPayload = {
+      stateKey: stKey,
+      rawState,
+      rawAnnual,
+      rawEquip,
+      recordsJson: lightRecordsJson
+    };
+    syncGuardMemRollbackPayload = heavyPayload;
+
+    const metaSnap = {
       savedAt: new Date().toISOString(),
       clock: sgClockNow(),
       reason,
       counts,
       stateKey: stKey,
-      rawState,
-      rawAnnual,
-      rawEquip,
-      recordsJson: (typeof records !== 'undefined' && Array.isArray(records) && records.length)
-        ? JSON.stringify(records)
-        : ''
+      storage: typeof putUndoBlob === 'function' ? 'idb' : 'inline'
     };
-    localStorage.setItem(SYNC_GUARD_ROLLBACK_KEY, JSON.stringify(snap));
-    return snap;
+    if (typeof putUndoBlob === 'function') {
+      putUndoBlob('pre_pull_rollback', heavyPayload).catch(() => {});
+      localStorage.setItem(SYNC_GUARD_ROLLBACK_KEY, JSON.stringify(metaSnap));
+      return Object.assign({}, metaSnap, heavyPayload);
+    }
+    const inlineSnap = Object.assign({}, metaSnap, heavyPayload);
+    try {
+      localStorage.setItem(SYNC_GUARD_ROLLBACK_KEY, JSON.stringify(inlineSnap));
+    } catch (_) {
+      // Nếu localStorage gần đầy 5MB thì chỉ lưu metadata (payload giữ trong RAM phiên hiện tại)
+      metaSnap.storage = 'mem';
+      try { localStorage.setItem(SYNC_GUARD_ROLLBACK_KEY, JSON.stringify(metaSnap)); } catch (__) {}
+    }
+    return inlineSnap;
   } catch (_) {
     return null;
   }
@@ -252,11 +285,24 @@ function getPrePullRollbackInfo() {
 }
 
 async function rollbackLastDrivePull() {
-  const snap = getPrePullRollbackInfo();
-  if (!snap) {
+  const meta = getPrePullRollbackInfo();
+  if (!meta) {
     if (typeof showToast === 'function') showToast('ℹ️ Chưa có điểm khôi phục cục bộ nào.', 'info');
     return false;
   }
+  let payload = null;
+  if (meta.storage === 'idb' && typeof getUndoBlob === 'function') {
+    try { payload = await getUndoBlob('pre_pull_rollback'); } catch (_) {}
+  }
+  if (!payload && (meta.rawState || meta.rawAnnual || meta.rawEquip || meta.recordsJson)) {
+    payload = meta;
+  }
+  if (!payload) payload = syncGuardMemRollbackPayload;
+  if (!payload) {
+    if (typeof showToast === 'function') showToast('⚠️ Không tìm thấy nội dung điểm khôi phục cục bộ.', 'warn');
+    return false;
+  }
+  const snap = Object.assign({}, meta, payload);
   syncGuardInRollback = true;
   try {
     if (snap.rawState && snap.stateKey) {
@@ -281,9 +327,15 @@ async function rollbackLastDrivePull() {
       try {
         const parsedRecs = JSON.parse(snap.recordsJson);
         if (Array.isArray(parsedRecs)) {
+          const localAvatars = new Map(records.filter(r => r && r.mnv && r.avatar).map(r => [r.mnv, r.avatar]));
           records.length = 0;
-          parsedRecs.forEach(r => records.push(r));
-          if (typeof saveAllToDB === 'function') await saveAllToDB();
+          parsedRecs.forEach(r => {
+            if (r && r.mnv && !r.avatar && localAvatars.has(r.mnv)) {
+              r.avatar = localAvatars.get(r.mnv);
+            }
+            records.push(r);
+          });
+          if (typeof saveAllToDB === 'function') await saveAllToDB(records, { silentSync: true });
         }
       } catch (_) {}
     }
@@ -436,8 +488,8 @@ function renderSyncHealthModalContent() {
     <div style="display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:10px;background:${pillBg};color:${pillFg};border:1px solid var(--ln)">
       <span style="display:inline-block;width:10px;height:10px;border-radius:999px;background:${st.color};margin-top:4px;flex-shrink:0"></span>
       <div style="min-width:0;flex:1">
-        <div style="font-weight:700;font-size:13.5px">${st.label}</div>
-        <div class="small" style="opacity:.92;margin-top:2px;line-height:1.4">${st.detail}</div>
+        <div style="font-weight:700;font-size:13.5px">${sgEsc(st.label)}</div>
+        <div class="small" style="opacity:.92;margin-top:2px;line-height:1.4">${sgEsc(st.detail)}</div>
       </div>
     </div>
 
@@ -569,41 +621,53 @@ function installSyncBackupGuardHooks() {
   if (!g || g.__chknSyncBackupGuardHooked) return;
   loadSyncGuardMeta();
 
-  // 5a. Gắn Kho Thiết bị PCCC (Tab 10) vào hash & payload đồng bộ lõi
-  if (typeof g.computeCanonicalCoreHash === 'function') {
-    const origHash = g.computeCanonicalCoreHash;
-    g.computeCanonicalCoreHash = function wrappedSgComputeCanonicalCoreHash(data) {
-      const base = origHash(data);
-      if (data && data.equipmentVaultSandbox && typeof data.equipmentVaultSandbox === 'object') {
-        const canon = computeEquipVaultCanonicalStr(data.equipmentVaultSandbox);
-        if (canon) return sgQuickHash(base + '|equip|' + canon);
-      }
-      return base;
-    };
-  }
-
-  if (typeof g.buildCoreSyncPayload === 'function') {
-    const origBuild = g.buildCoreSyncPayload;
-    g.buildCoreSyncPayload = function wrappedSgBuildCoreSyncPayload() {
-      const payload = origBuild();
-      const eqSnap = buildEquipVaultSyncSnapshot();
-      if (payload && eqSnap) {
-        payload.equipmentVaultSandbox = eqSnap;
-        if (typeof g.computeCanonicalCoreHash === 'function') {
-          payload.coreHash = g.computeCanonicalCoreHash(payload);
+  // 5a. Gắn Kho Thiết bị PCCC (Tab 10) vào luồng đồng bộ qua Sổ đăng ký Miền dữ liệu chuẩn (js/01 + js/11)
+  const useRegistry = typeof g.registerSyncDomain === 'function';
+  if (useRegistry) {
+    g.registerSyncDomain({
+      payloadKey: 'equipmentVaultSandbox',
+      hashTag: 'equip',
+      lsKey: SYNC_GUARD_EQUIP_KEY,
+      exportSnapshot: buildEquipVaultSyncSnapshot,
+      canonicalStr: computeEquipVaultCanonicalStr,
+      applySnapshot: applyEquipVaultSyncSnapshot
+    });
+  } else {
+    if (typeof g.computeCanonicalCoreHash === 'function') {
+      const origHash = g.computeCanonicalCoreHash;
+      g.computeCanonicalCoreHash = function wrappedSgComputeCanonicalCoreHash(data) {
+        const base = origHash(data);
+        if (data && data.equipmentVaultSandbox && typeof data.equipmentVaultSandbox === 'object') {
+          const canon = computeEquipVaultCanonicalStr(data.equipmentVaultSandbox);
+          if (canon) return sgQuickHash(base + '|equip|' + canon);
         }
-      }
-      return payload;
-    };
+        return base;
+      };
+    }
+
+    if (typeof g.buildCoreSyncPayload === 'function') {
+      const origBuild = g.buildCoreSyncPayload;
+      g.buildCoreSyncPayload = function wrappedSgBuildCoreSyncPayload() {
+        const payload = origBuild();
+        const eqSnap = buildEquipVaultSyncSnapshot();
+        if (payload && eqSnap) {
+          payload.equipmentVaultSandbox = eqSnap;
+          if (typeof g.computeCanonicalCoreHash === 'function') {
+            payload.coreHash = g.computeCanonicalCoreHash(payload);
+          }
+        }
+        return payload;
+      };
+    }
   }
 
-  // 5b. Tự chụp điểm khôi phục cục bộ trước khi applyCoreSyncPayload ghi đè từ Drive + khôi phục Tab 10
+  // 5b. Tự chụp điểm khôi phục cục bộ trước khi applyCoreSyncPayload ghi đè từ Drive
   if (typeof g.applyCoreSyncPayload === 'function') {
     const origApply = g.applyCoreSyncPayload;
     g.applyCoreSyncPayload = async function wrappedSgApplyCoreSyncPayload(data) {
       capturePrePullLocalRollback('drive-apply');
       const res = await origApply(data);
-      if (data && data.equipmentVaultSandbox && typeof data.equipmentVaultSandbox === 'object') {
+      if (!useRegistry && data && data.equipmentVaultSandbox && typeof data.equipmentVaultSandbox === 'object') {
         applyEquipVaultSyncSnapshot(data.equipmentVaultSandbox);
       }
       updateSyncGuardTopDot();

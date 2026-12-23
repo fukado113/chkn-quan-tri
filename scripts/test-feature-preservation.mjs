@@ -28,6 +28,9 @@ const FROZEN_BUSINESS_FILES = [
   'js/07-sched-ui-modals.js',
   'js/08-training-db-ui.js',
   'js/09-ocr-import-export.js',
+  'js/09b-smart-import.js',
+  'js/09c-hr-export.js',
+  'js/09d-cv-canvas.js',
   'js/10-batch-radar-backup.js',
   'js/13-security-crypto.js',
   'js/14-personal-info-hub.js'
@@ -268,7 +271,7 @@ function main() {
   );
 
   console.log(`✅ BẢO TOÀN 100% TÍNH NĂNG ĐẠT!`);
-  console.log(`   - ${FROZEN_BUSINESS_FILES.length}/11 tệp nghiệp vụ lõi nguyên vẹn 100% (0 byte thay đổi)`);
+  console.log(`   - ${FROZEN_BUSINESS_FILES.length}/${FROZEN_BUSINESS_FILES.length} tệp nghiệp vụ lõi nguyên vẹn 100% (0 byte thay đổi)`);
   console.log(`   - ${domStats.requiredDomCount} DOM landmarks & ${domStats.htmlHandlerCount} HTML handlers hợp lệ`);
   console.log(`   - Golden snapshot (chia lịch 4 tổ + tăng cường + chấm công Mẫu 1/2/3): KHỚP TUYỆT ĐỐI 100%`);
 }

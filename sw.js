@@ -1,6 +1,6 @@
-/* Service Worker — CHKN Offline-Ready PWA (v3.6.1) */
-const SW_VERSION = '3.6.1';
-const CACHE_NAME = 'chkn-pwa-v3.6.1';
+/* Service Worker — CHKN Offline-Ready PWA (v3.7.0) */
+const SW_VERSION = '3.7.0';
+const CACHE_NAME = 'chkn-pwa-v3.7.0';
 const APP_SHELL = [
   './',
   './index.html',
@@ -20,6 +20,9 @@ const APP_SHELL = [
   './js/07-sched-ui-modals.js',
   './js/08-training-db-ui.js',
   './js/09-ocr-import-export.js',
+  './js/09b-smart-import.js',
+  './js/09c-hr-export.js',
+  './js/09d-cv-canvas.js',
   './js/10-batch-radar-backup.js',
   './js/11-drive-sync-inbox.js',
   './js/12-dashboard-pwa.js',
@@ -29,6 +32,7 @@ const APP_SHELL = [
   './js/16-equipment-vault.js',
   './js/17-annual-leave-ot.js',
   './js/18-universal-intake.js',
+  './js/18b-auto-commit-undo.js',
   './js/19-safe-sandbox.js',
   './js/20-ocr-multi-subject.js',
   './js/21-sync-backup-guard.js',
@@ -43,9 +47,11 @@ self.addEventListener('install', event => {
         APP_SHELL.map(url =>
           fetch(new Request(url, { cache: 'reload' }))
             .then(resp => {
-              if (resp && resp.ok) return cache.put(url, resp);
+              if (!resp || !resp.ok) {
+                throw new Error('APP_SHELL fetch failed: ' + url + ' (' + (resp ? resp.status : 'no-response') + ')');
+              }
+              return cache.put(url, resp);
             })
-            .catch(() => {})
         )
       )
     )
@@ -131,14 +137,14 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Cache-First cho CSS/JS cục bộ (bỏ qua HTTP cache cũ khi miss), icon, manifest và thư viện CDN
+  // Cache-First cho CSS/JS cục bộ (bỏ qua HTTP cache cũ khi miss), icon, manifest và thư viện CDN hợp lệ (không cache opaque)
   const isSameOrigin = url.origin === self.location.origin;
   event.respondWith(
     caches.match(req).then(cached => {
       if (cached && req.cache !== 'no-store' && req.cache !== 'reload') return cached;
       const fetchReq = isSameOrigin ? new Request(req.url, { cache: 'reload' }) : req;
       return fetch(fetchReq).then(resp => {
-        if (resp && (resp.status === 200 || resp.type === 'opaque')) {
+        if (resp && resp.status === 200 && (resp.type === 'basic' || resp.type === 'cors')) {
           const clone = resp.clone();
           caches.open(CACHE_NAME).then(c => c.put(req, clone)).catch(() => {});
         }

@@ -339,12 +339,14 @@ function updateDriveBadgesUi() {
 }
 
 function quickHashStr(str) {
+  if (typeof chknQuickHash === 'function') return chknQuickHash(str);
   let h = 2166136261;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
+  const s = String(str ?? '');
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
     h = Math.imul(h, 16777619);
   }
-  return (h >>> 0).toString(16);
+  return (h >>> 0).toString(16).padStart(8, '0');
 }
 
 function fmtBytesKB(n) {
@@ -561,7 +563,17 @@ function computeCanonicalCoreHash(data) {
       noteEdited: !!s.noteEdited
     }
   };
-  return quickHashStr(JSON.stringify(canonical));
+  let hash = quickHashStr(JSON.stringify(canonical));
+  if (typeof getRegisteredSyncDomains === 'function') {
+    for (const dom of getRegisteredSyncDomains()) {
+      const domData = data[dom.payloadKey];
+      if (domData && typeof domData === 'object' && typeof dom.canonicalStr === 'function') {
+        const canon = dom.canonicalStr(domData);
+        if (canon) hash = quickHashStr(hash + '|' + (dom.hashTag || dom.payloadKey) + '|' + canon);
+      }
+    }
+  }
+  return hash;
 }
 
 function buildCoreSyncPayload() {
@@ -593,6 +605,14 @@ function buildCoreSyncPayload() {
     trainingUpdateHistory: typeof loadTrainingUpdateHistory === 'function' ? loadTrainingUpdateHistory() : [],
     schedSuite
   };
+  if (typeof getRegisteredSyncDomains === 'function') {
+    for (const dom of getRegisteredSyncDomains()) {
+      if (typeof dom.exportSnapshot === 'function') {
+        const snap = dom.exportSnapshot();
+        if (snap) payload[dom.payloadKey] = snap;
+      }
+    }
+  }
   payload.coreHash = computeCanonicalCoreHash(payload);
   return payload;
 }
@@ -648,6 +668,14 @@ async function applyCoreSyncPayload(data) {
     }
     if (Array.isArray(data.trainingUpdateHistory) && typeof mergeTrainingUpdateHistory === 'function') {
       mergeTrainingUpdateHistory(data.trainingUpdateHistory, { silentSync: true });
+    }
+    if (typeof getRegisteredSyncDomains === 'function') {
+      for (const dom of getRegisteredSyncDomains()) {
+        const domData = data[dom.payloadKey];
+        if (domData && typeof domData === 'object' && typeof dom.applySnapshot === 'function') {
+          await dom.applySnapshot(domData);
+        }
+      }
     }
     if (typeof renderStorageTierStats === 'function') renderStorageTierStats();
     if (typeof renderDashboardTab === 'function') renderDashboardTab();
@@ -747,7 +775,7 @@ async function saveAndTestDriveConfig() {
   } catch (err) {
     const rawMsg = String(err && err.message ? err.message : err);
     if (/failed to fetch|networkerror|load failed/i.test(rawMsg)) {
-      const testUrl = `${chk.url}?action=ping&pin=${encodeURIComponent(driveCfg.pin)}`;
+      const testUrl = chk.url;
       setDriveBanner(
         `❌ <b>Không kết nối được Apps Script (Failed to fetch)</b> — Thường do 1 trong 3 nguyên nhân sau:<br>` +
         `1️⃣ Khi Deploy Apps Script, mục <b>"Người có quyền truy cập" (Who has access)</b> chưa chọn <b>"Bất kỳ ai" (Anyone)</b> (nếu để <i>Chỉ mình tôi</i> Google sẽ chặn CORS).<br>` +
@@ -1029,22 +1057,33 @@ function analyzeInboxDecisionItem(rawItem) {
   const text = String(rawItem.text || '');
   const normTxt = norm(text);
 
-  // 1. Trích Số Quyết định & Ngày ký
-  const qdMatch = text.match(/(\d{1,5}\s*\/\s*QĐ[\w\-–Đđ]+)/i) || text.match(/Số\s*[:.]?\s*([\w\/\-–Đđ]{4,30})/i);
-  const decisionNo = qdMatch ? qdMatch[1].replace(/\s+/g, '') : '';
-  const dateVi = text.match(/ngày\s*(\d{1,2})\s*tháng\s*(\d{1,2})\s*năm\s*(20\d{2})/i);
-  const dateSlash = text.match(/\b(\d{1,2})\/(\d{1,2})\/(20\d{2})\b/);
+  // 1. Trích Số Quyết định & Ngày ký (dùng chung bộ phân tích chuẩn từ js/09 nếu đã nạp)
+  let decisionNo = '';
   let signDate = '';
   let year = String(new Date().getFullYear());
-  if (dateVi) {
-    signDate = `${pad2(+dateVi[1])}/${pad2(+dateVi[2])}/${dateVi[3]}`;
-    year = dateVi[3];
-  } else if (dateSlash) {
-    signDate = `${pad2(+dateSlash[1])}/${pad2(+dateSlash[2])}/${dateSlash[3]}`;
-    year = dateSlash[3];
-  } else {
-    const yAny = text.match(/\b(202[2-9]|203\d)\b/);
-    if (yAny) year = yAny[1];
+  if (typeof parseTrainingDecisionHeader === 'function') {
+    const hdr = parseTrainingDecisionHeader(text, { allowBodyDateFallback: true });
+    decisionNo = hdr.cleanQdCode || '';
+    signDate = hdr.signDate || '';
+    year = hdr.signYear || year;
+  }
+  if (!decisionNo) {
+    const qdMatch = text.match(/(\d{1,5}\s*\/\s*QĐ[\w\-–Đđ]+)/i) || text.match(/Số\s*[:.]?\s*([\w\/\-–Đđ]{4,30})/i);
+    decisionNo = qdMatch ? qdMatch[1].replace(/\s+/g, '') : '';
+  }
+  if (!signDate) {
+    const dateVi = text.match(/ngày\s*(\d{1,2})\s*tháng\s*(\d{1,2})\s*năm\s*(20\d{2})/i);
+    const dateSlash = text.match(/\b(\d{1,2})\/(\d{1,2})\/(20\d{2})\b/);
+    if (dateVi) {
+      signDate = `${pad2(+dateVi[1])}/${pad2(+dateVi[2])}/${dateVi[3]}`;
+      year = dateVi[3];
+    } else if (dateSlash) {
+      signDate = `${pad2(+dateSlash[1])}/${pad2(+dateSlash[2])}/${dateSlash[3]}`;
+      year = dateSlash[3];
+    } else {
+      const yAny = text.match(/\b(202[2-9]|203\d)\b/);
+      if (yAny) year = yAny[1];
+    }
   }
 
   // 2. Nhận diện Chuyên đề / Môn học (đã có trong subjectCatalog hay MÔN HỌC MỚI?)

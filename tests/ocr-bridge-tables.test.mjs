@@ -51,7 +51,7 @@ vm.createContext(sandbox);
 vm.runInContext(gsCode, sandbox);
 
 const bridgeVer = vm.runInContext('BRIDGE_VERSION', sandbox);
-assert.equal(bridgeVer, '2.6', `Expected BRIDGE_VERSION 2.6, got ${bridgeVer}`);
+assert.equal(bridgeVer, '2.7', `Expected BRIDGE_VERSION 2.7, got ${bridgeVer}`);
 
 assert.equal(typeof sandbox.extractDocTables, 'function', 'extractDocTables must be defined');
 const tables = JSON.parse(JSON.stringify(sandbox.extractDocTables('mock-doc')));

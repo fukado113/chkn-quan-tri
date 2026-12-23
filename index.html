@@ -20,7 +20,6 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <link rel="stylesheet" href="./css/core.css">
 <link rel="stylesheet" href="./css/schedule-att.css">
 <link rel="stylesheet" href="./css/hr-training-mobile.css">
@@ -123,7 +122,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v3.6.1</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v3.7.0</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -2761,6 +2760,9 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
 <script src="./js/07-sched-ui-modals.js"></script>
 <script src="./js/08-training-db-ui.js"></script>
 <script src="./js/09-ocr-import-export.js"></script>
+<script src="./js/09b-smart-import.js"></script>
+<script src="./js/09c-hr-export.js"></script>
+<script src="./js/09d-cv-canvas.js"></script>
 <script src="./js/10-batch-radar-backup.js"></script>
 <script src="./js/11-drive-sync-inbox.js"></script>
 <script src="./js/13-security-crypto.js"></script>
@@ -2769,6 +2771,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
 <script src="./js/16-equipment-vault.js"></script>
 <script src="./js/17-annual-leave-ot.js"></script>
 <script src="./js/18-universal-intake.js"></script>
+<script src="./js/18b-auto-commit-undo.js"></script>
 <script src="./js/19-safe-sandbox.js"></script>
 <script src="./js/20-ocr-multi-subject.js"></script>
 <script src="./js/21-sync-backup-guard.js"></script>

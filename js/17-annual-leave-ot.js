@@ -1341,13 +1341,15 @@ function deleteAnnualOtEntry(id) {
    ========================================================================== */
 
 function anQuickHash(str) {
+  if (typeof chknQuickHash === 'function') return chknQuickHash(str);
   if (typeof quickHashStr === 'function') return quickHashStr(str);
   let h = 2166136261;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
+  const s = String(str || '');
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
     h = Math.imul(h, 16777619);
   }
-  return (h >>> 0).toString(16);
+  return (h >>> 0).toString(16).padStart(8, '0');
 }
 
 function computeAnnualLedgerCanonicalStr(ledgerObj) {
@@ -1441,6 +1443,21 @@ function installAnnualLedgerDriveSyncHook() {
   const g = typeof globalThis !== 'undefined' ? globalThis : window;
   if (!g || g.__chknAnnualDriveHooked) return;
 
+  // Ưu tiên Sổ đăng ký Miền dữ liệu chuẩn (js/01 + js/11) — không monkey-patch chồng lớp
+  if (typeof g.registerSyncDomain === 'function') {
+    g.registerSyncDomain({
+      payloadKey: 'annualLedgerSandbox',
+      hashTag: 'annual',
+      lsKey: ANNUAL_LEDGER_KEY,
+      exportSnapshot: buildAnnualLedgerSyncSnapshot,
+      canonicalStr: computeAnnualLedgerCanonicalStr,
+      applySnapshot: applyAnnualLedgerSyncSnapshot
+    });
+    g.__chknAnnualDriveHooked = true;
+    return;
+  }
+
+  // Fallback cho môi trường test cô lập không nạp js/01
   if (typeof g.computeCanonicalCoreHash === 'function') {
     const origHash = g.computeCanonicalCoreHash;
     g.computeCanonicalCoreHash = function wrappedComputeCanonicalCoreHash(data) {

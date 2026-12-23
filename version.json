@@ -1,5 +1,5 @@
 {
-  "version": "3.6.1",
-  "build": "2026-12-21.5",
-  "notes": "Tự động hóa Đợt 1: Phân loại bằng OCR thật, tiền xử lý bóng đổ/nghiêng/biển số, tự ghi >=90% & Nhật ký Hoàn tác 1 chạm"
+  "version": "3.7.0",
+  "build": "2026-12-23.1",
+  "notes": "Tối ưu chất lượng & kiến trúc 3 đợt: vá 6 lỗi Critical/XSS, Bridge v2.7, IDB Rollback/Undo, Data Domain Registry & tách mô-đun js/09, js/18"
 }

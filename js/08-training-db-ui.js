@@ -1,6 +1,5 @@
 const LIB_SOURCES = {
   XLSX: [
-    'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
     'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js'
   ],
   JSZip: [
@@ -12,16 +11,21 @@ const LIB_SOURCES = {
     'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js'
   ],
   Tesseract: [
-    'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js',
-    'https://unpkg.com/tesseract.js@5/dist/tesseract.min.js'
+    'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js',
+    'https://unpkg.com/tesseract.js@5.1.1/dist/tesseract.min.js'
   ]
 };
 
-function loadScriptTag(src) {
+function loadScriptTag(entry) {
+  const src = typeof entry === 'string' ? entry : (entry && entry.url);
+  const integrity = typeof entry === 'object' && entry ? entry.integrity : '';
   return new Promise((resolve, reject) => {
     const s = document.createElement('script');
     s.src = src;
     s.async = true;
+    s.crossOrigin = 'anonymous';
+    s.referrerPolicy = 'no-referrer';
+    if (integrity) s.integrity = integrity;
     s.dataset.dynamicLib = '1';
     s.onload = () => resolve(src);
     s.onerror = () => { s.remove(); reject(new Error('Failed: ' + src)); };
@@ -43,10 +47,11 @@ function handleMissingLibAlert(libLabel) {
 
 async function ensureLib(globalName) {
   if (window[globalName]) return window[globalName];
-  const urls = LIB_SOURCES[globalName] || [];
-  for (const url of urls) {
+  const entries = LIB_SOURCES[globalName] || [];
+  for (const entry of entries) {
+    const url = typeof entry === 'string' ? entry : entry.url;
     try {
-      await loadScriptTag(url);
+      await loadScriptTag(entry);
       if (globalName === 'pdfjsLib' && window.pdfjsLib) {
         if (url.includes('jsdelivr.net')) {
           window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
@@ -61,7 +66,7 @@ async function ensureLib(globalName) {
 }
 
 window.addEventListener('DOMContentLoaded', () => {
-  // Chỉ nạp trước XLSX (nếu chưa có từ head) & giữ JSZip/pdfjsLib/Tesseract tải theo nhu cầu để mở app nhanh và tránh 404
+  // Nạp bất đồng bộ XLSX 0.20.3 ở nền (không chặn mở trang); giữ JSZip/pdfjsLib/Tesseract tải theo nhu cầu
   if (!window.XLSX) ensureLib('XLSX');
 });
 
@@ -267,7 +272,7 @@ async function loadFromDB() {
       const ocrReq = tx.objectStore(STORE_META).get('lastOcrSession');
       const staffReq = tx.objectStore(STORE_STAFF).getAll();
       tx.oncomplete = async () => {
-        if (metaReq.result && Array.isArray(metaReq.result.items) && metaReq.result.items.length >= 12) {
+        if (metaReq.result && Array.isArray(metaReq.result.items) && metaReq.result.items.length >= 1) {
           subjectCatalog = metaReq.result.items;
         } else {
           subjectCatalog = [...DEFAULT_SUBJECTS];
@@ -306,8 +311,20 @@ async function saveAllToDB(list, opts = {}) {
     metaStore.put({ id: 'subjectCatalog', items: subjectCatalog });
     metaStore.put({ id: 'lastSheetTitle', value: lastSheetTitle });
     const store = tx.objectStore(STORE_STAFF);
-    store.clear();
-    cleanList.forEach(item => store.put(item));
+    const keepKeys = new Set(cleanList.map(item => item.mnv));
+    if (typeof store.getAllKeys === 'function') {
+      const keysReq = store.getAllKeys();
+      keysReq.onsuccess = () => {
+        const existing = Array.isArray(keysReq.result) ? keysReq.result : [];
+        for (const k of existing) {
+          if (!keepKeys.has(k)) store.delete(k);
+        }
+        cleanList.forEach(item => store.put(item));
+      };
+    } else {
+      store.clear();
+      cleanList.forEach(item => store.put(item));
+    }
     tx.oncomplete = () => {
       records = cleanList;
       refreshAllViews();

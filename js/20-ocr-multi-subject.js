@@ -23,6 +23,7 @@ let ocrVerifyState = {
 };
 
 function omNorm(s) {
+  if (typeof strip === 'function') return strip(s);
   return String(s ?? '')
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .replace(/[đĐ]/g, 'd')

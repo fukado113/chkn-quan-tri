@@ -21,7 +21,7 @@
 
 const SECRET_PIN = 'CHKN2026'; // <-- ĐỔI MÃ PIN BÍ MẬT CỦA RIÊNG BẠN TẠI ĐÂY
 const ROOT_FOLDER_NAME = 'CHKN_QuanTri_DuLieu';
-const BRIDGE_VERSION = '2.6';
+const BRIDGE_VERSION = '2.7';
 
 const SUBFOLDERS = {
   sync: '01_DongBo_HeThong',
@@ -51,6 +51,7 @@ const DEVICES_PROP_KEY = 'CHKN_DEVICES_V2';
 const EMAIL_BACKUP_PROP_KEY = 'CHKN_EMAIL_BACKUP_CFG';
 const RATE_FAIL_CACHE_KEY = 'CHKN_AUTH_FAIL_COUNT';
 const RATE_LOCK_CACHE_KEY = 'CHKN_AUTH_LOCKED_UNTIL';
+const DEVICE_LAST_SEEN_MIN_GAP_MS = 5 * 60 * 1000;
 
 function jsonOut(obj) {
   return ContentService
@@ -110,26 +111,31 @@ function saveRegisteredDevices(list) {
   PropertiesService.getScriptProperties().setProperty(DEVICES_PROP_KEY, JSON.stringify((list || []).slice(0, 40)));
 }
 
-function recordAuthFailure() {
+function recordAuthFailure(bucket) {
+  const scope = bucket === 'token' ? '_TOKEN' : '_PIN';
   const cache = CacheService.getScriptCache();
-  const cur = Number(cache.get(RATE_FAIL_CACHE_KEY) || '0') + 1;
-  cache.put(RATE_FAIL_CACHE_KEY, String(cur), 900);
+  const failKey = RATE_FAIL_CACHE_KEY + scope;
+  const lockKey = RATE_LOCK_CACHE_KEY + scope;
+  const cur = Number(cache.get(failKey) || '0') + 1;
+  cache.put(failKey, String(cur), 900);
   if (cur >= 5) {
     const lockUntil = Date.now() + 15 * 60 * 1000;
-    cache.put(RATE_LOCK_CACHE_KEY, String(lockUntil), 900);
+    cache.put(lockKey, String(lockUntil), 900);
   }
   return cur;
 }
 
-function clearAuthFailures() {
+function clearAuthFailures(bucket) {
+  const scope = bucket === 'token' ? '_TOKEN' : '_PIN';
   const cache = CacheService.getScriptCache();
-  cache.remove(RATE_FAIL_CACHE_KEY);
-  cache.remove(RATE_LOCK_CACHE_KEY);
+  cache.remove(RATE_FAIL_CACHE_KEY + scope);
+  cache.remove(RATE_LOCK_CACHE_KEY + scope);
 }
 
-function checkRateLimitLocked() {
+function checkRateLimitLocked(bucket) {
+  const scope = bucket === 'token' ? '_TOKEN' : '_PIN';
   const cache = CacheService.getScriptCache();
-  const until = Number(cache.get(RATE_LOCK_CACHE_KEY) || '0');
+  const until = Number(cache.get(RATE_LOCK_CACHE_KEY + scope) || '0');
   if (until && Date.now() < until) {
     const waitMin = Math.max(1, Math.ceil((until - Date.now()) / 60000));
     return {
@@ -141,11 +147,11 @@ function checkRateLimitLocked() {
 }
 
 function authenticateRequest(req) {
-  const rl = checkRateLimitLocked();
-  if (rl.locked) return { ok: false, code: 'RATE_LIMITED', error: rl.error };
-
   const token = String(req.deviceToken || '').trim();
   if (token) {
+    const rlToken = checkRateLimitLocked('token');
+    if (rlToken.locked) return { ok: false, code: 'RATE_LIMITED', error: rlToken.error };
+
     const h = sha256Hex(token);
     const devices = loadRegisteredDevices();
     const hit = devices.find(function(d) { return d.tokenHash === h; });
@@ -157,22 +163,49 @@ function authenticateRequest(req) {
           error: 'Thiết bị "' + (hit.deviceLabel || hit.deviceId) + '" đã bị thu hồi quyền truy cập từ xa.'
         };
       }
-      hit.lastSeenAt = new Date().toISOString();
-      if (req.deviceLabel) hit.deviceLabel = String(req.deviceLabel).slice(0, 80);
-      saveRegisteredDevices(devices);
-      clearAuthFailures();
+      const nowMs = Date.now();
+      const prevSeenMs = hit.lastSeenAt ? new Date(hit.lastSeenAt).getTime() : 0;
+      const nextLabel = req.deviceLabel ? String(req.deviceLabel).slice(0, 80) : hit.deviceLabel;
+      const needUpdate = !prevSeenMs || (nowMs - prevSeenMs) >= DEVICE_LAST_SEEN_MIN_GAP_MS || nextLabel !== hit.deviceLabel;
+      if (needUpdate) {
+        const lock = LockService.getScriptLock();
+        if (lock.tryLock(2000)) {
+          try {
+            const freshList = loadRegisteredDevices();
+            const freshHit = freshList.find(function(d) { return d.tokenHash === h; });
+            if (freshHit) {
+              if (freshHit.revoked) {
+                return {
+                  ok: false,
+                  code: 'DEVICE_REVOKED',
+                  error: 'Thiết bị "' + (freshHit.deviceLabel || freshHit.deviceId) + '" đã bị thu hồi quyền truy cập từ xa.'
+                };
+              }
+              freshHit.lastSeenAt = new Date(nowMs).toISOString();
+              if (nextLabel) freshHit.deviceLabel = nextLabel;
+              saveRegisteredDevices(freshList);
+            }
+          } finally {
+            try { lock.releaseLock(); } catch (_) {}
+          }
+        }
+      }
+      clearAuthFailures('token');
       return { ok: true, authType: 'token', device: hit };
     }
-    recordAuthFailure();
+    recordAuthFailure('token');
     return { ok: false, code: 'INVALID_TOKEN', error: 'Mã thiết bị không hợp lệ hoặc đã bị xóa. Vui lòng đăng nhập lại bằng Mã PIN hoặc mã ghép nối.' };
   }
 
+  const rlPin = checkRateLimitLocked('pin');
+  if (rlPin.locked) return { ok: false, code: 'RATE_LIMITED', error: rlPin.error };
+
   if (req.pin && String(req.pin) === String(SECRET_PIN)) {
-    clearAuthFailures();
+    clearAuthFailures('pin');
     return { ok: true, authType: 'pin', device: null };
   }
 
-  recordAuthFailure();
+  recordAuthFailure('pin');
   return { ok: false, code: 'INVALID_PIN', error: 'Sai Mã PIN bảo mật. Vui lòng kiểm tra lại cấu hình trong Tab 9.' };
 }
 
@@ -260,7 +293,66 @@ function ensureStructure() {
 
 function findFileInFolder(folder, name) {
   const it = folder.getFilesByName(name);
-  return it.hasNext() ? it.next() : null;
+  while (it.hasNext()) {
+    const f = it.next();
+    if (!f.isTrashed || !f.isTrashed()) return f;
+  }
+  return null;
+}
+
+function isFileInsideFolderTree(file, allowedFolderIds) {
+  if (!file || !Array.isArray(allowedFolderIds) || !allowedFolderIds.length) return false;
+  try {
+    if (typeof file.isTrashed === 'function' && file.isTrashed()) return false;
+    const allowedSet = {};
+    for (let i = 0; i < allowedFolderIds.length; i++) {
+      if (allowedFolderIds[i]) allowedSet[String(allowedFolderIds[i])] = true;
+    }
+    const queue = [];
+    const visited = {};
+    if (typeof file.getParents === 'function') {
+      const it = file.getParents();
+      while (it.hasNext()) queue.push({ folder: it.next(), depth: 0 });
+    }
+    while (queue.length) {
+      const cur = queue.shift();
+      const f = cur.folder;
+      if (!f || typeof f.getId !== 'function') continue;
+      const fid = String(f.getId());
+      if (allowedSet[fid]) return true;
+      if (visited[fid] || cur.depth >= 6) continue;
+      visited[fid] = true;
+      if (typeof f.getParents === 'function') {
+        const pit = f.getParents();
+        while (pit.hasNext()) queue.push({ folder: pit.next(), depth: cur.depth + 1 });
+      }
+    }
+  } catch (_) {
+    return false;
+  }
+  return false;
+}
+
+function getAuthorizedFileById(fileId, allowedFolders) {
+  const cleanId = String(fileId || '').trim();
+  if (!cleanId) return { ok: false, code: 'MISSING_FILE_ID', error: 'Thiếu fileId.' };
+  let f = null;
+  try {
+    f = DriveApp.getFileById(cleanId);
+  } catch (_) {
+    return { ok: false, code: 'NOT_FOUND', error: 'Không tìm thấy tệp trên Google Drive.' };
+  }
+  const allowedIds = (allowedFolders || [])
+    .filter(function(dir) { return dir && typeof dir.getId === 'function'; })
+    .map(function(dir) { return dir.getId(); });
+  if (!isFileInsideFolderTree(f, allowedIds)) {
+    return {
+      ok: false,
+      code: 'FORBIDDEN_FILE',
+      error: 'Từ chối truy cập: tệp không nằm trong thư mục quản trị CHKN được cấp phép.'
+    };
+  }
+  return { ok: true, file: f };
 }
 
 function writeTextFileInPlace(folder, name, content, mimeType) {
@@ -575,15 +667,24 @@ function doGet(e) {
   try {
     const p = (e && e.parameter) ? e.parameter : {};
     if (p.action === 'ping') {
-      const auth = authenticateRequest({ pin: p.pin, deviceToken: p.deviceToken });
-      if (!auth.ok) return jsonOut(auth);
-      return handlePingAction();
+      if (p.pin && !p.deviceToken) {
+        return jsonOut({
+          ok: false,
+          code: 'PIN_IN_QUERY_DISALLOWED',
+          error: 'Vì lý do bảo mật, không truyền Mã PIN qua đường dẫn URL GET. Hãy dùng ứng dụng CHKN (POST) hoặc mở link gốc không kèm ?pin=.'
+        });
+      }
+      if (p.deviceToken) {
+        const auth = authenticateRequest({ deviceToken: p.deviceToken });
+        if (!auth.ok) return jsonOut(auth);
+        return handlePingAction();
+      }
     }
     return jsonOut({
       ok: true,
       service: 'CHKN_Drive_Bridge',
       version: BRIDGE_VERSION,
-      message: 'Cầu nối Google Drive Đội CHKN v2.0 đang hoạt động (hỗ trợ Mã hóa AES-256 & Quản lý thiết bị).'
+      message: 'Cầu nối Google Drive Đội CHKN v' + BRIDGE_VERSION + ' đang hoạt động (hỗ trợ Mã hóa AES-256 & Quản lý thiết bị).'
     });
   } catch (err) {
     return jsonOut({ ok: false, error: 'Lỗi Apps Script: ' + (err && err.message ? err.message : String(err)) });
@@ -599,18 +700,18 @@ function doPost(e) {
 
     // Đổi mã ghép nối 1 lần (hết hạn 5 phút) lấy deviceToken riêng cho thiết bị mới (không cần gửi PIN)
     if (action === 'redeemPairingCode') {
-      const rl = checkRateLimitLocked();
+      const rl = checkRateLimitLocked('pin');
       if (rl.locked) return jsonOut({ ok: false, code: 'RATE_LIMITED', error: rl.error });
       const code = String(req.pairingCode || '').trim().toUpperCase();
       const cache = CacheService.getScriptCache();
       const cacheKey = 'CHKN_PAIR_' + code;
       const saved = code ? cache.get(cacheKey) : null;
       if (!saved) {
-        recordAuthFailure();
+        recordAuthFailure('pin');
         return jsonOut({ ok: false, code: 'INVALID_PAIRING_CODE', error: 'Mã ghép nối không đúng hoặc đã hết hạn (chỉ có hiệu lực 5 phút).' });
       }
       cache.remove(cacheKey);
-      clearAuthFailures();
+      clearAuthFailures('pin');
       const issued = issueDeviceToken(req.deviceId, req.deviceLabel);
       appendAuditLog(dirs, 'pair_device', 'Ghép nối thiết bị mới qua mã 1 lần', issued.device.deviceLabel, issued.device.deviceId);
       return jsonOut({
@@ -907,10 +1008,11 @@ function doPost(e) {
     }
 
     if (action === 'restoreBackup') {
-      if (!req.fileId) return jsonOut({ ok: false, error: 'Thiếu fileId bản sao lưu.' });
-      const f = DriveApp.getFileById(req.fileId);
+      const authFile = getAuthorizedFileById(req.fileId, [dirs.backup, dirs.sync]);
+      if (!authFile.ok) return jsonOut(authFile);
+      const f = authFile.file;
       const data = JSON.parse(f.getBlob().getDataAsString('UTF-8'));
-      return jsonOut({ ok: true, name: f.getName(), data: data });
+      return jsonOut({ ok: true, bridgeVersion: BRIDGE_VERSION, name: f.getName(), data: data });
     }
 
     if (action === 'uploadExport') {
@@ -940,7 +1042,7 @@ function doPost(e) {
       items.sort(function(a, b) { return String(b.lastUpdated).localeCompare(String(a.lastUpdated)); });
       return jsonOut({
         ok: true,
-        bridgeVersion: '1.2',
+        bridgeVersion: BRIDGE_VERSION,
         inboxUrl: dirs.inbox.getUrl(),
         driveOcrEnabled: (typeof Drive !== 'undefined' && !!(Drive.Files && Drive.Files.copy)),
         scannedAt: new Date().toISOString(),
@@ -959,7 +1061,7 @@ function doPost(e) {
       } catch (_) {}
       return jsonOut({
         ok: true,
-        bridgeVersion: '1.2',
+        bridgeVersion: BRIDGE_VERSION,
         triggerCount: triggerCount,
         schedule: saved ? JSON.parse(saved) : null
       });
@@ -1002,15 +1104,16 @@ function doPost(e) {
       PropertiesService.getScriptProperties().setProperty('CHKN_SCAN_SCHEDULE', JSON.stringify(cfgObj));
       return jsonOut({
         ok: true,
-        bridgeVersion: '1.2',
+        bridgeVersion: BRIDGE_VERSION,
         triggerCount: created,
         schedule: cfgObj
       });
     }
 
     if (action === 'getInboxFileBase64') {
-      if (!req.fileId) return jsonOut({ ok: false, error: 'Thiếu fileId.' });
-      const f = DriveApp.getFileById(req.fileId);
+      const authFile = getAuthorizedFileById(req.fileId, [dirs.inbox, dirs.inboxDone]);
+      if (!authFile.ok) return jsonOut(authFile);
+      const f = authFile.file;
       const b64 = Utilities.base64Encode(f.getBlob().getBytes());
       return jsonOut({
         ok: true,
@@ -1027,19 +1130,38 @@ function doPost(e) {
       const bytes = Utilities.base64Decode(String(req.base64 || ''));
       const blob = Utilities.newBlob(bytes, mimeType, fileName);
       const created = dirs.inbox.createFile(blob);
-      const queue = scanInboxTrigger();
-      const item = (queue.items && queue.items[created.getId()]) || null;
-      let tables = [];
+      // OCR 1 lần duy nhất cho tệp vừa tạo (tránh gọi Google Drive OCR 2 lần cho cùng ảnh/PDF)
+      let ocrRes = { ok: false, text: '', tables: [], method: 'fallback_client' };
       try {
-        if (req.includeTables !== false && mimeType.indexOf('image/') === 0) {
-          const tRes = extractTextWithDriveOcr(created);
-          if (tRes && Array.isArray(tRes.tables)) tables = tRes.tables;
-        }
+        ocrRes = extractTextWithDriveOcr(created);
       } catch (_) {}
+      const fid = created.getId();
+      const item = {
+        id: fid,
+        name: created.getName(),
+        mimeType: created.getMimeType(),
+        size: created.getSize(),
+        url: created.getUrl(),
+        lastUpdated: created.getLastUpdated().toISOString(),
+        scannedAt: new Date().toISOString(),
+        method: (ocrRes && ocrRes.method) || '',
+        ocrOk: !!(ocrRes && ocrRes.ok),
+        text: (ocrRes && ocrRes.ok) ? (ocrRes.text || '') : '',
+        needsClientParse: !(ocrRes && ocrRes.ok),
+        status: 'pending'
+      };
+      try {
+        const queue = readJsonFile(dirs.sync, INBOX_QUEUE_FILENAME, { updatedAt: '', items: {} });
+        if (!queue.items || typeof queue.items !== 'object') queue.items = {};
+        queue.items[fid] = item;
+        queue.updatedAt = new Date().toISOString();
+        writeTextFileInPlace(dirs.sync, INBOX_QUEUE_FILENAME, JSON.stringify(queue, null, 2));
+      } catch (_) {}
+      const tables = (req.includeTables !== false && ocrRes && Array.isArray(ocrRes.tables)) ? ocrRes.tables : [];
       return jsonOut({
         ok: true,
         bridgeVersion: BRIDGE_VERSION,
-        id: created.getId(),
+        id: fid,
         name: created.getName(),
         url: created.getUrl(),
         item: item,
@@ -1071,15 +1193,15 @@ function doPost(e) {
     }
 
     if (action === 'markInboxDone') {
-      if (!req.fileId) return jsonOut({ ok: false, error: 'Thiếu fileId.' });
+      const authFile = getAuthorizedFileById(req.fileId, [dirs.inbox]);
+      if (!authFile.ok) return jsonOut(authFile);
+      const f = authFile.file;
       try {
-        const f = DriveApp.getFileById(req.fileId);
         f.moveTo(dirs.inboxDone);
       } catch (mvErr) {
         // Fallback nếu bản Apps Script cũ
-        const f2 = DriveApp.getFileById(req.fileId);
-        dirs.inboxDone.addFile(f2);
-        dirs.inbox.removeFile(f2);
+        dirs.inboxDone.addFile(f);
+        dirs.inbox.removeFile(f);
       }
       const queue = scanInboxTrigger();
       return jsonOut({ ok: true, remaining: Object.keys(queue.items || {}).length });
@@ -1162,7 +1284,9 @@ function doPost(e) {
       let finalFile = null;
 
       if (req.fileId) {
-        const existingFile = DriveApp.getFileById(String(req.fileId));
+        const authFile = getAuthorizedFileById(String(req.fileId), [dirs.root]);
+        if (!authFile.ok) return jsonOut(authFile);
+        const existingFile = authFile.file;
         try {
           existingFile.moveTo(targetFolder);
         } catch (mvErr) {
@@ -1323,14 +1447,15 @@ function sendEmailBackupCore(dirs, reason, overrideRecipients, overrideIncludeMe
   };
   let serialized = JSON.stringify(bundle);
   let mediaSkippedReason = '';
-  if (serialized.length > MAX_EMAIL_BYTES && mediaObj) {
+  const fileName = 'CHKN_SaoLuu_' + dayStamp + '.chknbackup';
+  let blob = Utilities.newBlob(serialized, 'application/json', fileName);
+  if (blob.getBytes().length > MAX_EMAIL_BYTES && mediaObj) {
     bundle.media = null;
     serialized = JSON.stringify(bundle);
+    blob = Utilities.newBlob(serialized, 'application/json', fileName);
     mediaSkippedReason = 'Ảnh thẻ 3×4 vượt quá giới hạn 16 MB nên bản email này chỉ đính kèm Dữ liệu lõi + Biểu mẫu Excel.';
   }
 
-  const fileName = 'CHKN_SaoLuu_' + dayStamp + '.chknbackup';
-  const blob = Utilities.newBlob(serialized, 'application/json', fileName);
   const sizeKB = Math.max(1, Math.round(blob.getBytes().length / 1024));
   const counts = extractCoreCounts(coreObj);
   const countLine = counts.known
@@ -1411,7 +1536,7 @@ function sendEmailBackupCore(dirs, reason, overrideRecipients, overrideIncludeMe
 function emailBackupTrigger() {
   const cfg = loadEmailBackupConfig();
   if (!cfg.enabled || !parseEmailRecipients(cfg.recipients).length) return;
-  const dirs = ensureFolders();
+  const dirs = ensureStructure();
   try {
     sendEmailBackupCore(dirs, 'scheduled', null, null, 'Lịch tự động', 'trigger');
   } catch (err) {

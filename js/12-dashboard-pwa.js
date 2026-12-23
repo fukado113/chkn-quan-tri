@@ -497,7 +497,7 @@ function renderQuickSearchResults() {
   box.innerHTML = hits.slice(0, 15).map(({ r, p, name, mnv, title, team, sdt }) => {
     const todayDuty = getTodayDutyInfoForPerson(name, mnv);
     const st = r ? summarizeTrainingStats(r) : null;
-    const av = r?.avatar && r.avatar.startsWith('data:image/') ? `<img class="hr-mini-avatar" src="${r.avatar}" alt="" />` : '';
+    const av = r?.avatar && r.avatar.startsWith('data:image/') ? `<img class="hr-mini-avatar" src="${esc(r.avatar)}" alt="" />` : '';
     return `<div class="qs-card">
       <div class="qs-card-top">
         <div class="hr-person-cell">
@@ -584,8 +584,8 @@ async function triggerPwaInstall() {
   const btn = document.getElementById('btnInstallPwa');
   if (btn) btn.hidden = true;
 }
-const APP_VERSION = '3.6.1';
-const APP_BUILD = '2026-12-21.5';
+const APP_VERSION = '3.7.0';
+const APP_BUILD = '2026-12-23.1';
 const PWA_INDEX_SIG_KEY = 'chkn_pwa_index_sig_v1';
 const isHttpHosted = typeof location !== 'undefined' && /^https?:/i.test(location.protocol || '');
 let swRegistration = null;

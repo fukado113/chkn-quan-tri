@@ -21,8 +21,20 @@ const SAFE_SANDBOX_LS_KEYS = [
   'chkn.annual_ledger.v1',
   'chkn.equipment.sandbox.v1',
   'chkn_drive_bridge_cfg_v1',
-  'chkn_training_update_history_v1'
+  'chkn_training_history_v1',
+  'chkn.intake_fingerprints.v1',
+  'chkn.auto_intake_log.v1',
+  'chkn.roster_lock.v1',
+  'chkn.export_hide_expired.v1'
 ];
+
+function getSafeSandboxLsKeys() {
+  const keys = new Set(SAFE_SANDBOX_LS_KEYS);
+  if (typeof getRegisteredLocalStorageKeys === 'function') {
+    for (const k of getRegisteredLocalStorageKeys()) keys.add(k);
+  }
+  return Array.from(keys);
+}
 
 const SAFE_SANDBOX_BLOCKED_DRIVE_ACTIONS = new Set([
   'pushCore',
@@ -156,7 +168,7 @@ async function enterSafeSandboxMode() {
   if (typeof flushSaveStateNow === 'function') flushSaveStateNow();
 
   const lsDump = {};
-  for (const k of SAFE_SANDBOX_LS_KEYS) {
+  for (const k of getSafeSandboxLsKeys()) {
     try {
       const v = localStorage.getItem(k);
       lsDump[k] = v === null ? null : v;
@@ -218,7 +230,8 @@ async function exitSafeSandboxAndRestore(skipConfirm = false) {
   }
 
   // 1. Khôi phục toàn bộ localStorage keys về đúng nguyên trạng ban đầu
-  for (const k of SAFE_SANDBOX_LS_KEYS) {
+  const restoreKeys = new Set([...getSafeSandboxLsKeys(), ...Object.keys(snap.lsDump || {})]);
+  for (const k of restoreKeys) {
     try {
       const v = snap.lsDump[k];
       if (v === null || v === undefined) localStorage.removeItem(k);
@@ -243,11 +256,13 @@ async function exitSafeSandboxAndRestore(skipConfirm = false) {
   if (typeof loadState === 'function') loadState();
   if (typeof loadDriveConfig === 'function') loadDriveConfig();
   if (typeof loadAnnualLedger === 'function') loadAnnualLedger();
-  if (typeof loadEquipVault === 'function') loadEquipVault();
+  if (typeof loadEquipItems === 'function') loadEquipItems();
+  else if (typeof loadEquipVault === 'function') loadEquipVault();
   if (typeof syncControlsFromState === 'function') syncControlsFromState();
   if (typeof renderAll === 'function') renderAll();
   if (typeof renderAnnualTab === 'function') renderAnnualTab();
   if (typeof renderEquipTab === 'function') renderEquipTab();
+  if (typeof renderAutoIntakeLogUi === 'function') renderAutoIntakeLogUi();
   if (typeof renderDashActionStrip === 'function') renderDashActionStrip();
 
   updateSafeSandboxUi();

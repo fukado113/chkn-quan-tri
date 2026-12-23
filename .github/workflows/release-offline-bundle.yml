@@ -23,11 +23,16 @@ jobs:
       - name: Integrity & version consistency check
         run: node scripts/bump-version.mjs --check
 
-      - name: Run 2-way Drive Auto-Sync test suite
-        run: node scripts/test-drive-auto-sync.mjs
-
-      - name: Run 4-layer Security & Disaster Recovery test suite
-        run: node scripts/test-security-recovery.mjs
+      - name: Run full unit & integration test suite
+        run: |
+          for f in scripts/test-*.mjs tests/*.test.mjs; do
+            if [ "$f" = "scripts/test-mobile-fit.mjs" ] && [ ! -x /usr/bin/google-chrome ]; then
+              echo "Skipping $f (google-chrome not installed)"
+              continue
+            fi
+            echo ">> Running $f"
+            node "$f"
+          done
 
       - name: Build self-contained Offline HTML bundle
         run: node scripts/build-offline-bundle.mjs
