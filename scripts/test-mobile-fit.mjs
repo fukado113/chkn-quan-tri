@@ -207,8 +207,60 @@ async function main() {
         failed = true;
         console.error(`❌ [${vp.width}x${vp.height}] Hộp thoại #syncHealthModal TRÀN NGANG:`, JSON.stringify(syncModalRep));
       }
+      // Kiểm tra Hộp thư Quyết định Drive OCR (#inboxModal) — tiêu đề không bị ép cột dọc & thẻ duyệt không tràn ngang
+      await evalJs(`
+        pendingInboxItems = [{
+          id: "t1", name: "QD_2072_HuanLuyen_PCCC_2026.pdf", url: "https://drive.google.com/",
+          decisionNo: "2072/QĐ", signDate: "25/05/2026", year: "2026", retrain: "25/05/2029",
+          detectedCycle: 3, isNewSubject: false, matchedSubjectStt: 1, proposedSubjectName: "PCCC",
+          matches: [{ mnv: "10012", hoTen: "Hồ Văn Tâm", chucVu: "Tổ trưởng", prevYear: "2023", isDowngrade: false, courseCode: "2026/01", confidence: "Khớp 100%", checked: true }]
+        }];
+        if (typeof openInboxModal === "function") openInboxModal();
+      `);
+      await new Promise(r => setTimeout(r, 150));
+      const inboxRep = await evalJs(`(() => {
+        const vw = window.innerWidth;
+        const box = document.querySelector('#inboxModal .cmd-modal-box');
+        const hd = document.querySelector('#inboxModal .cmd-modal-hd');
+        const title = document.querySelector('#inboxModal .modal-hd-title');
+        if (!box || !hd || !title) return { ok: false, reason: 'missing_dom' };
+        const br = box.getBoundingClientRect();
+        const hr = hd.getBoundingClientRect();
+        const tr = title.getBoundingClientRect();
+        return {
+          ok: br.right <= vw + 1 && box.scrollWidth <= box.clientWidth + 1 && hr.height <= 260 && tr.width >= 180,
+          vw,
+          boxOverflow: box.scrollWidth - box.clientWidth,
+          hdHeight: Math.round(hr.height),
+          titleWidth: Math.round(tr.width)
+        };
+      })()`);
+      await evalJs('pendingInboxItems = []; if (typeof closeInboxModal === "function") closeInboxModal();');
+      if (!inboxRep || !inboxRep.ok) {
+        failed = true;
+        console.error(`❌ [${vp.width}x${vp.height}] Hộp thoại Drive OCR #inboxModal LỖI HIỂN THỊ:`, JSON.stringify(inboxRep));
+      }
+      // Kiểm tra #trainingHistoryModal & #ocrVerifyPageModal không tràn ngang / không ép cột dọc
+      for (const mId of ['trainingHistoryModal', 'ocrVerifyPageModal']) {
+        await evalJs(`document.getElementById("${mId}")?.classList.add("open");`);
+        await new Promise(r => setTimeout(r, 100));
+        const mRep = await evalJs(`(() => {
+          const vw = window.innerWidth;
+          const box = document.querySelector('#${mId} .cmd-modal-box');
+          const hd = document.querySelector('#${mId} .cmd-modal-hd');
+          if (!box || !hd) return { ok: false, reason: 'missing_dom' };
+          const br = box.getBoundingClientRect();
+          const hr = hd.getBoundingClientRect();
+          return { ok: br.right <= vw + 1 && box.scrollWidth <= box.clientWidth + 1 && hr.height <= 220, hdHeight: Math.round(hr.height), boxOverflow: box.scrollWidth - box.clientWidth };
+        })()`);
+        await evalJs(`document.getElementById("${mId}")?.classList.remove("open");`);
+        if (!mRep || !mRep.ok) {
+          failed = true;
+          console.error(`❌ [${vp.width}x${vp.height}] Hộp thoại #${mId} LỖI HIỂN THỊ:`, JSON.stringify(mRep));
+        }
+      }
       if (!failed) {
-        console.log(`✅ [${vp.width}x${vp.height}] Đủ 12/12 tab + Cổng Nạp 360° + Thẻ Giám sát Drive vừa khít 100% (0px tràn ngang)`);
+        console.log(`✅ [${vp.width}x${vp.height}] Đủ 12/12 tab + Hộp thư Drive OCR + Cổng Nạp 360° + Soi trang OCR + Thẻ Giám sát Drive vừa khít 100%`);
       }
     }
   } finally {

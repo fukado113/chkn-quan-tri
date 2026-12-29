@@ -1319,26 +1319,28 @@ function renderInboxModalBody(inboxUrl = '') {
     const allInitChecked = it.matches.length > 0 && initCheckedCount === it.matches.length;
 
     const matchesHtml = it.matches.length
-      ? `<div class="table-wrap inbox-matches-wrap"><table style="min-width:580px"><thead><tr><th style="width:42px;text-align:center"><input type="checkbox" id="ibxChkAll_${idx}" ${allInitChecked ? 'checked' : ''} title="Chọn / Bỏ chọn tất cả" onchange="toggleAllInboxMatches(${idx}, this.checked)" style="width:16px;height:16px;accent-color:var(--teal)" /></th><th>MNV</th><th>Họ và tên</th><th>Hiện tại</th><th>Mã khóa học</th><th>Độ khớp</th></tr></thead><tbody>${it.matches.map((m, mi) => `
-          <tr>
-            <td style="text-align:center"><input type="checkbox" class="ibx-chk-${idx}" data-mi="${mi}" ${m.checked ? 'checked' : ''} onchange="updateInboxSelectedCount(${idx})" style="width:16px;height:16px;accent-color:var(--teal)" /></td>
-            <td class="mono">${esc(m.mnv)}</td>
-            <td><b>${esc(m.hoTen)}</b><div class="small muted">${esc(m.chucVu)}</div></td>
-            <td class="small">${esc(m.prevYear)}${m.isDowngrade ? ' <span class="pill expired">Mới hơn QĐ này</span>' : ''}</td>
-            <td><input type="text" class="ibx-code-${idx} inbox-code-inp" data-mi="${mi}" value="${esc(m.courseCode)}" placeholder="Mã khóa (nếu có)" /></td>
-            <td class="small"><span class="pill valid">${esc(m.confidence)}</span></td>
+      ? `<div class="table-wrap inbox-matches-wrap"><table class="inbox-matches-tbl" style="min-width:580px"><thead><tr><th class="ibx-col-chk" style="width:42px;text-align:center"><label class="ibx-chk-all-lbl"><input type="checkbox" id="ibxChkAll_${idx}" ${allInitChecked ? 'checked' : ''} title="Chọn / Bỏ chọn tất cả" onchange="toggleAllInboxMatches(${idx}, this.checked)" style="width:16px;height:16px;accent-color:var(--teal)" /><span class="ibx-chk-all-txt">Chọn tất cả (${it.matches.length})</span></label></th><th>MNV</th><th>Họ và tên</th><th>Hiện tại</th><th>Mã khóa học</th><th>Độ khớp</th></tr></thead><tbody>${it.matches.map((m, mi) => `
+          <tr class="ibx-match-row">
+            <td class="ibx-td-chk" style="text-align:center"><input type="checkbox" class="ibx-chk-${idx}" data-mi="${mi}" ${m.checked ? 'checked' : ''} onchange="updateInboxSelectedCount(${idx})" style="width:16px;height:16px;accent-color:var(--teal)" /></td>
+            <td class="mono ibx-td-mnv" data-label="MNV">${esc(m.mnv)}</td>
+            <td class="ibx-td-name" data-label="Nhân sự"><b>${esc(m.hoTen)}</b><div class="small muted">${esc(m.chucVu)}</div></td>
+            <td class="small ibx-td-prev" data-label="Hiện tại">${esc(m.prevYear)}${m.isDowngrade ? ' <span class="pill expired">Mới hơn QĐ này</span>' : ''}</td>
+            <td class="ibx-td-code" data-label="Mã khóa học"><input type="text" class="ibx-code-${idx} inbox-code-inp" data-mi="${mi}" value="${esc(m.courseCode)}" placeholder="Mã khóa (nếu có)" /></td>
+            <td class="small ibx-td-conf" data-label="Độ khớp"><span class="pill valid">${esc(m.confidence)}</span></td>
           </tr>
         `).join('')}</tbody></table></div>`
       : `<div class="drive-status-banner warn">${it.needsClientParse ? 'File này chưa được Google OCR đọc (hãy bật Drive API Service trong Apps Script hoặc nạp ở Tab 6 OCR).' : 'Đã đọc nội dung file nhưng chưa khớp tên nhân sự nào đang quản lý trong Tab 5.'}</div>`;
 
     return `<div class="inbox-item-card" id="inboxCard_${idx}">
-      <div class="row center between" style="flex-wrap:wrap;gap:8px">
-        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-          <b style="display:inline-flex;align-items:center;gap:6px"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg>${esc(it.name)}</b>
-          ${it.isNewSubject ? '<span class="inbox-new-badge">Phát hiện MÔN HỌC MỚI</span>' : '<span class="pill valid">Khớp môn đã có</span>'}
-          <span class="pill teal">Khớp ${it.matches.length}/${records.length} nhân sự</span>
+      <div class="row center between inbox-card-hd" style="flex-wrap:wrap;gap:8px">
+        <div class="inbox-card-title" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0">
+          <b class="inbox-file-name" style="display:inline-flex;align-items:center;gap:6px"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg><span>${esc(it.name)}</span></b>
+          <div class="inbox-card-badges">
+            ${it.isNewSubject ? '<span class="inbox-new-badge">Phát hiện MÔN HỌC MỚI</span>' : '<span class="pill valid">Khớp môn đã có</span>'}
+            <span class="pill teal">Khớp ${it.matches.length}/${records.length} nhân sự</span>
+          </div>
         </div>
-        <div class="row center" style="gap:6px">
+        <div class="row center inbox-card-acts" style="gap:6px">
           ${it.url ? `<a class="btn sm ghost" href="${esc(it.url)}" target="_blank" rel="noopener">Xem gốc ↗</a>` : ''}
           <button type="button" class="btn sm ghost" onclick="dismissInboxDecision(${idx})" title="Chuyển sang Da_Xu_Ly mà không sửa hồ sơ">Bỏ qua</button>
         </div>
@@ -1359,7 +1361,7 @@ function renderInboxModalBody(inboxUrl = '') {
         </div>
         <div class="field">
           <label>Năm học · Hạn đào tạo lại · Chu kỳ (năm)</label>
-          <div class="row" style="gap:6px;flex-wrap:nowrap">
+          <div class="row inbox-date-grid" style="gap:6px;flex-wrap:nowrap">
             <input type="text" id="ibxYear_${idx}" value="${esc(it.year)}" placeholder="Năm học" style="width:88px" />
             <input type="text" id="ibxRetrain_${idx}" value="${esc(it.retrain)}" placeholder="Hạn ĐT lại" style="flex:1;min-width:0" />
             <input type="number" id="ibxCycle_${idx}" value="${it.detectedCycle || 3}" min="1" max="10" style="width:68px" title="Chu kỳ năm" />
@@ -1367,8 +1369,8 @@ function renderInboxModalBody(inboxUrl = '') {
         </div>
       </div>
 
-      <div class="row center between" style="flex-wrap:wrap;gap:8px">
-        <label class="small muted" style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap">
+      <div class="row center between inbox-default-other" style="flex-wrap:wrap;gap:8px">
+        <label class="small muted inbox-default-other-lbl" style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap">
           <span>Người <b>không có tên</b> trong QĐ (nếu là môn mới) gắn trạng thái:</span>
           <select id="ibxDefaultOther_${idx}" style="width:auto;min-height:32px;padding:4px 8px">
             <option value="Chưa đào tạo">Chưa đào tạo (môn bắt buộc toàn đội)</option>
@@ -1382,7 +1384,7 @@ function renderInboxModalBody(inboxUrl = '') {
       <div class="ocr-confirm-footer inbox-confirm-row">
         <div class="ocr-confirm-info">
           <strong id="ibxSelCount_${idx}">Đã tích chọn ${initCheckedCount} / ${it.matches.length} nhân sự khớp tên</strong>
-          <span class="small muted">Cuộn bảng trên để kiểm tra danh sách hoặc nhập mã khóa học trước khi xác nhận.</span>
+          <span class="small muted">Kiểm tra danh sách hoặc nhập mã khóa học trước khi xác nhận.</span>
         </div>
         <button type="button" class="btn teal ocr-confirm-btn" onclick="confirmInboxDecision(${idx})"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-check"/></svg>Xác nhận ghi vào Hồ sơ &amp; Đồng bộ Drive</button>
       </div>

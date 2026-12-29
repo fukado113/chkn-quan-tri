@@ -1,5 +1,5 @@
 {
-  "version": "3.7.0",
-  "build": "2026-12-23.1",
-  "notes": "Tối ưu chất lượng & kiến trúc 3 đợt: vá 6 lỗi Critical/XSS, Bridge v2.7, IDB Rollback/Undo, Data Domain Registry & tách mô-đun js/09, js/18"
+  "version": "3.7.1",
+  "build": "2026-12-29.1",
+  "notes": "Cải thiện toàn diện giao diện điện thoại & Hộp thư Quét OCR Google Drive"
 }
