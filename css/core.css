@@ -1021,6 +1021,180 @@ details.smart-fold[open] > summary {
   }
 }
 
+/* ==========================================================================
+   5. PC UX CLARITY: SAVE PILL, SIDEBAR FOOTER, QUICK START & ACTIVITY FEED
+   ========================================================================== */
+.pc-save-pill { display: none; }
+.sb-footer { display: none; }
+
+@media (min-width: 769px) {
+  .pc-hide-cam { display: none !important; }
+  .pc-save-pill {
+    display: inline-flex;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .pc-save-pill.err {
+    background: var(--bad-soft);
+    color: var(--bad);
+    border-color: var(--bad);
+  }
+  .pc-save-pill.err .save-dot { background: var(--bad); }
+
+  .sb-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-top: auto;
+    padding: 12px 10px 4px;
+    border-top: 1px solid var(--ln-soft);
+    font-size: 11.5px;
+    color: var(--mu);
+  }
+  .sb-footer-title {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    color: var(--tx-2);
+    margin-bottom: 2px;
+  }
+  .sb-kbd-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    line-height: 1.4;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sb-footer kbd {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: var(--sf-2);
+    border: 1px solid var(--ln);
+    color: var(--tx-2);
+    flex-shrink: 0;
+  }
+  body.sb-collapsed .sb-footer { display: none; }
+}
+
+.pc-quickstart-card {
+  background: var(--sf);
+  border: 1px solid var(--ln);
+  padding: 16px 18px;
+}
+.pc-qs-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 960px) {
+  .pc-qs-grid { grid-template-columns: 1fr; }
+}
+.pc-qs-step {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px 14px;
+  border-radius: var(--radius-md);
+  background: var(--sf-2);
+  border: 1px solid var(--ln-soft);
+  transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+.pc-qs-step:hover {
+  border-color: var(--teal);
+  background: var(--sf);
+}
+.pc-qs-step.done {
+  border-color: rgba(21, 128, 61, .28);
+  background: var(--sf);
+}
+.pc-qs-step-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--tx);
+}
+.pc-qs-num {
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  background: var(--teal-soft);
+  color: var(--teal);
+  flex-shrink: 0;
+}
+.pc-qs-step.done .pc-qs-num {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.pc-qs-desc {
+  font-size: 12.2px;
+  line-height: 1.48;
+  color: var(--mu);
+  flex: 1;
+}
+
+.pc-activity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pc-act-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--sf-2);
+  border: 1px solid var(--ln-soft);
+  flex-wrap: wrap;
+}
+.pc-act-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+.pc-act-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-top: 6px;
+  flex-shrink: 0;
+  background: var(--teal);
+}
+.pc-act-dot.ok { background: var(--ok); }
+.pc-act-dot.warn { background: var(--warn); }
+.pc-act-dot.bad { background: var(--bad); }
+.pc-act-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pc-act-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tx);
+  word-break: break-word;
+}
+.pc-act-meta {
+  font-size: 11.8px;
+  color: var(--mu);
+}
+
 /* Appllama Motion Law: Respect Reduce Motion */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -1030,6 +1204,7 @@ details.smart-fold[open] > summary {
     scroll-behavior: auto !important;
   }
 }
+
 
 
 

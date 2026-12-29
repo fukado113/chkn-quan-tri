@@ -680,17 +680,7 @@ function installSyncBackupGuardHooks() {
     const origSaveEquip = g.saveEquipItems;
     g.saveEquipItems = function wrappedSgSaveEquipItems() {
       const res = origSaveEquip.apply(this, arguments);
-      // Cập nhật updatedAt vào bản lưu thiết bị để đồng bộ chuẩn theo thời gian
-      try {
-        const raw = localStorage.getItem(SYNC_GUARD_EQUIP_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          const wrapped = Array.isArray(parsed)
-            ? { version: 1, updatedAt: new Date().toISOString(), items: parsed }
-            : Object.assign({}, parsed, { updatedAt: new Date().toISOString() });
-          localStorage.setItem(SYNC_GUARD_EQUIP_KEY, JSON.stringify(wrapped));
-        }
-      } catch (_) {}
+      // saveEquipItems() đã ghi sẵn { version: 1, updatedAt, items } — không parse/ghi đúp localStorage
       if (typeof g.notifyLocalDataChanged === 'function') {
         g.notifyLocalDataChanged('Kho Thiết bị PCCC');
       }

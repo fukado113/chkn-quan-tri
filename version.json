@@ -1,5 +1,5 @@
 {
-  "version": "3.7.1",
-  "build": "2026-12-29.1",
-  "notes": "Cải thiện toàn diện giao diện điện thoại & Hộp thư Quét OCR Google Drive"
+  "version": "3.7.2",
+  "build": "2026-12-29.2",
+  "notes": "Nâng cấp UX PC: Sidebar 1-11, Hướng dẫn 3 bước, Nhật ký hoạt động & vá Esc/phím tắt"
 }

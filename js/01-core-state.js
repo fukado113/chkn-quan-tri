@@ -191,13 +191,30 @@ function writeStateToLocalStorage(silentSync = false){
     noteText: state.noteText,
     noteMonthKey: state.noteMonthKey
   };
+  const setSaveUi = (mode, menuText, pcText) => {
+    if (pill && pill.classList) {
+      if (mode === 'saving') pill.classList.add('saving');
+      else pill.classList.remove('saving');
+    }
+    if (pill && lbl) lbl.textContent = menuText;
+    const pcPill = document.getElementById('pcSavePill');
+    const pcLbl = document.getElementById('pcSaveLabel');
+    if (pcPill && pcPill.classList) {
+      if (mode === 'saving') pcPill.classList.add('saving');
+      else pcPill.classList.remove('saving');
+      if (mode === 'err') pcPill.classList.add('err');
+      else pcPill.classList.remove('err');
+      pcPill.title = menuText;
+    }
+    if (pcLbl) pcLbl.textContent = pcText;
+  };
   let quotaError = false;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-    if (pill){ pill.classList.remove('saving'); if (lbl) lbl.textContent = 'Đã lưu tự động'; }
+    setSaveUi('ok', 'Đã lưu tự động', 'Đã lưu');
   } catch (e) {
     quotaError = true;
-    if (pill){ pill.classList.remove('saving'); if (lbl) lbl.textContent = 'Lưu qua Két IDB'; }
+    setSaveUi('err', 'Lưu qua Két IDB (đầy bộ nhớ)', 'Lưu IDB');
     if (typeof mirrorStateToSafetyVault !== 'function' && typeof showToast === 'function') {
       showToast('⚠️ Bộ nhớ trình duyệt đầy — hãy xuất sao lưu JSON ngay!', 'err');
     }
@@ -230,6 +247,10 @@ function saveState(opts = {}){
     return;
   }
   if (pill){ pill.classList.add('saving'); if (lbl) lbl.textContent = 'Đang lưu...'; }
+  const pcPill = document.getElementById('pcSavePill');
+  const pcLbl = document.getElementById('pcSaveLabel');
+  if (pcPill) { pcPill.classList.add('saving'); pcPill.classList.remove('err'); }
+  if (pcLbl) pcLbl.textContent = 'Đang lưu...';
   // Nếu có ít nhất 1 lần gọi cục bộ chưa lưu thì không được xóa cờ đồng bộ bởi lần gọi silent
   saveTimerSilent = saveTimer ? (saveTimerSilent && silentSync) : silentSync;
   clearTimeout(saveTimer);

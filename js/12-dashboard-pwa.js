@@ -239,6 +239,8 @@ function renderDashboardTab() {
     }
   }
 
+  renderPcQuickStartGuide();
+  renderDashboardActivityFeed();
   renderDashboardDonutChart({ valid: valCnt, soon: soonCnt, expired: expCnt, untrained: unCnt });
   renderDashboardTeamCompare();
   renderDashboardHeatmap();
@@ -269,13 +271,216 @@ function updateSidebarStepperState() {
   const hasStaff = Array.isArray(state.staff) && state.staff.filter(p => p.active).length > 0;
   const hasSched = state.schedDays && Object.keys(state.schedDays).length > 0;
   const hasRecords = Array.isArray(records) && records.length > 0;
-  const mapDone = { hr: hasStaff, sched: hasSched, att: hasSched && hasStaff, search: hasRecords };
+  const hasEquip = typeof equipItems !== 'undefined' && Array.isArray(equipItems) && equipItems.length > 0;
+  let hasAnnual = false;
+  try {
+    const rawA = localStorage.getItem('chkn.annual_ledger.v1');
+    if (rawA) {
+      const parsedA = JSON.parse(rawA);
+      hasAnnual = !!(parsedA && (Object.keys(parsedA.leavesByYear || {}).length || Object.keys(parsedA.otByYear || {}).length || (parsedA.leaves || []).length || (parsedA.ot || []).length));
+    }
+  } catch (_) {}
+  const mapDone = { hr: hasStaff, sched: hasSched, att: hasSched && hasStaff, search: hasRecords, equip: hasEquip, annual: hasAnnual };
   document.querySelectorAll('nav.tabs button[role="tab"]').forEach(btn => {
     const t = btn.dataset.tab;
     if (Object.prototype.hasOwnProperty.call(mapDone, t)) {
       btn.classList.toggle('step-done', !!mapDone[t]);
     }
   });
+}
+
+const PC_QS_HIDE_KEY = 'chkn_hide_pc_qs_v1';
+
+function togglePcQuickStartGuide(show) {
+  try { localStorage.setItem(PC_QS_HIDE_KEY, show ? '0' : '1'); } catch (_) {}
+  const card = document.getElementById('pcQuickStartCard');
+  if (card) card.hidden = !show;
+  if (show) renderPcQuickStartGuide(true);
+}
+
+function openPcQuickStartGuide(forceShow = false) {
+  if (forceShow) {
+    togglePcQuickStartGuide(true);
+    const card = document.getElementById('pcQuickStartCard');
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } else {
+    renderPcQuickStartGuide(false);
+  }
+}
+
+function renderPcQuickStartGuide(forceVisible = false) {
+  const card = document.getElementById('pcQuickStartCard');
+  const grid = document.getElementById('pcQuickStartSteps');
+  if (!card || !grid) return;
+
+  const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
+  const hasStaff = Array.isArray(state.staff) && state.staff.filter(p => p.active).length > 0;
+  const hasSched = state.schedDays && Object.keys(state.schedDays).length > 0;
+  const hasDrive = typeof isDriveBridgeConfigured === 'function' && isDriveBridgeConfigured();
+
+  let hiddenByUser = false;
+  try { hiddenByUser = localStorage.getItem(PC_QS_HIDE_KEY) === '1'; } catch (_) {}
+
+  const shouldShow = forceVisible || (!isMobile && !hiddenByUser);
+  card.hidden = !shouldShow;
+  if (!shouldShow) return;
+
+  const steps = [
+    {
+      num: '1',
+      done: hasStaff && hasSched,
+      title: 'Chuẩn bị nhân sự & Lịch trực',
+      desc: hasStaff
+        ? `Đang có ${state.staff.filter(p => p.active).length} nhân sự trực${hasSched ? ` · ${Object.keys(state.schedDays).length} ngày lịch.` : ' — bấm để chia lịch.'}`
+        : 'Thêm quân số ở mục 1 hoặc nạp file Excel bất kỳ để app tự nhận diện.',
+      cta: hasStaff ? (hasSched ? 'Mở Lịch trực' : 'Chia lịch 4 Tổ') : 'Nạp file / Danh sách',
+      action: hasStaff ? "switchTab('sched')" : "openUniversalIntakeModal()"
+    },
+    {
+      num: '2',
+      done: false,
+      title: 'Nạp giấy tờ 1 cửa (OCR tự động)',
+      desc: 'Kéo thả Quyết định, Giấy nghỉ phép, bảng Excel/Word hoặc danh sách xe — app tự phân loại và lưu.',
+      cta: 'Mở Nạp file',
+      action: 'openUniversalIntakeModal()'
+    },
+    {
+      num: '3',
+      done: hasDrive,
+      title: 'Kiểm tra kết quả & Đồng bộ Drive',
+      desc: hasDrive
+        ? 'Đã kết nối Google Drive — xem lại mọi thao tác ở khung “Ứng dụng đã làm được gì” bên dưới.'
+        : 'Kết nối Google Drive ở mục 11 để tự sao lưu và đồng bộ giữa PC với điện thoại.',
+      cta: hasDrive ? 'Đồng bộ ngay' : 'Kết nối Drive',
+      action: hasDrive ? 'quickDriveSyncAction()' : "switchTab('sync')"
+    }
+  ];
+
+  grid.innerHTML = steps.map(s => `
+    <div class="pc-qs-step${s.done ? ' done' : ''}">
+      <div class="pc-qs-step-h">
+        <span class="pc-qs-num">${s.done ? '✓' : s.num}</span>
+        <span>${esc(s.title)}</span>
+      </div>
+      <div class="pc-qs-desc">${esc(s.desc)}</div>
+      <button type="button" class="btn sm${s.done ? '' : ' primary'}" style="align-self:flex-start" onclick="${s.action}">${esc(s.cta)}</button>
+    </div>
+  `).join('');
+}
+
+function fmtActivityTimeShort(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso).slice(0, 16);
+  const pad = n => String(n).padStart(2, '0');
+  return `${pad(d.getHours())}:${pad(d.getMinutes())} · ${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
+}
+
+async function handleDashUndoIntake(logId) {
+  if (typeof undoAutoIntakeLogEntry !== 'function') return;
+  const res = await undoAutoIntakeLogEntry(logId);
+  if (res && res.ok) {
+    if (typeof showToast === 'function') showToast('↩️ Đã hoàn tác thao tác tự động vừa chọn!');
+    renderDashboardActivityFeed();
+  } else if (typeof showToast === 'function') {
+    showToast('Không thể hoàn tác mục này (có thể đã hoàn tác trước đó).', 'warn');
+  }
+}
+
+function renderDashboardActivityFeed() {
+  const box = document.getElementById('dashActivityFeedList');
+  if (!box) return;
+  const items = [];
+
+  // 1. Nhật ký tự động ghi (Cổng Nạp 360° / OCR)
+  try {
+    if (typeof loadAutoIntakeLogs === 'function') {
+      const autoLogs = loadAutoIntakeLogs();
+      if (Array.isArray(autoLogs)) {
+        autoLogs.slice(0, 4).forEach(entry => {
+          if (!entry) return;
+          const ts = entry.at || entry.ts || entry.createdAt || '';
+          const fname = entry.fileName || entry.title || 'Tệp đã nạp';
+          const summary = entry.summary || entry.actionLabel || (entry.kind ? `Đã xử lý loại ${entry.kind}` : 'Đã ghi dữ liệu tự động');
+          const canUndo = !entry.undone && !!entry.delta && !!entry.id;
+          items.push({
+            sortTs: ts ? new Date(ts).getTime() || 0 : 0,
+            dot: entry.undone ? 'warn' : 'ok',
+            title: `${entry.undone ? '[Đã hoàn tác] ' : ''}${fname}`,
+            meta: `${summary}${ts ? ` · ${fmtActivityTimeShort(ts)}` : ''}`,
+            undoId: canUndo ? entry.id : ''
+          });
+        });
+      }
+    }
+  } catch (_) {}
+
+  // 2. Lịch sử cập nhật đào tạo gần nhất
+  try {
+    const rawH = localStorage.getItem('chkn_training_history_v1');
+    if (rawH) {
+      const hList = JSON.parse(rawH);
+      if (Array.isArray(hList)) {
+        hList.slice(0, 3).forEach(h => {
+          if (!h) return;
+          const ts = h.at || h.createdAt || '';
+          const cnt = Array.isArray(h.changes) ? h.changes.length : (h.count || 0);
+          items.push({
+            sortTs: ts ? new Date(ts).getTime() || 0 : 0,
+            dot: 'teal',
+            title: h.title || h.sourceLabel || 'Cập nhật kết quả đào tạo',
+            meta: `${cnt ? `${cnt} thay đổi` : 'Đã cập nhật hồ sơ'}${ts ? ` · ${fmtActivityTimeShort(ts)}` : ''}`,
+            undoId: ''
+          });
+        });
+      }
+    }
+  } catch (_) {}
+
+  // 3. Trạng thái đồng bộ Google Drive gần nhất
+  if (typeof driveCfg !== 'undefined' && driveCfg && driveCfg.lastSyncAt) {
+    const ts = driveCfg.lastSyncAt;
+    items.push({
+      sortTs: new Date(ts).getTime() || 0,
+      dot: 'ok',
+      title: 'Đồng bộ Google Drive thành công',
+      meta: `Lần gần nhất: ${fmtActivityTimeShort(ts)}`,
+      undoId: ''
+    });
+  }
+
+  items.sort((a, b) => (b.sortTs || 0) - (a.sortTs || 0));
+  const top = items.slice(0, 5);
+
+  if (!top.length) {
+    box.innerHTML = `<div class="empty-state" style="padding:18px 14px">
+      <div class="empty-state-title">Chưa có hoạt động nào được ghi lại</div>
+      <div class="empty-state-desc">Khi bạn nạp file, quét Quyết định OCR, cập nhật đào tạo hoặc đồng bộ Drive, ứng dụng sẽ liệt kê rõ ràng từng việc đã làm tại đây (kèm nút Hoàn tác nếu cần).</div>
+    </div>`;
+    return;
+  }
+
+  box.innerHTML = top.map(it => `
+    <div class="pc-act-item">
+      <div class="pc-act-left">
+        <span class="pc-act-dot ${it.dot}"></span>
+        <div class="pc-act-body">
+          <div class="pc-act-title">${esc(it.title)}</div>
+          <div class="pc-act-meta">${esc(it.meta)}</div>
+        </div>
+      </div>
+      ${it.undoId ? `<button type="button" class="btn sm ghost" data-logid="${esc(it.undoId)}" onclick="handleDashUndoIntake(this.dataset.logid)">↩ Hoàn tác</button>` : ''}
+    </div>
+  `).join('');
+}
+
+function focusSchedSearchForPerson(name) {
+  closeQuickSearchModal();
+  switchTab('sched');
+  const inp = document.getElementById('inpFindInSched');
+  if (inp) inp.value = name || '';
+  if (typeof uiState !== 'undefined') uiState.schedFind = name || '';
+  if (typeof renderScheduleTab === 'function') renderScheduleTab();
 }
 
 /* ==========================================================================
@@ -520,7 +725,7 @@ function renderQuickSearchResults() {
         </div>
         <div class="row center" style="gap:6px">
           ${r ? `<button type="button" class="btn sm" data-mnv="${esc(r.mnv)}" onclick="closeQuickSearchModal();switchTab('search');openEditModal(this.dataset.mnv)">Mở hồ sơ ĐT</button>` : ''}
-          ${p ? `<button type="button" class="btn sm ghost" data-nm="${esc(name)}" onclick="closeQuickSearchModal();switchTab('sched');document.getElementById('inpFindInSched').value=this.dataset.nm;uiState.schedFind=this.dataset.nm;renderScheduleTab();">Xem lịch trực</button>` : ''}
+          ${p ? `<button type="button" class="btn sm ghost" data-nm="${esc(name)}" onclick="focusSchedSearchForPerson(this.dataset.nm)">Xem lịch trực</button>` : ''}
         </div>
       </div>` : ''}
     </div>`;
@@ -539,6 +744,28 @@ function closeMoreMenu() {
 function openMobileMoreSheet() { document.getElementById('mobileMoreSheet')?.classList.add('open'); }
 function closeMobileMoreSheet() { document.getElementById('mobileMoreSheet')?.classList.remove('open'); }
 
+function closeAllOpenModalsOnEscape() {
+  closeQuickSearchModal();
+  closeInboxModal();
+  closeSmartExportModal();
+  closeMobileMoreSheet();
+  closeMoreMenu();
+  if (typeof closeOcrPageVerifyModal === 'function') closeOcrPageVerifyModal();
+  if (typeof closeUniversalIntakeModal === 'function') closeUniversalIntakeModal();
+  if (typeof closeAutoIntakeLogModal === 'function') closeAutoIntakeLogModal();
+  if (typeof closeStaffEditModal === 'function') closeStaffEditModal();
+  if (typeof closeStaffSwapModal === 'function') closeStaffSwapModal();
+  if (typeof closeTrainingHistoryModal === 'function') closeTrainingHistoryModal();
+  if (typeof closeEditModal === 'function') closeEditModal();
+  if (typeof closeModal === 'function') closeModal();
+  ['teamAdminModal', 'equipEditModal', 'bulkAvatarModal', 'syncHealthModal', 'driveConflictModal'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('open');
+  });
+  const rawM = document.getElementById('ocrRawModal');
+  if (rawM && rawM.style.display && rawM.style.display !== 'none') rawM.style.display = 'none';
+}
+
 document.addEventListener('click', e => {
   const pop = document.getElementById('moreMenuPop');
   if (pop && !pop.hidden && !e.target.closest('.more-wrap')) pop.hidden = true;
@@ -549,22 +776,15 @@ document.addEventListener('keydown', e => {
     e.preventDefault();
     openQuickSearchModal();
   } else if (e.key === 'Escape') {
-    closeQuickSearchModal();
-    closeInboxModal();
-    closeSmartExportModal();
-    closeMobileMoreSheet();
-    closeMoreMenu();
-    if (typeof closeStaffEditModal === 'function') closeStaffEditModal();
-    if (typeof closeStaffSwapModal === 'function') closeStaffSwapModal();
-    if (typeof closeTrainingHistoryModal === 'function') closeTrainingHistoryModal();
-    if (typeof closeEditModal === 'function') closeEditModal();
-    if (typeof closeModal === 'function') closeModal();
-    const rawM = document.getElementById('ocrRawModal');
-    if (rawM && rawM.style.display && rawM.style.display !== 'none') rawM.style.display = 'none';
+    closeAllOpenModalsOnEscape();
   } else if (e.altKey && /^[0-9]$/.test(e.key)) {
     const tabMap = ['dash', 'hr', 'sched', 'att', 'exp', 'search', 'ocr', 'batch', 'radar', 'sync'];
     const target = tabMap[Number(e.key)];
     if (target) { e.preventDefault(); switchTab(target); }
+  } else if (e.altKey && !e.ctrlKey && !e.metaKey) {
+    const k = e.key.toLowerCase();
+    if (k === 'e') { e.preventDefault(); switchTab('equip'); }
+    else if (k === 'p') { e.preventDefault(); switchTab('annual'); }
   }
 });
 
@@ -584,8 +804,8 @@ async function triggerPwaInstall() {
   const btn = document.getElementById('btnInstallPwa');
   if (btn) btn.hidden = true;
 }
-const APP_VERSION = '3.7.1';
-const APP_BUILD = '2026-12-29.1';
+const APP_VERSION = '3.7.2';
+const APP_BUILD = '2026-12-29.2';
 const PWA_INDEX_SIG_KEY = 'chkn_pwa_index_sig_v1';
 const isHttpHosted = typeof location !== 'undefined' && /^https?:/i.test(location.protocol || '');
 let swRegistration = null;

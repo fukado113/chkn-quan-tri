@@ -91,7 +91,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="btn sm primary" id="btnUniversalUpload" onclick="openUniversalIntakeModal()" title="Nạp 1 hoặc nhiều file bất kỳ — ứng dụng tự nhận diện Lịch trực, Giấy phép, Quyết định, Hồ sơ, Ảnh thẻ, Thiết bị...">
           <svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg><span class="qs-txt">Nạp file</span>
         </button>
-        <button type="button" class="btn sm teal" id="btnQuickCamera" onclick="triggerQuickCameraCapture()" title="Chụp nhanh giấy nghỉ phép, Quyết định, CCCD, hồ sơ trên tay bằng Camera sau">
+        <button type="button" class="btn sm teal pc-hide-cam" id="btnQuickCamera" onclick="triggerQuickCameraCapture()" title="Chụp nhanh giấy nghỉ phép, Quyết định, CCCD, hồ sơ trên tay bằng Camera sau">
           📸 <span class="qs-txt">Chụp</span>
         </button>
         <input type="file" id="universalCameraInput" accept="image/*" capture="environment" hidden onchange="if(this.files && this.files.length){handleQuickCameraFiles(this.files);this.value='';}" />
@@ -102,6 +102,10 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
         <button type="button" class="btn sm teal" id="btnTopDriveSync" onclick="quickDriveSyncAction()" title="Đồng bộ dữ liệu 2 chiều với Google Drive (hoặc mở cấu hình Drive)">
           <svg class="ico ico-sm" aria-hidden="true"><use href="#i-cloud"/></svg><span id="topDriveLabel">Drive</span>
         </button>
+        <span class="save-pill pc-save-pill" id="pcSavePill" title="Trạng thái lưu dữ liệu tự động trên máy">
+          <span class="save-dot"></span>
+          <span id="pcSaveLabel">Đã lưu</span>
+        </span>
         <button type="button" class="btn sm ghost" id="btnQuickLock" onclick="lockAppNow('manual')" hidden title="Khóa nhanh màn hình ứng dụng ngay lập tức">
           🔒 <span class="qs-txt">Khóa</span>
         </button>
@@ -122,7 +126,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
                 <span id="saveLabel">Đã lưu tự động</span>
               </span>
               <span class="badge" id="syncBadge" style="width:fit-content">Hồ sơ: Sẵn sàng</span>
-              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v3.7.1</span>
+              <span class="badge" id="appVersionBadge" style="width:fit-content">Phiên bản: v3.7.2</span>
             </div>
             <button type="button" id="btnInstallPwa" onclick="triggerPwaInstall()" hidden><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Cài App lên màn hình chính</button>
             <button type="button" id="btnCheckUpdate" onclick="closeMoreMenu();handleUpdateActionFromMenu()"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Kiểm tra cập nhật ứng dụng</button>
@@ -140,31 +144,31 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
 
     <nav class="tabs nav-groups" role="tablist" aria-label="Các phân hệ quản trị">
       <div class="nav-group">
-        <span class="nav-group-label">Điều hành</span>
-        <button type="button" role="tab" data-tab="dash" aria-selected="true" title="Bảng điều hành nhanh & Biểu đồ">
-          <span class="step-num">0</span>
+        <span class="nav-group-label">Tổng quan</span>
+        <button type="button" role="tab" data-tab="dash" aria-selected="true" title="Bảng điều hành: xem ca trực hôm nay, hướng dẫn 3 bước & nhật ký ứng dụng đã làm gì (Alt+0)">
+          <span class="step-num nav-home-ico"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-home"/></svg></span>
           <span class="nav-txt">Bảng điều hành</span>
         </button>
       </div>
       <span class="nav-divider" aria-hidden="true"></span>
       <div class="nav-group">
         <span class="nav-group-label">Lịch &amp; Chấm công</span>
-        <button type="button" role="tab" data-tab="hr" aria-selected="false" title="Tổ trực & Phân tổ">
+        <button type="button" role="tab" data-tab="hr" aria-selected="false" title="Bước 1: Quản lý quân số & phân tổ 4 Tổ trực (Alt+1)">
           <span class="step-num">1</span>
           <span class="nav-txt">Tổ trực &amp; Phân tổ</span>
           <span class="tab-badge" id="bdgHr">0</span>
         </button>
-        <button type="button" role="tab" data-tab="sched" aria-selected="false" title="Lịch trực 4 Tổ">
+        <button type="button" role="tab" data-tab="sched" aria-selected="false" title="Bước 2: Chia lịch trực 4 Tổ quay vòng & tăng cường thông minh (Alt+2)">
           <span class="step-num">2</span>
           <span class="nav-txt">Lịch trực 4 Tổ</span>
           <span class="tab-badge" id="bdgSched">0 ngày</span>
         </button>
-        <button type="button" role="tab" data-tab="att" aria-selected="false" title="Bảng chấm công Mẫu 1·2·3">
+        <button type="button" role="tab" data-tab="att" aria-selected="false" title="Bước 3: Chấm công tự động Mẫu 1 · 2 · 3 (Alt+3)">
           <span class="step-num">3</span>
           <span class="nav-txt">Bảng chấm công</span>
           <span class="tab-badge" id="bdgAtt">0</span>
         </button>
-        <button type="button" role="tab" data-tab="exp" aria-selected="false" title="Xuất biểu mẫu công & Lịch trực">
+        <button type="button" role="tab" data-tab="exp" aria-selected="false" title="Bước 4: Xuất Excel lịch trực & chấm công theo mẫu đơn vị (Alt+4)">
           <span class="step-num">4</span>
           <span class="nav-txt">Xuất biểu mẫu</span>
         </button>
@@ -172,8 +176,8 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
       <span class="nav-divider" aria-hidden="true"></span>
       <div class="nav-group">
         <span class="nav-group-label">Nghỉ phép &amp; Tăng cường</span>
-        <button type="button" role="tab" data-tab="annual" aria-selected="false" title="Sổ Phép năm & Lịch Tăng cường xuyên suốt">
-          <span class="step-num">11</span>
+        <button type="button" role="tab" data-tab="annual" aria-selected="false" title="Sổ Phép năm & Lịch Tăng cường xuyên suốt mọi năm (Alt+P)">
+          <span class="step-num">5</span>
           <span class="nav-txt">Phép &amp; TC năm</span>
           <span class="tab-badge" id="bdgAnnual">0P · 0TC</span>
         </button>
@@ -181,21 +185,21 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
       <span class="nav-divider" aria-hidden="true"></span>
       <div class="nav-group">
         <span class="nav-group-label">Hồ sơ &amp; Đào tạo</span>
-        <button type="button" role="tab" data-tab="search" aria-selected="false" title="Hồ sơ nhân sự tổng hợp (A–Z) & Tra cứu">
-          <span class="step-num">5</span>
+        <button type="button" role="tab" data-tab="search" aria-selected="false" title="Hồ sơ nhân sự tổng hợp A–Z, ảnh thẻ & xuất CV (Alt+5)">
+          <span class="step-num">6</span>
           <span class="nav-txt">Hồ sơ nhân sự (A–Z)</span>
           <span class="tab-badge" id="countBadge">0 hồ sơ</span>
         </button>
-        <button type="button" role="tab" data-tab="ocr" aria-selected="false" title="Quét Quyết định / Kết quả huấn luyện (PDF/Ảnh)">
-          <span class="step-num">6</span>
+        <button type="button" role="tab" data-tab="ocr" aria-selected="false" title="Quét Quyết định / Kết quả huấn luyện từ PDF hoặc Ảnh (Alt+6)">
+          <span class="step-num">7</span>
           <span class="nav-txt">Quét QĐ (OCR)</span>
         </button>
-        <button type="button" role="tab" data-tab="batch" aria-selected="false" title="Nhập kết quả huấn luyện thủ công">
-          <span class="step-num">7</span>
+        <button type="button" role="tab" data-tab="batch" aria-selected="false" title="Nhập kết quả huấn luyện thủ công theo lớp/môn (Alt+7)">
+          <span class="step-num">8</span>
           <span class="nav-txt">Nhập KQ tay</span>
         </button>
-        <button type="button" role="tab" data-tab="radar" aria-selected="false" title="Theo dõi hạn chứng chỉ đào tạo">
-          <span class="step-num">8</span>
+        <button type="button" role="tab" data-tab="radar" aria-selected="false" title="Theo dõi & lọc chứng chỉ sắp/quá hạn (Alt+8)">
+          <span class="step-num">9</span>
           <span class="nav-txt">Hạn chứng chỉ</span>
           <span class="tab-badge" id="bdgRadar">Ổn</span>
         </button>
@@ -203,7 +207,7 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
       <span class="nav-divider" aria-hidden="true"></span>
       <div class="nav-group">
         <span class="nav-group-label">Phương tiện &amp; TB</span>
-        <button type="button" role="tab" data-tab="equip" aria-selected="false" title="Kho Phương tiện, Xe chữa cháy & Thiết bị PCCC CHKN">
+        <button type="button" role="tab" data-tab="equip" aria-selected="false" title="Kho xe chữa cháy, bể/trụ nước & thiết bị PCCC (Alt+E)">
           <span class="step-num">10</span>
           <span class="nav-txt">Phương tiện &amp; TB</span>
           <span class="tab-badge" id="bdgEquip">0 mục</span>
@@ -211,11 +215,18 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
       </div>
       <span class="nav-divider" aria-hidden="true"></span>
       <div class="nav-group">
-        <span class="nav-group-label">Cài đặt</span>
-        <button type="button" role="tab" data-tab="sync" aria-selected="false" title="Lưu trữ đám mây, Sao lưu Email & Bảo mật">
-          <span class="step-num">9</span>
+        <span class="nav-group-label">Hệ thống</span>
+        <button type="button" role="tab" data-tab="sync" aria-selected="false" title="Lưu trữ 3 tầng, Đồng bộ Drive, Sao lưu & Bảo mật (Alt+9)">
+          <span class="step-num">11</span>
           <span class="nav-txt">Lưu trữ &amp; Bảo mật</span>
         </button>
+      </div>
+      <div class="sb-footer" id="sbHelpFooter">
+        <div class="sb-footer-title">Phím tắt nhanh trên PC</div>
+        <div class="sb-kbd-row"><kbd>Ctrl+K</kbd> Tìm nhanh</div>
+        <div class="sb-kbd-row"><kbd>Esc</kbd> Đóng cửa sổ</div>
+        <div class="sb-kbd-row"><kbd>Alt+0–9</kbd> · <kbd>Alt+E/P</kbd> Đổi tab</div>
+        <button type="button" class="btn sm ghost" style="width:100%;justify-content:center;margin-top:6px" onclick="switchTab('dash');openPcQuickStartGuide(true)">? Hướng dẫn 3 bước</button>
       </div>
     </nav>
   </div>
@@ -237,6 +248,17 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
       <button type="button" class="btn primary" onclick="openUniversalIntakeModal()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-upload"/></svg>Nạp file (1 nút)</button>
     </div>
     <div id="dashInboxAlert" class="import-report-box" style="margin-bottom:14px"></div>
+
+    <section class="card pc-quickstart-card" id="pcQuickStartCard" hidden>
+      <div class="card-h" style="gap:8px;align-items:center">
+        <div class="card-title-group">
+          <h2 style="font-size:15px">Bắt đầu nhanh trên PC — Quy trình 3 bước</h2>
+          <p class="muted small">Nhìn 1 lượt hiểu ngay app đang làm gì và cần bấm nút nào.</p>
+        </div>
+        <button type="button" class="btn sm ghost" onclick="togglePcQuickStartGuide(false)" title="Ẩn hộp hướng dẫn (mở lại ở góc dưới menu trái)">Ẩn hướng dẫn</button>
+      </div>
+      <div class="pc-qs-grid" id="pcQuickStartSteps"></div>
+    </section>
 
     <div class="dash-hero" id="dashKpiGrid">
       <div class="dash-kpi teal" onclick="switchTab('search')">
@@ -274,6 +296,21 @@ try{var _t=localStorage.getItem('chkn.theme.v1');if(_t==='dark'||_t==='light')do
     </div>
 
     <div class="card" id="dashActionCenterStrip" style="padding:10px 14px;margin-bottom:12px"></div>
+
+    <section class="card" id="dashActivityFeedCard">
+      <div class="card-h">
+        <div class="card-title-group">
+          <h2>Ứng dụng đã làm được gì gần đây</h2>
+          <p class="muted small">Tổng hợp trực tiếp: tự động nạp file OCR (kèm hoàn tác 1 chạm), cập nhật đào tạo và đồng bộ Google Drive.</p>
+        </div>
+        <div class="row center" style="gap:6px;flex-wrap:wrap">
+          <button type="button" class="btn sm" onclick="openAutoIntakeLogModal()">Nhật ký tự động</button>
+          <button type="button" class="btn sm" onclick="openTrainingHistoryModal()">Lịch sử ĐT</button>
+          <button type="button" class="btn sm" onclick="openSyncHealthModal()">Sức khỏe Drive</button>
+        </div>
+      </div>
+      <div id="dashActivityFeedList" class="pc-activity-list"></div>
+    </section>
 
     <div class="dash-grid">
       <section class="card">
