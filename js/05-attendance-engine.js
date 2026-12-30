@@ -2,13 +2,14 @@
 /* ==========================================================================
    6. BỘ TÍNH CHẤM CÔNG ĐA MẪU BÁM SÁT LỊCH TRỰC (MẪU 1 · MẪU 2 · MẪU 3)
    ========================================================================== */
-function parseHolidayDays(txt, dim){
+function parseHolidayDays(txt, dim, month = null){
   const set = new Set();
   for (const part of String(txt || '').split(/[,\s;]+/)){
     if (!part) continue;
     const m = /^(\d{1,2})(?:\/(\d{1,2}))?$/.exec(part.trim());
     if (m){
       const d = +m[1];
+      if (m[2] != null && month != null && +m[2] !== Number(month)) continue;
       if (d >= 1 && d <= dim) set.add(d);
     }
   }
@@ -20,7 +21,7 @@ function computeMonthAttendance(){
   const dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const monthStartDn = Date.UTC(y, m - 1, 1) / DAY_MS;
   const monthEndDn = monthStartDn + dim - 1;
-  const holSet = parseHolidayDays(state.config.holidaysText, dim);
+  const holSet = parseHolidayDays(state.config.holidaysText, dim, m);
   const activeStaff = state.staff.filter(p => p.active);
   const dupGroups = getDuplicateNameGroups();
   const dupSet = new Set(dupGroups.map(g => normVN(g[0].name)));
@@ -42,11 +43,17 @@ function computeMonthAttendance(){
     workedNightByDn.set(dn, effNight.allPresentIds);
 
     if (dn >= monthStartDn && dn <= monthEndDn){
+      const seenDay = new Set();
       effDay.activeSubs.forEach(s => {
+        if (!s.rPid || seenDay.has(s.rPid)) return;
+        seenDay.add(s.rPid);
         const sc = subCountInMonth.get(s.rPid);
         if (sc){ sc.day++; sc.total++; }
       });
+      const seenNight = new Set();
       effNight.activeSubs.forEach(s => {
+        if (!s.rPid || seenNight.has(s.rPid)) return;
+        seenNight.add(s.rPid);
         const sc = subCountInMonth.get(s.rPid);
         if (sc){ sc.night++; sc.total++; }
       });
@@ -166,12 +173,14 @@ function computeMonthAttendance(){
       const ovKey3 = `${p.id}:${y}-${m}:${dom}:m3`;
       if (ovKey1 in state.cellOverrides){
         const rawOv = state.cellOverrides[ovKey1];
-        v1 = rawOv === '' ? null : (!isNaN(Number(rawOv)) ? Number(rawOv) : rawOv);
+        const sOv = String(rawOv ?? '').trim();
+        v1 = sOv === '' ? null : (Number.isFinite(Number(sOv)) ? Number(sOv) : rawOv);
         overriddenM1.add(dom);
       }
       if (ovKey3 in state.cellOverrides){
         const rawOv3 = state.cellOverrides[ovKey3];
-        v3 = rawOv3 === '' ? null : (!isNaN(Number(rawOv3)) ? Number(rawOv3) : rawOv3);
+        const sOv3 = String(rawOv3 ?? '').trim();
+        v3 = sOv3 === '' ? null : (Number.isFinite(Number(sOv3)) ? Number(sOv3) : rawOv3);
         overriddenM3.add(dom);
       }
 
@@ -200,7 +209,7 @@ function computeMonthAttendance(){
     }
 
     const paidLeaveDays = cntF + cntCT + cntLE;
-    const personalNormHours = Math.max(0, (+state.config.normHours || 176) - paidLeaveDays * 8);
+    const personalNormHours = Math.max(0, (+state.config.normHours || calcStandardMonthHours(y, m)) - paidLeaveDays * 8);
     const overtimeHours = Math.max(0, totalHours - personalNormHours);
     const workDaysEq = +(totalHours / 8).toFixed(2);
     const sc = subCountInMonth.get(p.id) || { day: 0, night: 0, total: 0 };
@@ -245,13 +254,18 @@ function formatDomRanges(doms, m, y, withYear){
     else { push(); a = b = doms[i]; }
   }
   push();
-  const tail = `/${m}${withYear ? '/' + y : ''}`;
+  const tail = `/${pad2(m)}${withYear ? '/' + y : ''}`;
   return (parts.length > 1 ? 'các ngày ' : doms.length > 1 ? 'từ ngày ' : 'ngày ') + parts.join(', ') + tail;
 }
 function findDocForPersonCode(pid, code, y, m, dim){
   const mStart = `${y}-${pad2(m)}-01`, mEnd = `${y}-${pad2(m)}-${pad2(dim)}`;
+  const targetCode = String(code || '').toUpperCase();
   const docs = state.leaves
-    .filter(l => l.pid === pid && l.code === code && l.doc && l.from <= mEnd && l.to >= mStart)
+    .filter(l => {
+      if (l.pid !== pid || !l.doc || l.from > mEnd || l.to < mStart) return false;
+      const lc = String(l.code || '').toUpperCase();
+      return targetCode === 'OM' ? ['OM', 'TS', 'DS'].includes(lc) : lc === targetCode;
+    })
     .map(l => l.doc.trim());
   return docs.length ? Array.from(new Set(docs)).join('; ') : '';
 }

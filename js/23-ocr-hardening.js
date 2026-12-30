@@ -333,8 +333,11 @@ function enhanceCanvasForOcr(srcCanvas, opts = {}) {
   if (opts.deskew !== false) {
     try {
       const dk = deskewCanvasSmallAngle(out, 6);
-      if (dk && dk.applied && dk.canvas) {
+      if (dk && dk.applied && dk.canvas && dk.canvas !== out) {
+        const oldOut = out;
         out = dk.canvas;
+        oldOut.width = 0;
+        oldOut.height = 0;
         ctx = out.getContext('2d', { willReadFrequently: true });
       }
     } catch (_) {}
@@ -504,7 +507,7 @@ function ocrBuildUnifiedStaffPool(recList = null) {
         mnv: String(p.code || '').trim(),
         hoTen: String(p.name || '').trim(),
         cccd: '',
-        chucVu: String(p.role || '').trim(),
+        chucVu: String(p.title || p.role || '').trim(),
         _fromScheduleStaff: true
       });
     }
@@ -535,8 +538,8 @@ function fuzzyMatchChknStaff({ mnv, cccd, hoTen }, recList = null) {
     });
     if (exactHit) return { record: exactHit, via: 'MNV', isFuzzyMatch: false };
 
-    // Thử tìm chuỗi con khớp MNV >= 5 chữ số bị dính STT/ký tự phía trước
-    if (rawMnvDigits.length >= 7) {
+    // Thử tìm chuỗi con khớp MNV >= 5 chữ số bị dính STT/ký tự phía trước (giới hạn <= 10 chữ số để tránh dính dãy số dài)
+    if (rawMnvDigits.length >= 7 && rawMnvDigits.length <= 10) {
       const subHits = list.filter(r => {
         const rm = String(r.mnv || '').replace(/\D+/g, '');
         return rm.length >= 5 && rawMnvDigits.includes(rm);
@@ -560,8 +563,8 @@ function fuzzyMatchChknStaff({ mnv, cccd, hoTen }, recList = null) {
   const cName = repairedName || rawCleanName;
   if (cName.length >= 6) {
     if (rawCleanName.length >= 6) {
-      const exactName = list.find(r => ocrNormText(r.hoTen) === rawCleanName);
-      if (exactName) return { record: exactName, via: 'Họ tên', isFuzzyMatch: false };
+      const exactNames = list.filter(r => ocrNormText(r.hoTen) === rawCleanName);
+      if (exactNames.length === 1) return { record: exactNames[0], via: 'Họ tên', isFuzzyMatch: false };
     }
 
     let bestDist = Infinity;
@@ -601,31 +604,72 @@ function repairOcrPlateNo(rawInput) {
   const digitMap = { O: '0', Q: '0', D: '0', I: '1', L: '1', '|': '1', Z: '2', S: '5', G: '6', B: '8' };
   const letterMap = { '0': 'D', '1': 'I', '2': 'Z', '4': 'A', '5': 'S', '6': 'G', '8': 'B' };
   const toDigits = str => String(str || '').split('').map(ch => digitMap[ch] || ch).join('');
+  const validVnSeriesLetters = new Set('ABCDEFGHKLMNPRSTUVXYZ'.split(''));
 
   const upper = src.toUpperCase();
-  // Mẫu 1: Biển số xe cơ giới Việt Nam (2 số tỉnh + 1-2 chữ seri [kèm 1 số phụ] + 4 hoặc 5 số thứ tự)
-  const rxVn = /(?:^|[^A-Z0-9])([0-9OQILZSBG]{2})\s*([A-Z0124568]{1,2}[0-9]?)\s*[-–.\s]?\s*([0-9OQILD|ZSBG]{3})\s*[.\s]?\s*([0-9OQILD|ZSBG]{1,2})(?=$|[^A-Z0-9])/;
-  const m = rxVn.exec(upper);
-  if (m) {
-    const prov = toDigits(m[1]);
-    let series = m[2];
-    if (/^[0-9]/.test(series) && letterMap[series[0]]) {
-      series = letterMap[series[0]] + series.slice(1);
+  // Mẫu 1: Biển số xe cơ giới Việt Nam (ưu tiên token sau nhãn BKS/Biển số hoặc có dấu -/.)
+  const rxVn = /(?:^|[^A-Z0-9])([0-9OQILZSBG]{2})\s*([A-Z0124568]{1,2}[0-9]?)\s*([-–.\s]?)\s*([0-9OQILD|ZSBG]{3})\s*([.\s]?)\s*([0-9OQILD|ZSBG]{1,2})(?=$|[^A-Z0-9])/g;
+  let bestCandidate = null;
+  for (const m of upper.matchAll(rxVn)) {
+    const provRaw = m[1];
+    const seriesRaw = m[2];
+    const sep1 = m[3] || '';
+    const serialPart1 = m[4];
+    const sep2 = m[5] || '';
+    const serialPart2 = m[6];
+
+    // Không biến chuỗi số thuần (VD "2025 1234", "2026 00123") thành biển số xe giả
+    if (/^\d{2,}$/.test(seriesRaw)) continue;
+
+    const fullMatch = m[0].replace(/^[^A-Z0-9]+/, '');
+    const matchStart = (m.index || 0) + (m[0].length - fullMatch.length);
+    const prefixCtx = upper.slice(Math.max(0, matchStart - 24), matchStart);
+    const hasPlateLabel = /(?:BKS|BI[ỂE]N\s*(?:S[ỐO]|KI[ỂE]M\s*SO[ÁA]T)|BS)\s*[:.\-]?\s*$/.test(prefixCtx);
+    const hasSep = /[-–.]/.test(sep1) || sep2 === '.';
+
+    let series = seriesRaw;
+    if (/^\d$/.test(seriesRaw)) {
+      if (!hasSep && !hasPlateLabel) continue;
+      if (letterMap[seriesRaw]) series = letterMap[seriesRaw];
+      else continue;
+    } else if (/^\d[A-Z0-9]/.test(seriesRaw)) {
+      if (letterMap[seriesRaw[0]]) series = letterMap[seriesRaw[0]] + seriesRaw.slice(1);
     }
-    const serial = toDigits(m[3] + m[4]);
-    if (/^\d{2}$/.test(prov) && Number(prov) >= 10 && /^[A-Z][A-Z0-9]{0,2}$/.test(series) && /^\d{4,5}$/.test(serial)) {
-      const formatted = serial.length === 5
-        ? `${prov}${series}-${serial.slice(0, 3)}.${serial.slice(3)}`
-        : `${prov}${series}-${serial}`;
-      const normPlate = `${prov}${series}${serial}`;
-      const origCompact = upper.replace(/[^A-Z0-9]/g, '');
-      return {
-        plateNo: formatted,
-        normPlate,
-        valid: true,
-        wasRepaired: origCompact !== normPlate
-      };
+
+    // Chữ cái seri phải thuộc tập ký tự biển số VN hợp lệ
+    if (!validVnSeriesLetters.has(series[0])) continue;
+    if (series.length >= 2 && /[A-Z]/.test(series[1]) && !validVnSeriesLetters.has(series[1])) continue;
+
+    const prov = toDigits(provRaw);
+    const serial = toDigits(serialPart1 + serialPart2);
+    if (!(/^\d{2}$/.test(prov) && Number(prov) >= 10 && /^[A-Z][A-Z0-9]{0,2}$/.test(series) && /^\d{4,5}$/.test(serial))) {
+      continue;
     }
+
+    const formatted = serial.length === 5
+      ? `${prov}${series}-${serial.slice(0, 3)}.${serial.slice(3)}`
+      : `${prov}${series}-${serial}`;
+    const normPlate = `${prov}${series}${serial}`;
+    const origCompact = fullMatch.replace(/[^A-Z0-9]/g, '');
+    const priority = (hasPlateLabel ? 4 : 0) + (hasSep ? 2 : 0) + (/^[A-Z]/.test(seriesRaw) ? 1 : 0);
+    const cand = {
+      plateNo: formatted,
+      normPlate,
+      valid: true,
+      wasRepaired: origCompact !== normPlate,
+      priority
+    };
+    if (!bestCandidate || cand.priority > bestCandidate.priority) {
+      bestCandidate = cand;
+    }
+  }
+  if (bestCandidate) {
+    return {
+      plateNo: bestCandidate.plateNo,
+      normPlate: bestCandidate.normPlate,
+      valid: true,
+      wasRepaired: bestCandidate.wasRepaired
+    };
   }
 
   // Mẫu 2: Mã phương tiện sân bay nội bộ (VD: DAD-01, CHKN-02, PCCC-01)
@@ -668,10 +712,30 @@ function fuzzyMatchEquipOcrItem(candidate, existingList = null) {
     if (exactPlate) {
       return { item: exactPlate, via: 'Biển số', isExact: true, repairedPlate: rep.plateNo || exactPlate.plateNo };
     }
-    // Khớp mờ khoảng cách 1 ký tự với biển số đã có trong kho (nếu duy nhất 1 xe khớp)
+    // Chỉ khớp mờ khi khác đúng 1 ký tự THUỘC CẶP HAY NHẦM OCR (không coi 43A-001.21 == 43A-001.22!)
+    const ocrConfusablePairs = [
+      new Set(['O', '0', 'Q', 'D']),
+      new Set(['I', '1', 'L']),
+      new Set(['Z', '2']),
+      new Set(['S', '5']),
+      new Set(['G', '6']),
+      new Set(['B', '8']),
+      new Set(['4', 'A'])
+    ];
+    const isOcrConfusable = (a, b) => ocrConfusablePairs.some(s => s.has(a) && s.has(b));
     const nearPlates = pool.filter(it => {
       const ep = String(it.plateNo || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-      return ep.length >= 6 && Math.abs(ep.length - cPlate.length) <= 1 && ocrLevenshtein(ep, cPlate) === 1;
+      if (ep.length < 6 || ep.length !== cPlate.length) return false;
+      let diffs = 0;
+      let confusable = true;
+      for (let i = 0; i < ep.length; i++) {
+        if (ep[i] !== cPlate[i]) {
+          diffs++;
+          if (!isOcrConfusable(ep[i], cPlate[i])) confusable = false;
+          if (diffs > 1) return false;
+        }
+      }
+      return diffs === 1 && confusable;
     });
     if (nearPlates.length === 1) {
       return { item: nearPlates[0], via: 'Biển số (sửa OCR)', isExact: false, repairedPlate: nearPlates[0].plateNo };
@@ -704,14 +768,14 @@ function fuzzyMatchEquipOcrItem(candidate, existingList = null) {
       const allIn = cToks.every(t => eSet.has(t));
       const revIn = eToks.every(t => cToks.includes(t));
       if (allIn || revIn) {
-        matches.push({ item: it, exactLen: cToks.length === eToks.length });
+        matches.push({ item: it, exactLen: cToks.length === eToks.length, lenDiff: Math.abs(cToks.length - eToks.length) });
       }
     }
     if (matches.length === 1) {
       return {
         item: matches[0].item,
         via: 'Tên phương tiện',
-        isExact: true,
+        isExact: matches[0].lenDiff <= 1,
         repairedPlate: rep.plateNo || ''
       };
     }
@@ -877,88 +941,108 @@ async function runHardenedOcrForFile(file, opts = {}) {
     return { ok: false, text: '', tables: [], method: 'unsupported', usedSlicing: false };
   }
 
-  const rawCanvas = await ocrLoadImageFileToCanvas(file);
-  const enhanced = enhanceCanvasForOcr(rawCanvas, opts);
+  let rawCanvas = await ocrLoadImageFileToCanvas(file);
+  let enhanced = enhanceCanvasForOcr(rawCanvas, opts);
+  if (rawCanvas && enhanced && rawCanvas !== enhanced) {
+    rawCanvas.width = 0;
+    rawCanvas.height = 0;
+    rawCanvas = null;
+  }
 
-  // Ưu tiên 1: Google Drive OCR v2.6 (ocrImageTemp trả cả tables lẫn text, không chạm kho lưu gốc)
-  let firstRes = null;
   try {
-    firstRes = await ocrCallDriveImageTemp(enhanced, name.replace(/\.[^.]+$/, '.jpg'));
-  } catch (_) {}
+    // Ưu tiên 1: Google Drive OCR v2.6 (ocrImageTemp trả cả tables lẫn text, không chạm kho lưu gốc)
+    let firstRes = null;
+    try {
+      firstRes = await ocrCallDriveImageTemp(enhanced, name.replace(/\.[^.]+$/, '.jpg'));
+    } catch (_) {}
 
-  if (firstRes && firstRes.ok) {
-    const hasUsableTables = Array.isArray(firstRes.tables) && firstRes.tables.some(t => t.length >= 2 && (t[0]?.length || 0) >= 2);
-    if (hasUsableTables) {
+    if (firstRes && firstRes.ok) {
+      const hasUsableTables = Array.isArray(firstRes.tables) && firstRes.tables.some(t => t.length >= 2 && (t[0]?.length || 0) >= 2);
+      if (hasUsableTables) {
+        return {
+          ok: true,
+          text: firstRes.text,
+          tables: mergeMultiPageTables(firstRes.tables),
+          method: firstRes.method,
+          usedSlicing: false
+        };
+      }
+
+      // Fallback Lớp 1.3: Nếu Google Docs làm phẳng ảnh bảng dày thành chữ, tự cắt dải ngang giữ tiêu đề và chạy song song (2 trên mobile, 3 trên desktop)
+      const strips = sliceDenseTableToStrips(enhanced, 9);
+      if (strips.length >= 2) {
+        const stripResults = new Array(strips.length);
+        let cursor = 0;
+        const isMobileUa = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad|iPod/i.test(String(navigator.userAgent || ''));
+        const maxConn = isMobileUa ? 2 : 3;
+        const concurrency = Math.min(maxConn, strips.length);
+        try {
+          await Promise.all(Array.from({ length: concurrency }, async () => {
+            while (cursor < strips.length) {
+              const i = cursor++;
+              try {
+                stripResults[i] = await ocrCallDriveImageTemp(strips[i], `strip_${i + 1}_${name.replace(/\.[^.]+$/, '.jpg')}`);
+              } catch (_) {
+                stripResults[i] = null;
+              } finally {
+                if (strips[i]) { strips[i].width = 0; strips[i].height = 0; }
+              }
+            }
+          }));
+        } finally {
+          for (const sc of strips) {
+            if (sc) { sc.width = 0; sc.height = 0; }
+          }
+        }
+
+        const collectedTables = [];
+        const collectedTexts = [];
+        for (const sr of stripResults) {
+          if (!sr || !sr.ok) continue;
+          if (Array.isArray(sr.tables) && sr.tables.length) collectedTables.push(...sr.tables);
+          if (sr.text) collectedTexts.push(sr.text);
+        }
+        if (collectedTables.length || collectedTexts.length) {
+          return {
+            ok: true,
+            text: collectedTexts.join('\n') || firstRes.text,
+            tables: mergeMultiPageTables(collectedTables),
+            method: `${firstRes.method}+strip_slice`,
+            usedSlicing: true
+          };
+        }
+      }
+
       return {
         ok: true,
         text: firstRes.text,
-        tables: mergeMultiPageTables(firstRes.tables),
+        tables: [],
         method: firstRes.method,
         usedSlicing: false
       };
     }
 
-    // Fallback Lớp 1.3: Nếu Google Docs làm phẳng ảnh bảng dày thành chữ, tự cắt dải ngang giữ tiêu đề và chạy song song tối đa 5 luồng
-    const strips = sliceDenseTableToStrips(enhanced, 9);
-    if (strips.length >= 2) {
-      const stripResults = new Array(strips.length);
-      let cursor = 0;
-      const concurrency = Math.min(5, strips.length);
-      await Promise.all(Array.from({ length: concurrency }, async () => {
-        while (cursor < strips.length) {
-          const i = cursor++;
-          try {
-            stripResults[i] = await ocrCallDriveImageTemp(strips[i], `strip_${i + 1}_${name.replace(/\.[^.]+$/, '.jpg')}`);
-          } catch (_) {
-            stripResults[i] = null;
-          }
-        }
-      }));
-
-      const collectedTables = [];
-      const collectedTexts = [];
-      for (const sr of stripResults) {
-        if (!sr || !sr.ok) continue;
-        if (Array.isArray(sr.tables) && sr.tables.length) collectedTables.push(...sr.tables);
-        if (sr.text) collectedTexts.push(sr.text);
-      }
-      if (collectedTables.length || collectedTexts.length) {
-        return {
-          ok: true,
-          text: collectedTexts.join('\n') || firstRes.text,
-          tables: mergeMultiPageTables(collectedTables),
-          method: `${firstRes.method}+strip_slice`,
-          usedSlicing: true
-        };
+    // Fallback offline: Tesseract trên canvas đã tiền xử lý (đã tẩy dấu đỏ & tăng tương phản)
+    let ocrTxt = '';
+    if (typeof recognizeCanvasSimple === 'function') {
+      const r = await recognizeCanvasSimple(enhanced);
+      ocrTxt = (r && r.text) || (typeof r === 'string' ? r : '');
+    } else {
+      if (typeof ensureLib === 'function') await ensureLib('Tesseract');
+      if (typeof Tesseract !== 'undefined') {
+        const r = await Tesseract.recognize(enhanced, 'vie');
+        ocrTxt = r?.data?.text || '';
       }
     }
-
     return {
-      ok: true,
-      text: firstRes.text,
+      ok: !!ocrTxt.trim(),
+      text: ocrTxt,
       tables: [],
-      method: firstRes.method,
+      method: 'tesseract_hardened',
       usedSlicing: false
     };
+  } finally {
+    if (enhanced) { enhanced.width = 0; enhanced.height = 0; enhanced = null; }
+    if (rawCanvas) { rawCanvas.width = 0; rawCanvas.height = 0; rawCanvas = null; }
   }
-
-  // Fallback offline: Tesseract trên canvas đã tiền xử lý (đã tẩy dấu đỏ & tăng tương phản)
-  let ocrTxt = '';
-  if (typeof recognizeCanvasSmart === 'function') {
-    const r = await recognizeCanvasSmart(enhanced);
-    ocrTxt = (r && r.text) || (typeof r === 'string' ? r : '');
-  } else {
-    if (typeof ensureLib === 'function') await ensureLib('Tesseract');
-    if (typeof Tesseract !== 'undefined') {
-      const r = await Tesseract.recognize(enhanced, 'vie');
-      ocrTxt = r?.data?.text || '';
-    }
-  }
-  return {
-    ok: !!ocrTxt.trim(),
-    text: ocrTxt,
-    tables: [],
-    method: 'tesseract_hardened',
-    usedSlicing: false
-  };
 }

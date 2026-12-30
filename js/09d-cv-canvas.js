@@ -311,7 +311,7 @@ async function renderPersonCvToCanvas(rawRec, canvasEl = null) {
     ctx.fillStyle = '#FFFFFF';
     ctx.fill();
 
-    const img = await cvLoadImage(r.avatar && r.avatar.startsWith('data:image/') ? r.avatar : '');
+    const img = await cvLoadImage(r.avatar && /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(String(r.avatar).trim()) ? String(r.avatar).trim() : '');
     ctx.save();
     cvDrawRoundedRect(ctx, phX, phY, phW, phH, 5);
     ctx.clip();
@@ -556,11 +556,13 @@ async function renderPersonCvToCanvas(rawRec, canvasEl = null) {
       if (cfg.hideUntrainedTrainings && ev.status === 'untrained') return false;
       return true;
     });
-    const headH = 38;
+    const headH = trainings.length > 20 ? 30 : 38;
     const availBodyH = Math.max(120, tblMaxH - headH);
     const rowCount = Math.max(1, trainings.length);
-    const rowH = Math.max(26, Math.min(54, Math.floor(availBodyH / rowCount)));
-    const fontSz = rowH < 34 ? 13 : rowH < 44 ? 15 : 16;
+    const rowH = Math.max(14, Math.min(54, Math.floor(availBodyH / rowCount)));
+    const fontSz = rowH < 20 ? 10 : rowH < 25 ? 11 : rowH < 30 ? 12 : rowH < 34 ? 13 : rowH < 44 ? 15 : 16;
+    const allowTwoLines = rowH >= fontSz * 2.15;
+    const tableStartY = y;
 
     // Tọa độ các cột (tổng = CW = 1136)
     const cols = [
@@ -576,7 +578,7 @@ async function renderPersonCvToCanvas(rawRec, canvasEl = null) {
     ctx.fillRect(M, y, CW, headH);
     let cx = M;
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = `bold 16px ${SERIF}`;
+    ctx.font = `bold ${headH < 34 ? 14 : 16}px ${SERIF}`;
     ctx.textBaseline = 'middle';
     cols.forEach(col => {
       ctx.textAlign = 'center';
@@ -616,11 +618,11 @@ async function renderPersonCvToCanvas(rawRec, canvasEl = null) {
       ctx.fillText(String(idx + 1), xPos + cols[0].w / 2, midY);
       xPos += cols[0].w;
 
-      // Cột 2: Chuyên đề (in đậm, wrap tối đa 2 dòng)
+      // Cột 2: Chuyên đề (in đậm, wrap tối đa 2 dòng khi đủ chiều cao)
       ctx.textAlign = 'left';
       ctx.fillStyle = '#0F172A';
       ctx.font = `bold ${fontSz}px ${SERIF}`;
-      const cdLines = cvWrapLines(ctx, t.chuyenDe || '', cols[1].w - 16, 2);
+      const cdLines = cvWrapLines(ctx, t.chuyenDe || '', cols[1].w - 16, allowTwoLines ? 2 : 1);
       if (cdLines.length === 1) {
         ctx.fillText(cdLines[0], xPos + 8, midY);
       } else {
@@ -641,20 +643,20 @@ async function renderPersonCvToCanvas(rawRec, canvasEl = null) {
       const pillFg = ev.status === 'expired' ? '#B3261E' : ev.status === 'soon' ? '#B06000' : ev.status === 'valid' ? '#137333' : '#64748B';
       const reTxt = t.daoTaoLai || (ev.status === 'na' ? 'Miễn / K.YC' : 'Chưa ĐT');
       const pillW = cols[3].w - 18;
-      const pillH = Math.min(26, rowH - 6);
-      cvDrawRoundedRect(ctx, xPos + 9, midY - pillH / 2, pillW, pillH, 6);
+      const pillH = Math.max(12, Math.min(26, rowH - 4));
+      cvDrawRoundedRect(ctx, xPos + 9, midY - pillH / 2, pillW, pillH, Math.min(6, pillH / 2));
       ctx.fillStyle = pillBg;
       ctx.fill();
       ctx.fillStyle = pillFg;
-      ctx.font = `bold ${Math.max(12, fontSz - 1)}px ${SERIF}`;
-      ctx.fillText(reTxt, xPos + cols[3].w / 2, midY);
+      ctx.font = `bold ${Math.max(9, fontSz - 1)}px ${SERIF}`;
+      ctx.fillText(cvWrapLines(ctx, reTxt, pillW - 6, 1)[0], xPos + cols[3].w / 2, midY);
       xPos += cols[3].w;
 
-      // Cột 5: Số Quyết định / Căn cứ pháp lý (wrap tối đa 2 dòng)
+      // Cột 5: Số Quyết định / Căn cứ pháp lý (wrap tối đa 2 dòng khi đủ chiều cao)
       ctx.textAlign = 'left';
       ctx.fillStyle = '#1E293B';
       ctx.font = `${fontSz}px ${SERIF}`;
-      const ccLines = cvWrapLines(ctx, t.canCu || '', cols[4].w - 16, 2);
+      const ccLines = cvWrapLines(ctx, t.canCu || '', cols[4].w - 16, allowTwoLines ? 2 : 1);
       if (ccLines.length === 1) {
         ctx.fillText(ccLines[0], xPos + 8, midY);
       } else {
@@ -668,7 +670,7 @@ async function renderPersonCvToCanvas(rawRec, canvasEl = null) {
     // Viền ngoài bảng nhấn đậm màu Teal
     ctx.strokeStyle = '#0F4C5C';
     ctx.lineWidth = 1.6;
-    ctx.strokeRect(M, y - rowH * trainings.length - headH, CW, headH + rowH * trainings.length);
+    ctx.strokeRect(M, tableStartY, CW, Math.max(headH, y - tableStartY));
   }
 
   // 7. Vùng Ngày tháng & Chữ ký xác nhận chuẩn trang A4
@@ -677,8 +679,21 @@ async function renderPersonCvToCanvas(rawRec, canvasEl = null) {
     const dd = String(today.getDate()).padStart(2, '0');
     const mm = String(today.getMonth() + 1).padStart(2, '0');
     const yyyy = today.getFullYear();
+    const leaderName = typeof resolveUnitLeaderName === 'function'
+      ? resolveUnitLeaderName()
+      : (() => {
+          if (typeof state !== 'undefined' && state) {
+            const cfgN = state.config && String(state.config.leaderName || state.config.doiTruong || '').trim();
+            if (cfgN) return cfgN;
+            if (Array.isArray(state.staff)) {
+              const hit = state.staff.find(p => p && p.active !== false && /doi truong/.test(norm(p.title || p.role || '')) && !/(pho|pdt)/.test(norm(p.title || p.role || '')));
+              if (hit && hit.name) return String(hit.name).trim();
+            }
+          }
+          return 'Nguyễn Thanh Quý';
+        })();
 
-    const sigY = Math.max(y + 20, footerTopY);
+    const sigY = Math.min(H - 190, Math.max(y + 18, footerTopY));
     ctx.textAlign = 'right';
     ctx.textBaseline = 'top';
     ctx.fillStyle = '#334155';
@@ -701,7 +716,7 @@ async function renderPersonCvToCanvas(rawRec, canvasEl = null) {
     ctx.fillStyle = '#0F172A';
     ctx.font = `bold 18px ${SERIF}`;
     ctx.fillText(r.hoTen || '', col1X, sigY + 132);
-    ctx.fillText('Nguyễn Thanh Quý', col2X, sigY + 132);
+    ctx.fillText(leaderName, col2X, sigY + 132);
   }
 
   // Chân trang tinh tế
@@ -735,15 +750,20 @@ async function exportCvCanvasZip(targetList, scopeLabel = '', onProgress = null)
   if (!targetList || !targetList.length) return alert('Không có hồ sơ để xuất.');
   const entries = new Map();
   const offscreen = document.createElement('canvas');
-  for (let i = 0; i < targetList.length; i++) {
-    const rec = ensureRecordShape(targetList[i]);
-    if (typeof onProgress === 'function') onProgress(i + 1, targetList.length, rec.hoTen);
-    await renderPersonCvToCanvas(rec, offscreen);
-    const pngBytes = await canvasToPngUint8(offscreen);
-    const idxStr = String(i + 1).padStart(2, '0');
-    const cleanName = norm(rec.hoTen || 'NhanSu').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
-    const mnvStr = extractCleanMnv(rec.mnv) || idxStr;
-    putZipStored(entries, `${idxStr}_CV_${mnvStr}_${cleanName}.png`, pngBytes);
+  try {
+    for (let i = 0; i < targetList.length; i++) {
+      const rec = ensureRecordShape(targetList[i]);
+      if (typeof onProgress === 'function') onProgress(i + 1, targetList.length, rec.hoTen);
+      await renderPersonCvToCanvas(rec, offscreen);
+      const pngBytes = await canvasToPngUint8(offscreen);
+      const idxStr = String(i + 1).padStart(2, '0');
+      const cleanName = norm(rec.hoTen || 'NhanSu').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+      const mnvStr = extractCleanMnv(rec.mnv) || idxStr;
+      putZipStored(entries, `${idxStr}_CV_${mnvStr}_${cleanName}.png`, pngBytes);
+    }
+  } finally {
+    offscreen.width = 0;
+    offscreen.height = 0;
   }
   const zipBlob = writeZip(entries, 'application/zip');
   const cleanTag = scopeLabel ? '_' + norm(scopeLabel).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') : '';
@@ -771,13 +791,18 @@ async function printCvCanvasesA4(targetList) {
 
   const offscreen = document.createElement('canvas');
   const imgs = [];
-  for (let i = 0; i < targetList.length; i++) {
-    await renderPersonCvToCanvas(targetList[i], offscreen);
-    const img = document.createElement('img');
-    img.className = 'cv-print-page';
-    img.src = offscreen.toDataURL('image/png');
-    printRoot.appendChild(img);
-    imgs.push(img);
+  try {
+    for (let i = 0; i < targetList.length; i++) {
+      await renderPersonCvToCanvas(targetList[i], offscreen);
+      const img = document.createElement('img');
+      img.className = 'cv-print-page';
+      img.src = offscreen.toDataURL('image/png');
+      printRoot.appendChild(img);
+      imgs.push(img);
+    }
+  } finally {
+    offscreen.width = 0;
+    offscreen.height = 0;
   }
   await Promise.all(imgs.map(im => (im.decode ? im.decode().catch(() => {}) : Promise.resolve())));
 

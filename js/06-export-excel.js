@@ -4,7 +4,7 @@
       (A) TỰ DỰNG FILE .XLSX ĐỘC LẬP CÓ KẺ KHUNG + MÀU SẮC + CÔNG THỨC ĐỦ MẪU 1·2·3
       (B) ĐIỀN TRỰC TIẾP VÀO FILE EXCEL MẪU GỐC CỦA ĐƠN VỊ
    ========================================================================== */
-const xmlEsc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const xmlEsc = s => String(s ?? '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 /* Style Index cho Workbook độc lập (100% font Times New Roman):
    0: Mặc định (10pt)
@@ -221,7 +221,7 @@ async function createMultiSheetWorkbookBlob(sheetDefs){
 
   for (let i = 0; i < sheetDefs.length; i++){
     const idx = i + 1, sd = sheetDefs[i];
-    const safeName = String(sd.name || `Sheet${idx}`).slice(0, 31);
+    const safeName = String(sd.name || `Sheet${idx}`).replace(/[\\/?*[\]:]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 31) || `Sheet${idx}`;
     contentTypes.push(`<Override PartName="/xl/worksheets/sheet${idx}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`);
     wbSheets.push(`<sheet name="${xmlEsc(safeName)}" sheetId="${idx}" r:id="rId${idx}"/>`);
     wbRels.push(`<Relationship Id="rId${idx}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${idx}.xml"/>`);
@@ -295,29 +295,45 @@ function buildScheduleSheetsForExport(){
   }));
   const toText = lines => lines.map(ln => ln.t).join('\n');
   const richCell = (c, s, lines) => lines.some(ln => ln.red || ln.bold || ln.color) ? { c, s, v: toText(lines), rich: toRich(lines) } : { c, s, v: toText(lines) };
+  const unitTitle = (state.config.unitName || 'ĐỘI CỨU HỎA KHẨN NGUY').toUpperCase();
+  const teamShortText = t => (t === 5 ? 'HC' : (t >= 1 && t <= 4 ? `Tổ ${t}` : 'Chưa xếp'));
+  const dupGroups = typeof getDuplicateNameGroups === 'function' ? getDuplicateNameGroups() : [];
+  const dupSet = new Set(dupGroups.map(g => normVN(g[0].name)));
+  const fmtFromName = rawName => {
+    if (!rawName) return '';
+    const matches = state.staff.filter(x => normVN(x.name) === normVN(rawName));
+    if (matches.length === 1) return staffDisplayName(matches[0], dupSet);
+    return typeof formatTitleCaseName === 'function' ? formatTitleCaseName(rawName) : rawName;
+  };
 
   // Sheet 1: Lịch trực chi tiết đầy đủ nhân sự 4 cột (Ca Ngày, Ca Đêm, Ra ca, Ngày nghỉ) + Ghi chú
   const detailRows = [
-    { r: 1, ht: 26, cells: [{ c: 1, s: 1, v: `LỊCH TRỰC CHI TIẾT ${state.config.unitName.toUpperCase()}` }] },
+    { r: 1, ht: 26, cells: [{ c: 1, s: 1, v: `LỊCH TRỰC CHI TIẾT ${unitTitle}` }] },
     { r: 3, ht: 28, cells: ['Ngày', 'Thứ', 'Ca Ngày (06h–18h)', 'Ca Đêm (18h–06h)', 'Ra ca', 'Ngày nghỉ', 'Ghi chú (Nghỉ phép · Tăng cường)'].map((h, i) => ({ c: i + 1, s: 11, v: h })) }
   ];
 
   // Sheet 2: Tổng hợp lịch trực gọn theo ngày
   const s1Rows = [
-    { r: 1, ht: 26, cells: [{ c: 1, s: 1, v: `TỔNG HỢP LỊCH TRỰC ${state.config.unitName.toUpperCase()}` }] },
+    { r: 1, ht: 26, cells: [{ c: 1, s: 1, v: `TỔNG HỢP LỊCH TRỰC ${unitTitle}` }] },
     { r: 3, ht: 28, cells: [
       'Ngày', 'Thứ', 'Ca Ngày (06h–18h)', 'Quân số Ngày', 'Vắng Ca Ngày', 'Tăng cường Ca Ngày',
       'Ca Đêm (18h–06h)', 'Quân số Đêm', 'Vắng Ca Đêm', 'Tăng cường Ca Đêm', 'Tổ Ra ca', 'Tổ Ngày nghỉ'
     ].map((h, i) => ({ c: i + 1, s: 11, v: h })) }
   ];
 
-  const teamShortLbl = tNum => (typeof teamLabelText === 'function' ? teamLabelText(tNum, true) : `Tổ ${tNum}`);
+  const teamShortLbl = tNum => (typeof teamLabelText === 'function' ? teamLabelText(tNum, true) : teamShortText(tNum));
 
   daysList.forEach((d, idx) => {
     const o = fromDayNum(toDayNum(d.iso));
     const e0 = getEffectiveShiftRoster(d, 0), e1 = getEffectiveShiftRoster(d, 1);
-    const absTxt = eff => Array.from(eff.absentMap.entries()).map(([pid, cd]) => `${staffMap.get(pid)?.name || ''} (${cd})`).join(', ');
-    const subTxt = eff => eff.activeSubs.map(s => `${staffMap.get(s.rPid)?.name || ''}`).join(', ');
+    const absTxt = eff => Array.from(eff.absentMap.entries()).map(([pid, cd]) => {
+      const p = staffMap.get(pid);
+      return `${p ? staffDisplayName(p, dupSet) : ''} (${cd})`;
+    }).join(', ');
+    const subTxt = eff => eff.activeSubs.map(s => {
+      const p = staffMap.get(s.rPid);
+      return p ? staffDisplayName(p, dupSet) : '';
+    }).filter(Boolean).join(', ');
     const zC = idx % 2 === 1 ? 16 : 5;
     const zL = idx % 2 === 1 ? 15 : 6;
 
@@ -381,12 +397,12 @@ function buildScheduleSheetsForExport(){
       cells: [
         { c: 1, s: zC, v: idx + 1 },
         { c: 2, s: zC, v: p.code || '' },
-        { c: 3, s: zB, v: p.name },
-        { c: 4, s: zC, v: p.team === 5 ? 'HC' : `Tổ ${p.team}` },
+        { c: 3, s: zB, v: staffDisplayName(p, dupSet) },
+        { c: 4, s: zC, v: teamShortText(Number(p.team) || 0) },
         { c: 5, s: zC, v: GROUP_SHORT[p.group] },
         { c: 6, s: zC, v: p.atv ? 'x' : '' },
         { c: 7, s: 7, v: evs.length },
-        { c: 8, s: zL, v: evs.map(e => `${fmtDM(e.d)} Ca ${e.ca}${e.from ? ' (thay ' + e.from + ')' : ''}`).join('; ') }
+        { c: 8, s: zL, v: evs.map(e => `${fmtDM(e.d)} Ca ${e.ca}${e.src === 'hist' ? ' (đầu kỳ)' : ''}${e.from ? ' (thay ' + fmtFromName(e.from) + ')' : ''}`).join('; ') }
       ]
     });
   });
@@ -558,6 +574,7 @@ async function exportStandaloneAttendanceXlsx(){
   rows.forEach((rObj, idx) => {
     const m1Rn = firstDataRow + idx;
     const rn = 6 + idx;
+    const m1Rng = `${colName(d1Col)}${m1Rn}:${colName(dEndCol)}${m1Rn}`;
     const m1TotRef = `'Mau 1'!${colName(colTotH)}${m1Rn}`;
     const m1FRef = `'Mau 1'!${colName(colF)}${m1Rn}`;
     const m1CTRef = `'Mau 1'!${colName(colCT)}${m1Rn}`;
@@ -571,10 +588,10 @@ async function exportStandaloneAttendanceXlsx(){
         { c: 2, s: zC, v: rObj.person.code || '' },
         { c: 3, s: zB, v: rObj.person.name },
         { c: 4, s: zL, v: rObj.person.title || '' },
-        { c: 5, s: zC, v: rObj.person.team === 5 ? 'HC' : `Tổ ${rObj.person.team}` },
+        { c: 5, s: zC, v: rObj.person.team === 5 ? 'HC' : (rObj.person.team >= 1 && rObj.person.team <= 4 ? `Tổ ${rObj.person.team}` : 'Chưa xếp') },
         { c: 6, s: zTot, f: m1TotRef, v: rObj.stats.totalHours },
         { c: 7, s: zDec, f: `F${rn}/8`, v: rObj.stats.workDaysEq },
-        { c: 8, s: zC, f: `MAX(0,${stdHours}-(M${rn}+N${rn})*8)`, v: rObj.stats.personalNormHours },
+        { c: 8, s: zC, f: `MAX(0,${stdHours}-(M${rn}+N${rn}+COUNTIF('Mau 1'!${m1Rng},"LE"))*8)`, v: rObj.stats.personalNormHours },
         { c: 9, s: zTot, f: `MAX(0,F${rn}-H${rn})`, v: rObj.stats.overtimeHours },
         { c: 10, s: zC, v: rObj.stats.subTotal },
         { c: 11, s: zC, v: rObj.stats.holidayHours },
@@ -1087,6 +1104,9 @@ async function parseExternalScheduleDoc(file, opts = {}){
 
   // Fallback bằng SheetJS cho .xls, .csv hoặc file Excel đặc biệt
   if (!parsedByZip) {
+    if (typeof XLSX === 'undefined' && typeof ensureLib === 'function') {
+      try { await ensureLib('XLSX'); } catch (_) {}
+    }
     if (typeof XLSX === 'undefined') {
       throw new Error('Chỉ hỗ trợ file lịch Word (.docx), Excel (.xlsx/.xls) hoặc CSV (.csv).');
     }
@@ -1192,8 +1212,9 @@ async function parseExternalScheduleDoc(file, opts = {}){
           const dn = Date.UTC(y, mo - 1, d) / DAY_MS;
           return (mo >= 1 && mo <= 12 && fromDayNum(dn).d === d) ? { dn, rawDay: d, rawText: m[0] } : null;
         }
-        // DD/MM không năm -> ghép năm mặc định
-        m = /(?:^|[^\d])(\d{1,2})\s*[\/\-.]\s*(\d{1,2})(?:$|[^\d])/.exec(s);
+        // DD/MM không năm -> ghép năm mặc định (tránh hiểu nhầm "Ca 1-2", "Tổ 1-2", "Trạm 1-2" thành ngày 01/02)
+        const sForDM = s.replace(/(?:^|[\s,;(])(?:ca|t[ổo]|tr[ạa]m|k[íi]p|nh[óo]m|đ[ộo]i|doi|s[ốo])\s*\d{1,2}\s*[-.]\s*\d{1,2}(?=$|[\s,;).])/giu, ' ');
+        m = /(?:^|[^\d])(\d{1,2})\s*[\/\-.]\s*(\d{1,2})(?:$|[^\d])/.exec(sForDM);
         if (m) {
           const d = +m[1], mo = +m[2];
           if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {

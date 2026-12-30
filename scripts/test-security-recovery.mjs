@@ -265,7 +265,7 @@ async function run() {
       initialTemplate: { name: 'Mau_Cham_Cong_DonVi.xlsx', buf: fakeXlsxBuf }
     });
 
-    const { recoveryKey } = await pc.ctx.setupSecurityVault('MatKhauSieuManh2026', { kdfIter: 5000 });
+    const { recoveryKey } = await pc.ctx.setupSecurityVault('MatKhauSieuManh2026', { kdfIter: 100000 });
     assert.equal(recoveryKey.split('-').length, 6, 'Recovery key must be 6 groups of 4 chars (24 chars total)');
 
     const pushed = await pc.ctx.pushAllToDrive(true, { silent: true });
@@ -307,7 +307,7 @@ async function run() {
       initialTemplate: { name: 'Mau_DonVi_T11.xlsx', buf: fakeXlsxBuf }
     });
     await pc.ctx.registerCurrentDeviceToken();
-    await pc.ctx.setupSecurityVault('PassCHKN2026!', { kdfIter: 5000 });
+    await pc.ctx.setupSecurityVault('PassCHKN2026!', { kdfIter: 100000 });
     await pc.ctx.pushAllToDrive(true, { silent: true });
 
     // PC generates 1-time pairing code
@@ -360,7 +360,7 @@ async function run() {
       initialRecords: [{ mnv: '000303', hoTen: 'Lê Văn An' }],
       initialStaff: [{ id: 1, name: 'Lê Văn An', team: 3 }]
     });
-    await pc.ctx.setupSecurityVault('PassSafe2026', { kdfIter: 5000 });
+    await pc.ctx.setupSecurityVault('PassSafe2026', { kdfIter: 100000 });
     await pc.ctx.pushAllToDrive(false, { silent: true }); // rev 1
     pc.ctx.records[0].hoTen = 'Lê Văn An (Bản 2)';
     await pc.ctx.pushAllToDrive(false, { silent: true }); // rev 2 -> rev 1 saved to CHKN_Core_Prev
@@ -385,7 +385,7 @@ async function run() {
       initialStaff: [{ id: 1, name: 'Phạm Minh Tuấn', team: 4 }],
       initialTemplate: { name: 'Mau_Chuan_2026.xlsx', buf: fakeXlsxBuf }
     });
-    const { recoveryKey } = await pc.ctx.setupSecurityVault('KitPass2026!', { kdfIter: 5000 });
+    const { recoveryKey } = await pc.ctx.setupSecurityVault('KitPass2026!', { kdfIter: 100000 });
     const kit = await pc.ctx.exportFullRecoveryKit({ returnPayloadOnly: true });
     assert.equal(kit.payload.__chknEnc, 'aes-gcm-v1', 'Recovery kit must be encrypted when vault is enabled');
 

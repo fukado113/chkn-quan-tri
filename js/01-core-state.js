@@ -235,6 +235,14 @@ function flushSaveStateNow(){
   saveTimerSilent = false;
   writeStateToLocalStorage(silent);
 }
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function'){
+  window.addEventListener('pagehide', () => flushSaveStateNow());
+}
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function'){
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushSaveStateNow();
+  });
+}
 
 function saveState(opts = {}){
   const silentSync = !!(opts && opts.silentSync) || (typeof isApplyingRemoteDriveSync === 'function' && isApplyingRemoteDriveSync());
@@ -262,6 +270,12 @@ function saveState(opts = {}){
   }, 150);
 }
 
+const DEFAULT_ROLE_RULES = { CB: 'đội trưởng, đội phó, pđt, phó đội', TT: 'tổ trưởng', LX: 'lái xe' };
+const DEFAULT_PHASES = [0, 3, 2, 1];
+function isValidPhasesArr(ph){
+  return Array.isArray(ph) && ph.length === 4 && ph.every(v => Number.isInteger(v) && v >= 0 && v <= 3) && new Set(ph).size === 4;
+}
+
 function loadState(){
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
@@ -269,6 +283,12 @@ function loadState(){
     if (Array.isArray(raw.staff)) state.staff = raw.staff;
     if (Array.isArray(raw.leaves)) state.leaves = raw.leaves;
     if (raw.config && typeof raw.config === 'object') Object.assign(state.config, raw.config);
+    if (!state.config.rules || typeof state.config.rules !== 'object' || Array.isArray(state.config.rules)) {
+      state.config.rules = { ...DEFAULT_ROLE_RULES };
+    }
+    if (!isValidPhasesArr(state.config.phases)) {
+      state.config.phases = DEFAULT_PHASES.slice();
+    }
     if (state.config.showRoster === undefined) state.config.showRoster = true;
     if (raw.schedDays && typeof raw.schedDays === 'object') state.schedDays = raw.schedDays;
     if (raw.cellOverrides && typeof raw.cellOverrides === 'object') state.cellOverrides = raw.cellOverrides;
@@ -282,32 +302,61 @@ function loadState(){
 
 /* IndexedDB cho file Excel Mẫu gốc */
 function openTplDb(){
-  return new Promise((resolve, reject) => {
+  return new Promise(resolve => {
     if (!window.indexedDB) return resolve(null);
     const req = indexedDB.open(IDB_NAME, 1);
     req.onupgradeneeded = () => { req.result.createObjectStore(IDB_STORE); };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => { try { db.close(); } catch (_) {} };
+      resolve(db);
+    };
     req.onerror = () => resolve(null);
   });
 }
 async function saveTemplateToIdb(name, buf){
   const db = await openTplDb(); if (!db) return;
-  const tx = db.transaction(IDB_STORE, 'readwrite');
-  tx.objectStore(IDB_STORE).put({ name, buf }, 'unit_template');
+  return new Promise(res => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).put({ name, buf }, 'unit_template');
+      tx.oncomplete = () => { try { db.close(); } catch (_) {} res(); };
+      tx.onerror = () => { try { db.close(); } catch (_) {} res(); };
+    } catch (_) {
+      try { db.close(); } catch (__) {}
+      res();
+    }
+  });
 }
 async function loadTemplateFromIdb(){
   const db = await openTplDb(); if (!db) return null;
   return new Promise(res => {
-    const tx = db.transaction(IDB_STORE, 'readonly');
-    const r = tx.objectStore(IDB_STORE).get('unit_template');
-    r.onsuccess = () => res(r.result || null);
-    r.onerror = () => res(null);
+    let val = null;
+    try {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const r = tx.objectStore(IDB_STORE).get('unit_template');
+      r.onsuccess = () => { val = r.result || null; };
+      tx.oncomplete = () => { try { db.close(); } catch (_) {} res(val); };
+      tx.onerror = () => { try { db.close(); } catch (_) {} res(null); };
+    } catch (_) {
+      try { db.close(); } catch (__) {}
+      res(null);
+    }
   });
 }
 async function clearTemplateFromIdb(){
   const db = await openTplDb(); if (!db) return;
-  const tx = db.transaction(IDB_STORE, 'readwrite');
-  tx.objectStore(IDB_STORE).delete('unit_template');
+  return new Promise(res => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).delete('unit_template');
+      tx.oncomplete = () => { try { db.close(); } catch (_) {} res(); };
+      tx.onerror = () => { try { db.close(); } catch (_) {} res(); };
+    } catch (_) {
+      try { db.close(); } catch (__) {}
+      res();
+    }
+  });
 }
 
 /* ==========================================================================
@@ -330,10 +379,13 @@ const CHKN_EXTRA_LS_KEYS = new Set([
   'chkn_training_history_v1',
   'chkn.intake_fingerprints.v1',
   'chkn.auto_intake_log.v1',
+  'chkn.intake_autocommit.v1',
   'chkn.roster_lock.v1',
   'chkn.export_hide_expired.v1',
   'chkn.sync_guard.v1',
-  'chkn.pre_pull_rollback.v1'
+  'chkn.pre_pull_rollback.v1',
+  'chkn_sb_collapsed',
+  'chkn_hide_pc_qs_v1'
 ]);
 const CHKN_EXTRA_IDB_NAMES = new Set([
   IDB_NAME,

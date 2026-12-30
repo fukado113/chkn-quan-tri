@@ -31,7 +31,7 @@ function openSmartExportModal(blob, filename, driveFolderKey = 'schedExport', ex
   if (drvDesc) {
     drvDesc.textContent = isDriveBridgeConfigured()
       ? `Lưu vào thư mục ${folderLabel}/ trên Google Drive & lấy link chia sẻ`
-      : 'Chưa cấu hình cầu nối Drive (bấm để mở Tab 9 thiết lập)';
+      : 'Chưa cấu hình cầu nối Drive (bấm để mở Lưu trữ & Bảo mật · Tab 9)';
   }
   if (drvBtn) drvBtn.style.opacity = isDriveBridgeConfigured() ? '1' : '0.72';
   const canShareFiles = !!(navigator.share && typeof File !== 'undefined' && (!navigator.canShare || navigator.canShare({ files: [new File([blob], filename, { type: blob.type || 'application/octet-stream' })] })));
@@ -97,7 +97,10 @@ async function runSmartExportAction(mode) {
       });
       if (resBox) {
         resBox.className = 'drive-status-banner ok';
-        resBox.innerHTML = `✅ <b>Đã lưu lên Google Drive!</b><br><a href="${esc(res.url)}" target="_blank" rel="noopener"><b>Mở file trên Drive ↗</b></a> · <button type="button" class="btn sm" data-url="${esc(res.url)}" onclick="navigator.clipboard?.writeText(this.dataset.url);showToast('Đã copy link Google Drive!')">📋 Copy link gửi Zalo</button>`;
+        const safeUrl = /^https?:\/\//i.test(String(res && res.url || '').trim()) ? String(res.url).trim() : '';
+        resBox.innerHTML = safeUrl
+          ? `✅ <b>Đã lưu lên Google Drive!</b><br><a href="${esc(safeUrl)}" target="_blank" rel="noopener"><b>Mở file trên Drive ↗</b></a> · <button type="button" class="btn sm" data-url="${esc(safeUrl)}" onclick="navigator.clipboard?.writeText(this.dataset.url);showToast('Đã copy link Google Drive!')">📋 Copy link gửi Zalo</button>`
+          : `✅ <b>Đã lưu lên Google Drive!</b>`;
       }
       showToast(`Đã lưu ${filename} lên Google Drive!`);
     } catch (err) {
@@ -112,17 +115,25 @@ async function runSmartExportAction(mode) {
 function getTodayDutyInfoForPerson(personName, personCode) {
   const dayRec = state.schedDays && state.schedDays[todayIso];
   if (!dayRec) return '';
-  const p = state.staff.find(x => (personCode && extractCleanMnv(x.code) === extractCleanMnv(personCode)) || norm(x.name) === norm(personName));
+  const targetMnv = personCode ? (typeof extractCleanMnv === 'function' ? extractCleanMnv(personCode) : String(personCode).trim().toUpperCase()) : '';
+  const targetName = normVN(personName);
+  const p = state.staff.find(x => {
+    const xMnv = x.code ? (typeof extractCleanMnv === 'function' ? extractCleanMnv(x.code) : String(x.code).trim().toUpperCase()) : '';
+    if (targetMnv && xMnv) return xMnv === targetMnv;
+    return !!(targetName && normVN(x.name) === targetName);
+  });
   if (!p) return '';
   if (p.team === 5) return 'Hành chính (HC)';
-  const lv = typeof getLeaveOn === 'function' ? getLeaveOn(p.id, todayIso) : null;
+  const lv = typeof getLeaveOnDate === 'function' ? getLeaveOnDate(p.id, todayIso) : null;
   if (lv) return `Nghỉ (${lv.code})`;
+  const pTeam = Number(p.team) || 0;
+  const teamShort = typeof teamLabelText === 'function' ? teamLabelText(pTeam, true) : (pTeam ? `Tổ ${pTeam}` : 'Chưa xếp');
   const shDay = dayRec.shifts?.[0];
   const shNight = dayRec.shifts?.[1];
-  if (shDay && (shDay.team === p.team || (shDay.subs || []).some(s => s.rPid === p.id))) return `Ca Ngày · Tổ ${p.team}`;
-  if (shNight && (shNight.team === p.team || (shNight.subs || []).some(s => s.rPid === p.id))) return `Ca Đêm · Tổ ${p.team}`;
-  if (shDay && shDay.poolTeam === p.team) return `Ra ca · Tổ ${p.team}`;
-  return `Ngày nghỉ · Tổ ${p.team || '?'}`;
+  if (shDay && (shDay.team + 1 === pTeam || (shDay.subs || []).some(s => s.rPid === p.id))) return `Ca Ngày · ${teamShort}`;
+  if (shNight && (shNight.team + 1 === pTeam || (shNight.subs || []).some(s => s.rPid === p.id))) return `Ca Đêm · ${teamShort}`;
+  if (Array.isArray(dayRec.teams) && dayRec.teams[2] != null && dayRec.teams[2] + 1 === pTeam) return `Ra ca · ${teamShort}`;
+  return `Ngày nghỉ · ${teamShort}`;
 }
 
 function renderDashboardTab() {
@@ -144,42 +155,71 @@ function renderDashboardTab() {
   const bodyEl = document.getElementById('dashTodayBody');
   if (dayRec && dayRec.shifts && dayRec.shifts.length >= 2) {
     const dSh = dayRec.shifts[0], nSh = dayRec.shifts[1];
-    const tRaca = ((dayRec.teams?.[2] ?? 2) + 1), tOff = ((dayRec.teams?.[3] ?? 3) + 1);
+    const tDay = (dayRec.teams?.[0] ?? 0) + 1;
+    const tNight = (dayRec.teams?.[1] ?? 1) + 1;
+    const tRaca = (dayRec.teams?.[2] ?? 2) + 1;
+    const tOff = (dayRec.teams?.[3] ?? 3) + 1;
     const e0 = getEffectiveShiftRoster(dayRec, 0), e1 = getEffectiveShiftRoster(dayRec, 1);
+    const tLbl = tNum => (typeof teamLabelText === 'function' ? teamLabelText(tNum, true) : (tNum >= 1 && tNum <= 4 ? `Tổ ${tNum}` : (tNum === 5 ? 'HC' : 'Chưa xếp')));
+    const roleLbl = p => (typeof formatStaffRoleBadge === 'function' ? formatStaffRoleBadge(p) : (GROUP_SHORT[p.group] || p.group || 'NV'));
+    const showSt = !!(state.config && state.config.showStation);
+    const fmtAtv = p => (p.atv ? ' <span class="m-atv">ATVSV</span>' : '');
+    const renderStationSplit = (items, getSt, fmtItem, emptyMsg) => {
+      if (!items.length) return `<span class="muted">${emptyMsg}</span>`;
+      if (!showSt) return items.map(fmtItem).join(', ');
+      const buckets = [
+        { label: 'Trạm 1', list: items.filter(it => getSt(it) === 'Trạm 1') },
+        { label: 'Trạm 2', list: items.filter(it => getSt(it) === 'Trạm 2') },
+        { label: 'Chung', list: items.filter(it => getSt(it) !== 'Trạm 1' && getSt(it) !== 'Trạm 2') }
+      ].filter(b => b.list.length > 0);
+      return buckets.map(b => `<div><b>${b.label}:</b> ${b.list.map(fmtItem).join(', ')}</div>`).join('');
+    };
     if (elToday) elToday.textContent = `Ngày ${e0.presentCount} · Đêm ${e1.presentCount}`;
     if (elTodaySub) elTodaySub.textContent = `Trực hôm nay (${fmtDM(todayIso)})`;
     if (bodyEl) {
       const renderShiftPreview = (eff) => {
+        const mainIds = new Set(eff.mainMembers.map(m => m.id));
         const subSet = new Set(eff.subPersons.map(p => p.id));
-        const merged = sortStaffByRank([...eff.mainMembers, ...eff.subPersons.filter(p => !eff.mainMembers.some(m => m.id === p.id))]);
-        if (!merged.length) return '<span class="muted">Chưa có danh sách trực</span>';
-        return merged.map(p => {
-          if (subSet.has(p.id) && !eff.mainMembers.some(m => m.id === p.id)) {
-            return `<span class="sub-red">+ ${esc(staffDisplayName(p))} (${GROUP_SHORT[p.group]}, TC)</span>`;
+        const merged = sortStaffByRank([...eff.mainMembers, ...eff.subPersons.filter(p => !mainIds.has(p.id))]);
+        const getSt = p => (!mainIds.has(p.id) && eff.subStationMap && eff.subStationMap.has(p.id)) ? eff.subStationMap.get(p.id) : (p.station || '');
+        return renderStationSplit(merged, getSt, p => {
+          const rb = roleLbl(p);
+          if (subSet.has(p.id) && !mainIds.has(p.id)) {
+            return `<span class="sub-red">+ ${esc(staffDisplayName(p))} (${esc(rb)}, TC)${fmtAtv(p)}</span>`;
           }
           const absCode = eff.absentMap.get(p.id);
           if (absCode) return `<span style="text-decoration:line-through;color:var(--mu)">${esc(staffDisplayName(p))} (${esc(absCode)})</span>`;
-          return `${esc(staffDisplayName(p))} <span class="muted small">(${GROUP_SHORT[p.group]})</span>`;
-        }).join(', ');
+          return `${esc(staffDisplayName(p))} <span class="muted small">(${esc(rb)})</span>${fmtAtv(p)}`;
+        }, 'Chưa có danh sách trực');
       };
       const renderRestPreview = (teamNum) => {
-        const members = sortStaffByRank(activeMembersOfTeam(teamNum));
-        if (!members.length) return '<span class="muted">Chưa có danh sách</span>';
-        return members.map(p => {
-          const lv = getLeaveOnDate(p.id, todayIso);
-          if (lv) return `<span style="text-decoration:line-through;color:var(--mu)">${esc(staffDisplayName(p))} (${esc(lv.code)})</span>`;
-          return `${esc(staffDisplayName(p))} <span class="muted small">(${GROUP_SHORT[p.group]})</span>`;
-        }).join(', ');
+        const info = typeof getRestTeamRoster === 'function'
+          ? getRestTeamRoster(dayRec, teamNum)
+          : { items: sortStaffByRank(activeMembersOfTeam(teamNum)).map(p => ({ person: p, leaveCode: getLeaveOnDate(p.id, todayIso)?.code || '', tcShifts: [] })) };
+        return renderStationSplit(info.items, it => it.person.station || '', ({ person: p, leaveCode, tcShifts }) => {
+          const rb = roleLbl(p);
+          if (tcShifts && tcShifts.length) {
+            return `<span class="pill teal">${esc(staffDisplayName(p))} (${esc(rb)}) → TC Ca ${esc(tcShifts.join('+'))}</span>`;
+          }
+          if (leaveCode) return `<span style="text-decoration:line-through;color:var(--mu)">${esc(staffDisplayName(p))} (${esc(leaveCode)})</span>`;
+          return `${esc(staffDisplayName(p))} <span class="muted small">(${esc(rb)})</span>${fmtAtv(p)}`;
+        }, 'Chưa có danh sách');
       };
-      const todayNotes = getDayLeaveNotes(todayIso);
-      const noteBar = todayNotes.length
-        ? `<div class="small" style="margin-top:10px;padding:8px 11px;border-radius:var(--radius-sm);background:var(--sf-2);border-left:3px solid var(--warn)"><b>Ghi chú vắng hôm nay (${todayNotes.length}):</b> ${todayNotes.map(n => `<b>${esc(staffDisplayName(n.person))}</b> – ${esc(n.label)}${n.doc ? ` (${esc(n.doc)})` : ''}`).join(' · ')}</div>`
+      const combined = typeof getDayScheduleCombinedNotes === 'function'
+        ? getDayScheduleCombinedNotes(dayRec)
+        : { leaves: getDayLeaveNotes(todayIso), subs: [] };
+      const noteParts = [
+        ...combined.leaves.map(n => `<b>${esc(staffDisplayName(n.person))}</b> – ${esc(n.label)}${n.doc ? ` (${esc(n.doc)})` : ''}`),
+        ...combined.subs.map(s => (typeof formatSubNoteText === 'function' ? esc(formatSubNoteText(s)) : '')).filter(Boolean)
+      ];
+      const noteBar = noteParts.length
+        ? `<div class="small" style="margin-top:10px;padding:8px 11px;border-radius:var(--radius-sm);background:var(--sf-2);border-left:3px solid var(--warn)"><b>Ghi chú hôm nay (${noteParts.length}):</b> ${noteParts.join(' · ')}</div>`
         : '';
       bodyEl.innerHTML = `<div class="duty-today-grid">
-        <div class="duty-slot day"><div class="duty-slot-h"><span>Ca Ngày (06h–18h) · Tổ ${(dayRec.teams?.[0] ?? 0) + 1}</span><span class="pill ${e0.presentCount < dSh.minH ? 'bad' : 'teal'}">${e0.presentCount}/${dSh.minH} người</span></div><div class="duty-slot-list">${renderShiftPreview(e0)}</div></div>
-        <div class="duty-slot night"><div class="duty-slot-h"><span>Ca Đêm (18h–06h) · Tổ ${(dayRec.teams?.[1] ?? 1) + 1}</span><span class="pill ${e1.presentCount < nSh.minH ? 'bad' : 'teal'}">${e1.presentCount}/${nSh.minH} người</span></div><div class="duty-slot-list">${renderShiftPreview(e1)}</div></div>
-        <div class="duty-slot raca"><div class="duty-slot-h"><span>Ra ca (06h) · Tổ ${tRaca}</span></div><div class="duty-slot-list">${renderRestPreview(tRaca)}</div></div>
-        <div class="duty-slot off"><div class="duty-slot-h"><span>Ngày nghỉ (NB) · Tổ ${tOff}</span></div><div class="duty-slot-list">${renderRestPreview(tOff)}</div></div>
+        <div class="duty-slot day"><div class="duty-slot-h"><span>Ca Ngày (06h–18h) · ${esc(tLbl(tDay))}</span><span class="pill ${e0.presentCount < dSh.minH ? 'bad' : 'teal'}">${e0.presentCount}/${dSh.minH} người</span></div><div class="duty-slot-list">${renderShiftPreview(e0)}</div></div>
+        <div class="duty-slot night"><div class="duty-slot-h"><span>Ca Đêm (18h–06h) · ${esc(tLbl(tNight))}</span><span class="pill ${e1.presentCount < nSh.minH ? 'bad' : 'teal'}">${e1.presentCount}/${nSh.minH} người</span></div><div class="duty-slot-list">${renderShiftPreview(e1)}</div></div>
+        <div class="duty-slot raca"><div class="duty-slot-h"><span>Ra ca (06h) · ${esc(tLbl(tRaca))}</span></div><div class="duty-slot-list">${renderRestPreview(tRaca)}</div></div>
+        <div class="duty-slot off"><div class="duty-slot-h"><span>Ngày nghỉ (NB) · ${esc(tLbl(tOff))}</span></div><div class="duty-slot-list">${renderRestPreview(tOff)}</div></div>
       </div>${noteBar}`;
     }
   } else {
@@ -350,7 +390,7 @@ function renderPcQuickStartGuide(forceVisible = false) {
       title: 'Kiểm tra kết quả & Đồng bộ Drive',
       desc: hasDrive
         ? 'Đã kết nối Google Drive — xem lại mọi thao tác ở khung “Ứng dụng đã làm được gì” bên dưới.'
-        : 'Kết nối Google Drive ở mục 11 để tự sao lưu và đồng bộ giữa PC với điện thoại.',
+        : 'Kết nối Google Drive ở Lưu trữ & Bảo mật (Tab 9) để tự sao lưu và đồng bộ giữa PC với điện thoại.',
       cta: hasDrive ? 'Đồng bộ ngay' : 'Kết nối Drive',
       action: hasDrive ? 'quickDriveSyncAction()' : "switchTab('sync')"
     }
@@ -399,7 +439,7 @@ function renderDashboardActivityFeed() {
       if (Array.isArray(autoLogs)) {
         autoLogs.slice(0, 4).forEach(entry => {
           if (!entry) return;
-          const ts = entry.at || entry.ts || entry.createdAt || '';
+          const ts = entry.timestamp || entry.at || entry.ts || entry.createdAt || '';
           const fname = entry.fileName || entry.title || 'Tệp đã nạp';
           const summary = entry.summary || entry.actionLabel || (entry.kind ? `Đã xử lý loại ${entry.kind}` : 'Đã ghi dữ liệu tự động');
           const canUndo = !entry.undone && !!entry.delta && !!entry.id;
@@ -423,12 +463,15 @@ function renderDashboardActivityFeed() {
       if (Array.isArray(hList)) {
         hList.slice(0, 3).forEach(h => {
           if (!h) return;
-          const ts = h.at || h.createdAt || '';
-          const cnt = Array.isArray(h.changes) ? h.changes.length : (h.count || 0);
+          const ts = h.timestamp || h.at || h.createdAt || '';
+          const cnt = Array.isArray(h.entries)
+            ? h.entries.length
+            : (Array.isArray(h.changes) ? h.changes.length : (Number(h.count) || 0));
+          const title = h.title || h.sourceLabel || [h.source, h.subjectName].filter(Boolean).join(' — ') || 'Cập nhật kết quả đào tạo';
           items.push({
             sortTs: ts ? new Date(ts).getTime() || 0 : 0,
             dot: 'teal',
-            title: h.title || h.sourceLabel || 'Cập nhật kết quả đào tạo',
+            title,
             meta: `${cnt ? `${cnt} thay đổi` : 'Đã cập nhật hồ sơ'}${ts ? ` · ${fmtActivityTimeShort(ts)}` : ''}`,
             undoId: ''
           });
@@ -438,13 +481,29 @@ function renderDashboardActivityFeed() {
   } catch (_) {}
 
   // 3. Trạng thái đồng bộ Google Drive gần nhất
-  if (typeof driveCfg !== 'undefined' && driveCfg && driveCfg.lastSyncAt) {
-    const ts = driveCfg.lastSyncAt;
+  if (typeof driveCfg !== 'undefined' && driveCfg && (driveCfg.lastSyncAtIso || driveCfg.lastSyncAt)) {
+    const rawTs = driveCfg.lastSyncAtIso || driveCfg.lastSyncAt;
+    let sortTs = new Date(rawTs).getTime();
+    let metaLabel = '';
+    if (Number.isNaN(sortTs) || !sortTs) {
+      const hm = /^(\d{1,2}):(\d{2})/.exec(String(driveCfg.lastSyncAt || '').trim());
+      if (hm) {
+        const now = new Date();
+        now.setHours(+hm[1], +hm[2], 0, 0);
+        sortTs = now.getTime();
+        metaLabel = String(driveCfg.lastSyncAt);
+      } else {
+        sortTs = 0;
+        metaLabel = String(rawTs);
+      }
+    } else {
+      metaLabel = fmtActivityTimeShort(rawTs);
+    }
     items.push({
-      sortTs: new Date(ts).getTime() || 0,
+      sortTs: sortTs || 0,
       dot: 'ok',
       title: 'Đồng bộ Google Drive thành công',
-      meta: `Lần gần nhất: ${fmtActivityTimeShort(ts)}`,
+      meta: `Lần gần nhất: ${metaLabel}`,
       undoId: ''
     });
   }
@@ -566,13 +625,27 @@ function renderDashboardTeamCompare() {
     return;
   }
 
+  // Gom staff & records theo teamNum trong 1 lượt duyệt duy nhất
+  const staffByTeam = new Map();
+  for (const p of activeStaff) {
+    const tn = Number(p.team) || 0;
+    let bucket = staffByTeam.get(tn);
+    if (!bucket) { bucket = []; staffByTeam.set(tn, bucket); }
+    bucket.push(p);
+  }
+  const recsByTeam = new Map();
+  for (const r of records) {
+    const m = typeof enrichRecordWithStaffMeta === 'function' ? enrichRecordWithStaffMeta(r) : { teamNum: 0 };
+    const tn = Number(m.teamNum) || 0;
+    let bucket = recsByTeam.get(tn);
+    if (!bucket) { bucket = []; recsByTeam.set(tn, bucket); }
+    bucket.push(r);
+  }
+
   const rowsHtml = teams.map(tm => {
-    const members = activeStaff.filter(p => Number(p.team) === tm.num);
+    const members = staffByTeam.get(tm.num) || [];
     const tcCount = members.reduce((acc, p) => acc + (evByPid.get(p.id)?.length || 0), 0);
-    const recMembers = records.filter(r => {
-      const m = typeof enrichRecordWithStaffMeta === 'function' ? enrichRecordWithStaffMeta(r) : { teamNum: 0 };
-      return m.teamNum === tm.num;
-    });
+    const recMembers = recsByTeam.get(tm.num) || [];
     let pass = 0, req = 0, exp = 0;
     recMembers.forEach(r => {
       const st = summarizeTrainingStats(r);
@@ -665,16 +738,35 @@ function renderQuickSearchResults() {
   const box = document.getElementById('qsResultsBox');
   if (!box) return;
   const q = norm(document.getElementById('inpQuickSearch')?.value || '');
+  const cleanCodeKey = raw => {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    return typeof extractCleanMnv === 'function' ? extractCleanMnv(s) : s.toUpperCase();
+  };
 
-  // Kết hợp danh sách từ records (Hồ sơ) + state.staff (Lịch trực)
+  // Kết hợp danh sách từ records (Hồ sơ) + state.staff (Lịch trực) — ưu tiên Mã NV, fallback normVN giữ dấu để không gộp nhầm 2 người khác dấu
   const unified = new Map();
+  const byNameKey = new Map();
   for (const r of records) {
-    unified.set(norm(r.hoTen) || r.mnv, { rec: r, staff: null });
+    const mnvK = cleanCodeKey(r.mnv);
+    const nameK = normVN(r.hoTen);
+    const key = mnvK ? `m:${mnvK}` : (nameK ? `n:${nameK}` : `r:${String(r.mnv || Math.random())}`);
+    const obj = { rec: r, staff: null };
+    unified.set(key, obj);
+    if (nameK && !byNameKey.has(nameK)) byNameKey.set(nameK, obj);
   }
   for (const p of state.staff) {
-    const k = norm(p.name);
-    if (unified.has(k)) unified.get(k).staff = p;
-    else unified.set(k || String(p.id), { rec: null, staff: p });
+    const mnvK = cleanCodeKey(p.code);
+    const nameK = normVN(p.name);
+    if (mnvK && unified.has(`m:${mnvK}`)) {
+      unified.get(`m:${mnvK}`).staff = p;
+    } else if (!mnvK && nameK && byNameKey.has(nameK) && !byNameKey.get(nameK).staff) {
+      byNameKey.get(nameK).staff = p;
+    } else {
+      const key = mnvK ? `m:${mnvK}` : (nameK ? `n:${nameK}` : `s:${p.id}`);
+      if (unified.has(key) && !unified.get(key).staff) unified.get(key).staff = p;
+      else unified.set(key || `s:${p.id}`, { rec: null, staff: p });
+    }
   }
 
   const hits = [];
@@ -745,25 +837,37 @@ function openMobileMoreSheet() { document.getElementById('mobileMoreSheet')?.cla
 function closeMobileMoreSheet() { document.getElementById('mobileMoreSheet')?.classList.remove('open'); }
 
 function closeAllOpenModalsOnEscape() {
-  closeQuickSearchModal();
-  closeInboxModal();
-  closeSmartExportModal();
-  closeMobileMoreSheet();
-  closeMoreMenu();
-  if (typeof closeOcrPageVerifyModal === 'function') closeOcrPageVerifyModal();
-  if (typeof closeUniversalIntakeModal === 'function') closeUniversalIntakeModal();
-  if (typeof closeAutoIntakeLogModal === 'function') closeAutoIntakeLogModal();
-  if (typeof closeStaffEditModal === 'function') closeStaffEditModal();
-  if (typeof closeStaffSwapModal === 'function') closeStaffSwapModal();
-  if (typeof closeTrainingHistoryModal === 'function') closeTrainingHistoryModal();
-  if (typeof closeEditModal === 'function') closeEditModal();
-  if (typeof closeModal === 'function') closeModal();
-  ['teamAdminModal', 'equipEditModal', 'bulkAvatarModal', 'syncHealthModal', 'driveConflictModal'].forEach(id => {
+  // Đóng đúng 1 lớp hộp thoại trên cùng (top-most) mỗi lần nhấn Escape (theo z-index / thứ tự DOM trong index.html)
+  const isOpenClass = id => document.getElementById(id)?.classList.contains('open');
+  const isOpenDisplay = id => {
     const el = document.getElementById(id);
-    if (el) el.classList.remove('open');
-  });
-  const rawM = document.getElementById('ocrRawModal');
-  if (rawM && rawM.style.display && rawM.style.display !== 'none') rawM.style.display = 'none';
+    return !!(el && el.style.display && el.style.display !== 'none');
+  };
+  const stack = [
+    [() => isOpenClass('syncHealthModal'), () => document.getElementById('syncHealthModal')?.classList.remove('open')],
+    [() => isOpenClass('ocrVerifyPageModal'), () => typeof closeOcrPageVerifyModal === 'function' && closeOcrPageVerifyModal()],
+    [() => isOpenClass('autoIntakeLogModal'), () => typeof closeAutoIntakeLogModal === 'function' && closeAutoIntakeLogModal()],
+    [() => isOpenClass('universalIntakeModal'), () => typeof closeUniversalIntakeModal === 'function' && closeUniversalIntakeModal()],
+    [() => isOpenClass('mobileMoreSheet'), () => closeMobileMoreSheet()],
+    [() => isOpenClass('driveConflictModal'), () => document.getElementById('driveConflictModal')?.classList.remove('open')],
+    [() => isOpenClass('bulkAvatarModal'), () => document.getElementById('bulkAvatarModal')?.classList.remove('open')],
+    [() => isOpenClass('equipEditModal'), () => document.getElementById('equipEditModal')?.classList.remove('open')],
+    [() => isOpenClass('teamAdminModal'), () => document.getElementById('teamAdminModal')?.classList.remove('open')],
+    [() => isOpenClass('staffSwapModal'), () => typeof closeStaffSwapModal === 'function' && closeStaffSwapModal()],
+    [() => isOpenClass('staffEditModal'), () => typeof closeStaffEditModal === 'function' && closeStaffEditModal()],
+    [() => isOpenClass('smartExportModal'), () => closeSmartExportModal()],
+    [() => isOpenClass('trainingHistoryModal'), () => typeof closeTrainingHistoryModal === 'function' && closeTrainingHistoryModal()],
+    [() => isOpenClass('inboxModal'), () => typeof closeInboxModal === 'function' && closeInboxModal()],
+    [() => isOpenClass('quickSearchModal'), () => closeQuickSearchModal()],
+    [() => isOpenDisplay('ocrRawModal'), () => { const rawM = document.getElementById('ocrRawModal'); if (rawM) rawM.style.display = 'none'; }],
+    [() => isOpenDisplay('editModal'), () => { if (typeof closeEditModal === 'function') closeEditModal(); else { const em = document.getElementById('editModal'); if (em) em.style.display = 'none'; } }],
+    [() => { const mw = document.getElementById('modalWrap'); return !!(mw && !mw.hidden); }, () => typeof closeModal === 'function' && closeModal()],
+    [() => { const pop = document.getElementById('moreMenuPop'); return !!(pop && !pop.hidden); }, () => closeMoreMenu()]
+  ];
+  for (const [isOpen, closeFn] of stack) {
+    if (isOpen()) { closeFn(); return true; }
+  }
+  return false;
 }
 
 document.addEventListener('click', e => {
@@ -772,16 +876,20 @@ document.addEventListener('click', e => {
 });
 
 document.addEventListener('keydown', e => {
+  if (e.isComposing) return;
+  const tgt = e.target;
+  const isTyping = !!(tgt && (tgt.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/i.test(tgt.tagName || '')));
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault();
     openQuickSearchModal();
   } else if (e.key === 'Escape') {
     closeAllOpenModalsOnEscape();
-  } else if (e.altKey && /^[0-9]$/.test(e.key)) {
+  } else if (e.altKey && !e.ctrlKey && !e.metaKey && !isTyping && /^[0-9]$/.test(e.key)) {
+    // Khớp nhãn sidebar trong index.html: Alt+0=dash, 1=hr, 2=sched, 3=att, 4=exp, 5=search, 6=ocr, 7=batch, 8=radar, 9=sync (Alt+P=annual, Alt+E=equip)
     const tabMap = ['dash', 'hr', 'sched', 'att', 'exp', 'search', 'ocr', 'batch', 'radar', 'sync'];
     const target = tabMap[Number(e.key)];
     if (target) { e.preventDefault(); switchTab(target); }
-  } else if (e.altKey && !e.ctrlKey && !e.metaKey) {
+  } else if (e.altKey && !e.ctrlKey && !e.metaKey && !isTyping) {
     const k = e.key.toLowerCase();
     if (k === 'e') { e.preventDefault(); switchTab('equip'); }
     else if (k === 'p') { e.preventDefault(); switchTab('annual'); }
@@ -804,8 +912,8 @@ async function triggerPwaInstall() {
   const btn = document.getElementById('btnInstallPwa');
   if (btn) btn.hidden = true;
 }
-const APP_VERSION = '3.7.2';
-const APP_BUILD = '2026-12-29.2';
+const APP_VERSION = '3.7.3';
+const APP_BUILD = '2026-12-30.1';
 const PWA_INDEX_SIG_KEY = 'chkn_pwa_index_sig_v1';
 const isHttpHosted = typeof location !== 'undefined' && /^https?:/i.test(location.protocol || '');
 let swRegistration = null;
@@ -1091,12 +1199,27 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && isHttpHo
 
 initDesktopSidebar();
 if (typeof initSecurityBootGuard === 'function') initSecurityBootGuard();
+
+const HASH_ROUTE_TABS = new Set(['dash', 'hr', 'sched', 'att', 'exp', 'annual', 'search', 'ocr', 'batch', 'radar', 'equip', 'sync']);
+function applyRouteFromHash() {
+  if (typeof location === 'undefined') return;
+  const key = String(location.hash || '').replace(/^#(?:tab-)?/, '').trim().toLowerCase();
+  if (key && HASH_ROUTE_TABS.has(key) && typeof switchTab === 'function') {
+    switchTab(key);
+  }
+}
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('hashchange', applyRouteFromHash);
+}
+applyRouteFromHash();
+
 loadDriveConfig();
 if (typeof startDriveAutoScanScheduler === 'function') startDriveAutoScanScheduler();
 loadFromDB().then(() => {
   if (typeof setDriveAppDataReady === 'function') setDriveAppDataReady(true);
   renderDashboardTab();
   renderStorageTierStats();
+  applyRouteFromHash();
   if (typeof startDriveContinuousSync === 'function') startDriveContinuousSync();
   if (isDriveBridgeConfigured() && driveCfg.autoSync !== false && typeof syncWithDriveAuto === 'function') {
     setTimeout(() => syncWithDriveAuto('startup'), 300);
@@ -1127,16 +1250,29 @@ loadFromDB().then(() => {
     ['trainingHistoryModal', () => typeof closeTrainingHistoryModal === 'function' && closeTrainingHistoryModal()],
     ['mobileMoreSheet', () => typeof closeMobileMoreSheet === 'function' && closeMobileMoreSheet()],
     ['driveConflictModal', () => { const el = document.getElementById('driveConflictModal'); if (el) el.classList.remove('open'); }],
-    ['editModal', () => { const el = document.getElementById('editModal'); if (el) el.classList.remove('open'); }]
+    ['editModal', () => { if (typeof closeEditModal === 'function') closeEditModal(); else { const el = document.getElementById('editModal'); if (el) el.style.display = 'none'; } }]
   ];
 
   function getOpenModalEntry() {
     for (const entry of MODAL_CLOSERS) {
       const el = document.getElementById(entry[0]);
-      if (el && el.classList.contains('open')) return entry;
+      if (!el) continue;
+      if (entry[0] === 'editModal') {
+        if (el.style.display && el.style.display !== 'none') return entry;
+      } else if (el.classList.contains('open')) {
+        return entry;
+      }
     }
     const anyOpen = document.querySelector('.cmd-modal-bd.open');
     if (anyOpen) return [anyOpen.id || 'modal', () => anyOpen.classList.remove('open')];
+    const rawM = document.getElementById('ocrRawModal');
+    if (rawM && rawM.style.display && rawM.style.display !== 'none') {
+      return ['ocrRawModal', () => { rawM.style.display = 'none'; }];
+    }
+    const mw = document.getElementById('modalWrap');
+    if (mw && !mw.hidden) {
+      return ['modalWrap', () => { if (typeof closeModal === 'function') closeModal(); else mw.hidden = true; }];
+    }
     return null;
   }
 
@@ -1164,9 +1300,15 @@ loadFromDB().then(() => {
   });
 
   const obs = new MutationObserver(syncGuardState);
-  document.querySelectorAll('.cmd-modal-bd, #editModal, #mobileMoreSheet').forEach(el => {
+  document.querySelectorAll('.cmd-modal-bd, #mobileMoreSheet').forEach(el => {
     obs.observe(el, { attributes: true, attributeFilter: ['class'] });
   });
+  const editEl = document.getElementById('editModal');
+  if (editEl) obs.observe(editEl, { attributes: true, attributeFilter: ['style'] });
+  const mwEl = document.getElementById('modalWrap');
+  if (mwEl) obs.observe(mwEl, { attributes: true, attributeFilter: ['hidden'] });
+  const rawEl = document.getElementById('ocrRawModal');
+  if (rawEl) obs.observe(rawEl, { attributes: true, attributeFilter: ['style'] });
 })();
 
 /* Tự thu gọn Bản đồ nhiệt 37×12 trên điện thoại khi mới mở để Tab 0 gọn gàng */

@@ -18,7 +18,7 @@ let html = read('index.html');
 // 1. Nhúng trực tiếp toàn bộ tệp CSS cục bộ
 html = html.replace(/<link\s+rel=["']stylesheet["']\s+href=["'](\.\/css\/[^"']+)["']\s*\/?>/gi, (_m, href) => {
   const rel = href.replace(/^\.\//, '');
-  const css = read(rel);
+  const css = read(rel).replace(/<\/style(?=\s|>)/gi, '<\\/style');
   return `<style data-bundled="${rel}">\n${css}\n</style>`;
 });
 
@@ -29,8 +29,8 @@ html = html.replace(/<script\s+src=["'](\.\/js\/[^"']+)["']><\/script>/gi, (_m, 
   const code = read(rel);
   new vm.Script(code, { filename: rel });
   combinedJs += '\n;\n' + code;
-  // Tránh chuỗi </script> nằm bên trong literal làm vỡ thẻ HTML
-  const safeCode = code.replace(/<\/script>/gi, '<\\/script>');
+  // Tránh chuỗi </script> (kể cả có khoảng trắng trước >) nằm bên trong literal làm vỡ thẻ HTML
+  const safeCode = code.replace(/<\/script(?=\s|>)/gi, '<\\/script');
   return `<script data-bundled="${rel}">\n${safeCode}\n</script>`;
 });
 new vm.Script(combinedJs, { filename: 'offline-bundle-combined.js' });
@@ -40,7 +40,7 @@ const iconPath = path.join(ROOT, 'icons/icon-192.png');
 if (fs.existsSync(iconPath)) {
   const iconB64 = fs.readFileSync(iconPath).toString('base64');
   const dataUri = `data:image/png;base64,${iconB64}`;
-  html = html.replace(/href=["']icons\/icon-192\.png["']/g, `href="${dataUri}"`);
+  html = html.replace(/href=["'](?:\.\/)?icons\/icon-192\.png["']/g, `href="${dataUri}"`);
 }
 
 // 4. Gỡ liên kết manifest ngoài để tránh cảnh báo CORS khi mở qua file://

@@ -63,15 +63,30 @@ function bumpFiles(newVer, notes) {
 }
 
 function runChecks() {
-  // 1. Validate JSON files
+  // 1. Validate JSON files & manifest icons
   const ver = JSON.parse(read('version.json'));
-  JSON.parse(read('manifest.webmanifest'));
+  const manifest = JSON.parse(read('manifest.webmanifest'));
+  const iconSrcs = new Set();
+  for (const ic of (Array.isArray(manifest.icons) ? manifest.icons : [])) {
+    if (ic && ic.src) iconSrcs.add(String(ic.src).replace(/^\.\//, ''));
+  }
+  for (const sc of (Array.isArray(manifest.shortcuts) ? manifest.shortcuts : [])) {
+    for (const ic of (Array.isArray(sc?.icons) ? sc.icons : [])) {
+      if (ic && ic.src) iconSrcs.add(String(ic.src).replace(/^\.\//, ''));
+    }
+  }
+  for (const icRel of iconSrcs) {
+    if (!fs.existsSync(path.join(ROOT, icRel))) fail(`Thiếu tệp icon trong manifest.webmanifest: ${icRel}`);
+  }
 
   // 2. Parse HTML references
   const html = read('index.html');
   const cssRefs = [...html.matchAll(/<link\s+rel=["']stylesheet["']\s+href=["'](\.\/css\/[^"']+)["']/gi)].map(m => m[1]);
   const jsRefs = [...html.matchAll(/<script\s+src=["'](\.\/js\/[^"']+)["']><\/script>/gi)].map(m => m[1]);
   if (!cssRefs.length || !jsRefs.length) fail('Không tìm thấy thẻ nạp ./css/* hoặc ./js/* trong index.html.');
+  if (jsRefs[jsRefs.length - 1] !== './js/12-dashboard-pwa.js') {
+    fail(`js/12-dashboard-pwa.js phải được nạp CUỐI CÙNG trong index.html (hiện tại cuối cùng là ${jsRefs[jsRefs.length - 1]}).`);
+  }
 
   // 3. Verify every referenced file exists & check JS syntax with vm.Script
   let allJsText = '';
@@ -96,15 +111,35 @@ function runChecks() {
     fail(`Xung đột biến toàn cục giữa các tệp js/*.js: ${err.message}`);
   }
 
-  // 4. Verify sw.js syntax & APP_SHELL completeness
+  // 3b. Syntax-check CHKN_Drive_Bridge.gs if present
+  if (fs.existsSync(path.join(ROOT, 'CHKN_Drive_Bridge.gs'))) {
+    const bridgeCode = read('CHKN_Drive_Bridge.gs');
+    try {
+      new vm.Script(bridgeCode, { filename: 'CHKN_Drive_Bridge.gs' });
+    } catch (err) {
+      fail(`Lỗi cú pháp trong CHKN_Drive_Bridge.gs: ${err.message}`);
+    }
+  }
+
+  // 4. Verify sw.js syntax & APP_SHELL completeness (parse APP_SHELL array specifically)
   const sw = read('sw.js');
   try {
     new vm.Script(sw, { filename: 'sw.js' });
   } catch (err) {
     fail(`Lỗi cú pháp trong sw.js: ${err.message}`);
   }
+  const shellMatch = /const\s+APP_SHELL\s*=\s*(\[[\s\S]*?\]);/.exec(sw);
+  if (!shellMatch) fail('Không tìm thấy mảng APP_SHELL trong sw.js.');
+  let appShellList;
+  try {
+    appShellList = vm.runInNewContext(shellMatch[1]);
+  } catch (err) {
+    fail(`Không parse được mảng APP_SHELL trong sw.js: ${err.message}`);
+  }
+  if (!Array.isArray(appShellList)) fail('APP_SHELL trong sw.js không phải là mảng hợp lệ.');
+  const shellSet = new Set(appShellList);
   for (const ref of [...cssRefs, ...jsRefs]) {
-    if (!sw.includes(`'${ref}'`) && !sw.includes(`"${ref}"`)) {
+    if (!shellSet.has(ref)) {
       fail(`Tệp ${ref} chưa có trong APP_SHELL của sw.js (sẽ thiếu khi chạy offline!).`);
     }
   }
@@ -116,9 +151,11 @@ function runChecks() {
   if (!pwaJs.includes(`const APP_VERSION = '${ver.version}'`)) fail('APP_VERSION trong js/12-dashboard-pwa.js không khớp version.json');
   if (!pwaJs.includes(`const APP_BUILD = '${ver.build}'`)) fail('APP_BUILD trong js/12-dashboard-pwa.js không khớp version.json');
 
-  // 6. Verify inline HTML event handler functions exist across js/*.js
+  // 6. Verify inline HTML event handler functions exist across js/*.js (stripping comments)
+  const allJsNoComments = allJsText.replace(/\/\*[\s\S]*?\*\/|(^|[^:\\])\/\/[^\n]*/gm, '$1');
+  const handlerMatches = [...html.matchAll(/\son(?:click|change|input|submit|keydown|keyup|focus|blur)=["']([^"']+)["']/gi)];
   const fnNames = new Set();
-  for (const m of html.matchAll(/\son(?:click|change|input|submit)=["']([^"']+)["']/gi)) {
+  for (const m of handlerMatches) {
     for (const fm of m[1].matchAll(/\b([a-zA-Z_$][\w$]*)\s*\(/g)) {
       const name = fm[1];
       if (!['if', 'for', 'while', 'switch', 'return', 'Number', 'String', 'Boolean', 'alert', 'confirm', 'close', 'open'].includes(name)) {
@@ -131,14 +168,14 @@ function runChecks() {
     const pat = new RegExp(`(?:function\\s+${fn}\\b|\\b(?:const|let|var)\\s+${fn}\\s*=|window\\.${fn}\\s*=)`);
     // Bỏ qua phương thức gọi trên đối tượng như event.stopPropagation() hoặc this.closest()
     const isDirectCall = new RegExp(`(?:^|[;\\s({!])${fn}\\s*\\(`);
-    const hasDirect = [...html.matchAll(/\son(?:click|change|input|submit)=["']([^"']+)["']/gi)].some(m => isDirectCall.test(m[1]));
-    if (hasDirect && !pat.test(allJsText)) missingFns.push(fn);
+    const hasDirect = handlerMatches.some(m => isDirectCall.test(m[1]));
+    if (hasDirect && !pat.test(allJsNoComments)) missingFns.push(fn);
   }
   if (missingFns.length) {
     fail(`Các hàm gọi từ HTML nhưng không tìm thấy định nghĩa trong js/*.js: ${missingFns.join(', ')}`);
   }
 
-  console.log(`✅ Kiểm tra hoàn tất: ${cssRefs.length} CSS, ${jsRefs.length} JS, sw.js APP_SHELL đầy đủ, ${fnNames.size} handler HTML hợp lệ, phiên bản v${ver.version} (${ver.build}).`);
+  console.log(`✅ Kiểm tra hoàn tất: ${cssRefs.length} CSS, ${jsRefs.length} JS, sw.js APP_SHELL đầy đủ, ${iconSrcs.size} icon manifest, ${fnNames.size} handler HTML hợp lệ, phiên bản v${ver.version} (${ver.build}).`);
 }
 
 const args = process.argv.slice(2);

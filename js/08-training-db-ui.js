@@ -1,6 +1,7 @@
 const LIB_SOURCES = {
   XLSX: [
-    'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js'
+    'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js',
+    'https://cdn.jsdelivr.net/npm/xlsx@0.20.3/dist/xlsx.full.min.js'
   ],
   JSZip: [
     'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js',
@@ -16,19 +17,37 @@ const LIB_SOURCES = {
   ]
 };
 
-function loadScriptTag(entry) {
+const inFlightLibs = new Map();
+
+function loadScriptTag(entry, timeoutMs = 12000) {
   const src = typeof entry === 'string' ? entry : (entry && entry.url);
   const integrity = typeof entry === 'object' && entry ? entry.integrity : '';
   return new Promise((resolve, reject) => {
+    let settled = false;
     const s = document.createElement('script');
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      s.onload = null;
+      s.onerror = null;
+      s.remove();
+      reject(new Error('Timeout: ' + src));
+    }, timeoutMs);
+    const done = (ok, err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (ok) resolve(src);
+      else { s.remove(); reject(err); }
+    };
     s.src = src;
     s.async = true;
     s.crossOrigin = 'anonymous';
     s.referrerPolicy = 'no-referrer';
     if (integrity) s.integrity = integrity;
     s.dataset.dynamicLib = '1';
-    s.onload = () => resolve(src);
-    s.onerror = () => { s.remove(); reject(new Error('Failed: ' + src)); };
+    s.onload = () => done(true);
+    s.onerror = () => done(false, new Error('Failed: ' + src));
     document.head.appendChild(s);
   });
 }
@@ -36,6 +55,11 @@ function loadScriptTag(entry) {
 function handleMissingLibAlert(libLabel) {
   let inIframe = false;
   try { inIframe = window.self !== window.top; } catch (_) { inIframe = true; }
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  if (offline && /tesseract/i.test(String(libLabel || ''))) {
+    alert(`Không thể tải thư viện OCR ${libLabel} khi thiết bị đang ngoại tuyến (offline). Hãy kết nối mạng Internet ít nhất 1 lần để nạp bộ nhận diện chữ rồi thử lại.`);
+    return;
+  }
   if (inIframe) {
     if (confirm(`Khung Xem trước trực tuyến đang chặn tải thư viện ${libLabel} từ Internet.\n\nBấm OK để tải ngay tệp "quan-ly-ho-so-chkn-ocr-viet.html" về máy tính của bạn, sau đó mở file vừa tải bằng Chrome hoặc Edge để quét PDF Tiếng Việt đầy đủ 100%!`)) {
       downloadSelfHtml();
@@ -47,22 +71,41 @@ function handleMissingLibAlert(libLabel) {
 
 async function ensureLib(globalName) {
   if (window[globalName]) return window[globalName];
-  const entries = LIB_SOURCES[globalName] || [];
-  for (const entry of entries) {
-    const url = typeof entry === 'string' ? entry : entry.url;
-    try {
-      await loadScriptTag(entry);
-      if (globalName === 'pdfjsLib' && window.pdfjsLib) {
-        if (url.includes('jsdelivr.net')) {
-          window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
-        } else {
-          window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-        }
-      }
-      if (window[globalName]) return window[globalName];
-    } catch (_) {}
+  if (inFlightLibs.has(globalName)) return inFlightLibs.get(globalName);
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  if (offline && globalName === 'Tesseract') {
+    if (typeof showToast === 'function') {
+      showToast('⚠️ Đang ngoại tuyến (offline) — cần kết nối mạng Internet để tải bộ OCR Tesseract lần đầu.', 'warn');
+    }
+    return null;
   }
-  return window[globalName] || null;
+  const loadPromise = (async () => {
+    const entries = LIB_SOURCES[globalName] || [];
+    for (const entry of entries) {
+      const url = typeof entry === 'string' ? entry : entry.url;
+      try {
+        await loadScriptTag(entry, 12000);
+        if (globalName === 'pdfjsLib' && window.pdfjsLib) {
+          if (url.includes('jsdelivr.net')) {
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+          } else {
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+          }
+        }
+        if (window[globalName]) return window[globalName];
+      } catch (_) {}
+    }
+    if (globalName === 'Tesseract' && !window[globalName] && typeof showToast === 'function') {
+      showToast('⚠️ Chưa tải được bộ OCR Tesseract — vui lòng kiểm tra kết nối mạng Internet.', 'warn');
+    }
+    return window[globalName] || null;
+  })();
+  inFlightLibs.set(globalName, loadPromise);
+  try {
+    return await loadPromise;
+  } finally {
+    inFlightLibs.delete(globalName);
+  }
 }
 
 window.addEventListener('DOMContentLoaded', () => {
@@ -245,7 +288,9 @@ function deduplicateRecords(rawList) {
       if (u1 && !u2) return t2;
       if (!u1 && u2) return t1;
       if (!u1 && !u2) {
-        return (Number(t2.namHoc) || 0) >= (Number(t1.namHoc) || 0) && String(t2.canCu).length >= String(t1.canCu).length ? t2 : t1;
+        const extractYr = v => { const m = String(v || '').match(/\b(19|20)\d{2}\b/); return m ? Number(m[0]) : (Number(v) || 0); };
+        const y1 = extractYr(t1.namHoc), y2 = extractYr(t2.namHoc);
+        return (y2 > y1) || (y2 === y1 && String(t2.canCu || '').length >= String(t1.canCu || '').length) ? t2 : t1;
       }
       return t1;
     });
@@ -266,12 +311,14 @@ async function loadFromDB() {
   try {
     const db = await openDB();
     return new Promise((resolve, reject) => {
+      const closeDb = () => { try { db.close(); } catch (_) {} };
       const tx = db.transaction([STORE_STAFF, STORE_META], 'readonly');
       const metaReq = tx.objectStore(STORE_META).get('subjectCatalog');
       const titleReq = tx.objectStore(STORE_META).get('lastSheetTitle');
       const ocrReq = tx.objectStore(STORE_META).get('lastOcrSession');
       const staffReq = tx.objectStore(STORE_STAFF).getAll();
       tx.oncomplete = async () => {
+        closeDb();
         if (metaReq.result && Array.isArray(metaReq.result.items) && metaReq.result.items.length >= 1) {
           subjectCatalog = metaReq.result.items;
         } else {
@@ -294,7 +341,8 @@ async function loadFromDB() {
         }
         resolve();
       };
-      tx.onerror = () => reject(tx.error);
+      tx.onerror = () => { closeDb(); reject(tx.error); };
+      tx.onabort = () => { closeDb(); reject(tx.error || new Error('IDB transaction aborted')); };
     });
   } catch (err) {
     refreshAllViews();
@@ -306,6 +354,7 @@ async function saveAllToDB(list, opts = {}) {
   const { list: cleanList } = deduplicateRecords(list);
   const db = await openDB();
   return new Promise((resolve, reject) => {
+    const closeDb = () => { try { db.close(); } catch (_) {} };
     const tx = db.transaction([STORE_STAFF, STORE_META], 'readwrite');
     const metaStore = tx.objectStore(STORE_META);
     metaStore.put({ id: 'subjectCatalog', items: subjectCatalog });
@@ -326,6 +375,7 @@ async function saveAllToDB(list, opts = {}) {
       cleanList.forEach(item => store.put(item));
     }
     tx.oncomplete = () => {
+      closeDb();
       records = cleanList;
       refreshAllViews();
       if (!fromRemote && typeof notifyLocalDataChanged === 'function') {
@@ -333,7 +383,8 @@ async function saveAllToDB(list, opts = {}) {
       }
       resolve();
     };
-    tx.onerror = () => reject(tx.error);
+    tx.onerror = () => { closeDb(); reject(tx.error); };
+    tx.onabort = () => { closeDb(); reject(tx.error || new Error('IDB transaction aborted')); };
   });
 }
 
@@ -468,7 +519,9 @@ function evaluateExpiry(rawDateStr) {
   }
 
   if (!targetDate || isNaN(targetDate.getTime())) return { status: 'na', label: s, date: null };
-  const diffDays = Math.floor((targetDate - now) / (1000 * 60 * 60 * 24));
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const targetStart = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate());
+  const diffDays = Math.ceil((targetStart - todayStart) / (1000 * 60 * 60 * 24));
   if (diffDays < 0) return { status: 'expired', label: `Quá hạn (${Math.abs(diffDays)} ngày)`, date: targetDate };
   if (diffDays <= 120) return { status: 'soon', label: `Sắp hết hạn (${diffDays} ngày)`, date: targetDate };
   return { status: 'valid', label: 'Còn hạn', date: targetDate };
@@ -813,7 +866,7 @@ function updateHrBulkBar(filteredList = null) {
   const btnClearAll = document.getElementById('btnHrClearAll');
   const chkAll = document.getElementById('chkHrSelectAll');
 
-  const hasUndo = Boolean(typeof lastDeletedHrSnapshot !== 'undefined' && lastDeletedHrSnapshot);
+  const hasUndo = Boolean(typeof lastDeletedHrBackup !== 'undefined' && lastDeletedHrBackup);
   if (bar) {
     bar.classList.toggle('has-sel', selCount > 0);
     bar.hidden = selCount === 0 && !hasUndo;
@@ -1031,8 +1084,8 @@ function renderHrStaffRow(r) {
     ? `<div class="extra-tags">${extraEntries.slice(0, 3).map(([k, v]) => `<span class="extra-tag" title="${esc(k)}: ${esc(v)}"><b>${esc(k)}:</b> ${esc(String(v).slice(0, 26))}${String(v).length > 26 ? '…' : ''}</span>`).join('')}${extraEntries.length > 3 ? `<span class="extra-tag">+${extraEntries.length - 3} mục</span>` : ''}</div>`
     : '';
 
-  const avatarThumb = r.avatar && r.avatar.startsWith('data:image/')
-    ? `<img class="hr-mini-avatar" src="${r.avatar}" alt="" loading="lazy" />`
+  const avatarThumb = r.avatar && /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(String(r.avatar).trim())
+    ? `<img class="hr-mini-avatar" src="${esc(r.avatar)}" alt="" loading="lazy" />`
     : '';
 
   const isSel = hrSelectedMnvs.has(r.mnv);
@@ -1077,8 +1130,8 @@ function renderHrCardItem(rawRec) {
   const prettyName = typeof formatTitleCaseName === 'function' ? formatTitleCaseName(r.hoTen || '') : (r.hoTen || '');
   const parts = String(prettyName || 'NV').trim().split(/\s+/);
   const mono = ((parts[0]?.[0] || '') + (parts[parts.length - 1]?.[0] || '')).toUpperCase() || 'NV';
-  const avatarHtml = (r.avatar && r.avatar.startsWith('data:image/'))
-    ? `<img class="hr-pcard-av" src="${r.avatar}" alt="${esc(prettyName)}" />`
+  const avatarHtml = (r.avatar && /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(String(r.avatar).trim()))
+    ? `<img class="hr-pcard-av" src="${esc(r.avatar)}" alt="${esc(prettyName)}" />`
     : `<div class="hr-pcard-av av-badge ${tCls}">${esc(mono)}</div>`;
 
   const metaRows = [];

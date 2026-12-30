@@ -11,6 +11,22 @@ const CHKN_LOCAL_BIO_KEY = 'chkn_sec_biometric_v1';
 const CHKN_MANUAL_LOCK_SESS_KEY = 'chkn_sec_manual_locked';
 const CHKN_VAULT_VERIFY_TAG = 'CHKN_VAULT_VERIFY_V1';
 const CHKN_KDF_ITER = 250000;
+const CHKN_KDF_ITER_MIN = 100000;
+const CHKN_KDF_ITER_MAX = 2000000;
+
+function validateKdfIter(rawIter) {
+  const iter = (rawIter === undefined || rawIter === null || rawIter === '') ? CHKN_KDF_ITER : Number(rawIter);
+  if (!Number.isInteger(iter) || iter < CHKN_KDF_ITER_MIN || iter > CHKN_KDF_ITER_MAX) {
+    const err = new Error(`Số vòng lặp PBKDF2 không hợp lệ (${iter}). Yêu cầu từ ${CHKN_KDF_ITER_MIN.toLocaleString('vi-VN')} đến ${CHKN_KDF_ITER_MAX.toLocaleString('vi-VN')}.`);
+    err.code = 'INVALID_KDF_ITER';
+    throw err;
+  }
+  return iter;
+}
+
+function bytesToBase64Url(bytes) {
+  return bytesToBase64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
 
 let secCfg = {
   enabled: false,
@@ -217,7 +233,7 @@ async function unlockSecurityVault(passphrase, opts = {}) {
   }
   const vault = (opts && opts.vault) || getPortableVaultDescriptor();
   if (!vault || !vault.passWrap) throw new Error('Chưa thiết lập két bảo mật.');
-  const iter = Number(vault.kdfIter) || CHKN_KDF_ITER;
+  const iter = validateKdfIter(vault.kdfIter);
   try {
     const dekBytes = await unwrapDekWithSecret(vault.passWrap, String(passphrase || ''), iter);
     const vHash = await computeDekVerifyHash(dekBytes);
@@ -270,9 +286,9 @@ async function recoverSecurityVaultWithKey(recoveryKeyInput, newPassphrase, opts
   if (!vault || !vault.recoveryWrap) {
     throw new Error('Không tìm thấy gói Mã Khôi Phục 24 ký tự.');
   }
-  const iter = Number(vault.kdfIter) || CHKN_KDF_ITER;
+  const iter = validateKdfIter(vault.kdfIter);
   const normKey = normalizeRecoveryKey(recoveryKeyInput);
-  if (normKey.length < 16) {
+  if (normKey.length !== 24) {
     throw new Error('Mã Khôi Phục phải đủ 24 ký tự (VD: XXXX-XXXX-XXXX-XXXX-XXXX-XXXX).');
   }
   let dekBytes;
@@ -377,7 +393,7 @@ async function decryptPayloadEnvelope(envelope, opts = {}) {
   let dekBytes = activeDekBytes;
 
   if (!dekBytes && opts && opts.passphrase && envelope.vault) {
-    const iter = Number(envelope.vault.kdfIter) || CHKN_KDF_ITER;
+    const iter = validateKdfIter(envelope.vault.kdfIter);
     dekBytes = await unwrapDekWithSecret(envelope.vault.passWrap, opts.passphrase, iter);
     const vHash = await computeDekVerifyHash(dekBytes);
     if (envelope.vault.verifyHash && vHash !== envelope.vault.verifyHash) {
@@ -394,7 +410,7 @@ async function decryptPayloadEnvelope(envelope, opts = {}) {
       persistSecurityConfig();
     }
   } else if (!dekBytes && opts && opts.recoveryKey && envelope.vault) {
-    const iter = Number(envelope.vault.kdfIter) || CHKN_KDF_ITER;
+    const iter = validateKdfIter(envelope.vault.kdfIter);
     dekBytes = await unwrapDekWithSecret(envelope.vault.recoveryWrap, normalizeRecoveryKey(opts.recoveryKey), iter);
     const vHash = await computeDekVerifyHash(dekBytes);
     if (envelope.vault.verifyHash && vHash !== envelope.vault.verifyHash) {
@@ -655,7 +671,7 @@ async function importFullRecoveryKitObject(rawObj, opts = {}) {
     let recKey = opts && opts.recoveryKey ? opts.recoveryKey : '';
     if (!activeDekBytes && !pass && !recKey && typeof prompt === 'function') {
       pass = prompt('Gói khôi phục này được mã hóa AES-256.\nNhập Mật khẩu bảo mật (hoặc dán Mã Khôi Phục 24 ký tự):') || '';
-      if (normalizeRecoveryKey(pass).length === 24 && pass.includes('-')) {
+      if (normalizeRecoveryKey(pass).length === 24) {
         recKey = pass;
         pass = '';
       }
@@ -884,6 +900,39 @@ async function refreshSecurityAuditLogUi() {
   } catch (_) {}
 }
 
+async function deleteIndexedDbWithTimeout(dbName, timeoutMs = 1500) {
+  return new Promise(resolve => {
+    let req;
+    try {
+      req = indexedDB.deleteDatabase(dbName);
+    } catch (_) {
+      return resolve(false);
+    }
+    // Hỗ trợ môi trường test mock đơn giản trả {} không có sự kiện IDBRequest
+    if (!req || (typeof req.addEventListener !== 'function' && !('onsuccess' in req) && !('onerror' in req))) {
+      return resolve(true);
+    }
+    let settled = false;
+    let timer = null;
+    const finish = ok => {
+      if (settled) return;
+      settled = true;
+      if (timer && typeof clearTimeout === 'function') {
+        try { clearTimeout(timer); } catch (_) {}
+      }
+      resolve(ok);
+    };
+    try {
+      if (typeof setTimeout === 'function') {
+        timer = setTimeout(() => finish(false), timeoutMs);
+      }
+    } catch (_) {}
+    req.onsuccess = () => finish(true);
+    req.onerror = () => finish(false);
+    req.onblocked = () => finish(false);
+  });
+}
+
 async function wipeLocalDeviceSafely(opts = {}) {
   const skipConfirm = !!(opts && opts.skipConfirm);
   if (!skipConfirm && !confirm(
@@ -897,9 +946,15 @@ async function wipeLocalDeviceSafely(opts = {}) {
     try { await syncWithDriveAuto('leave'); } catch (_) {}
   }
 
-  activeDekBytes = null;
+  if (secIdleTimer) {
+    try { clearInterval(secIdleTimer); } catch (_) {}
+    secIdleTimer = null;
+  }
+
   try { localStorage.clear(); } catch (_) {}
   try { sessionStorage.clear(); } catch (_) {}
+
+  const idbPromises = [];
   try {
     if (typeof indexedDB !== 'undefined' && indexedDB.deleteDatabase) {
       const idbNames = new Set([
@@ -913,8 +968,76 @@ async function wipeLocalDeviceSafely(opts = {}) {
         for (const n of getRegisteredIdbNames()) idbNames.add(n);
       }
       idbNames.forEach(dbName => {
-        try { indexedDB.deleteDatabase(dbName); } catch (_) {}
+        idbPromises.push(deleteIndexedDbWithTimeout(dbName, 1500));
       });
+    }
+  } catch (_) {}
+  if (idbPromises.length) {
+    await Promise.allSettled(idbPromises);
+  }
+
+  try {
+    if (typeof caches !== 'undefined' && caches && typeof caches.keys === 'function') {
+      const keys = await caches.keys();
+      await Promise.allSettled(keys.map(k => caches.delete(k)));
+    }
+  } catch (_) {}
+
+  try {
+    if (typeof navigator !== 'undefined' && navigator.serviceWorker && typeof navigator.serviceWorker.getRegistrations === 'function') {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.allSettled(regs.map(r => r.unregister()));
+    }
+  } catch (_) {}
+
+  // Xóa sạch dữ liệu nhạy cảm còn giữ trong RAM trước khi tải lại trang
+  activeDekBytes = null;
+  secPendingRemoteVault = null;
+  secCfg = {
+    enabled: false,
+    encryptDrive: false,
+    idleLockMinutes: 10,
+    trustThisDevice: false,
+    biometricEnabled: false,
+    kdfIter: CHKN_KDF_ITER,
+    passWrap: null,
+    recoveryWrap: null,
+    verifyHash: '',
+    failCount: 0,
+    lockUntilTs: 0,
+    createdAt: ''
+  };
+  try { if (typeof records !== 'undefined' && Array.isArray(records)) records.length = 0; } catch (_) {}
+  try {
+    if (typeof state !== 'undefined' && state && typeof state === 'object') {
+      if (Array.isArray(state.staff)) state.staff.length = 0;
+      if (Array.isArray(state.leaves)) state.leaves.length = 0;
+      if (state.schedDays && typeof state.schedDays === 'object') state.schedDays = {};
+      if (state.cellOverrides && typeof state.cellOverrides === 'object') state.cellOverrides = {};
+      if ('noteText' in state) state.noteText = '';
+      if (state.template && typeof state.template === 'object') {
+        state.template.name = '';
+        state.template.buf = null;
+      }
+    }
+  } catch (_) {}
+  try {
+    if (typeof driveCfg !== 'undefined' && driveCfg && typeof driveCfg === 'object') {
+      driveCfg.url = '';
+      driveCfg.pin = '';
+      driveCfg.deviceToken = '';
+      driveCfg.lastRemoteCoreUpdatedAt = '';
+      driveCfg.lastSyncedCoreHash = '';
+      driveCfg.pendingLocalSync = false;
+      driveCfg.pendingLocalEditedAt = '';
+    }
+  } catch (_) {}
+  try { if (typeof pendingInboxItems !== 'undefined' && Array.isArray(pendingInboxItems)) pendingInboxItems.length = 0; } catch (_) {}
+  try { if (typeof lastScannedPages !== 'undefined' && Array.isArray(lastScannedPages)) lastScannedPages.length = 0; } catch (_) {}
+  try { if (typeof safeSandboxMemSnapshot !== 'undefined') safeSandboxMemSnapshot = null; } catch (_) {}
+  try {
+    if (typeof chknUndoMemFallback !== 'undefined' && chknUndoMemFallback && typeof chknUndoMemFallback.clear === 'function') {
+      chknUndoMemFallback.clear();
     }
   } catch (_) {}
 
@@ -961,12 +1084,13 @@ function updateSecurityUi() {
     bioBtn.classList.toggle('teal', bioEnrolled);
   }
   if (bioStatus) {
+    const publicNote = ' Lưu ý: tắt "Ghi nhớ thiết bị này" khi dùng máy tính công cộng / dùng chung.';
     if (bioEnrolled) {
-      bioStatus.textContent = '👆 Mở khóa Vân tay / Khuôn mặt đang BẬT trên thiết bị này.';
+      bioStatus.textContent = '👆 Mở khóa Vân tay / Khuôn mặt đang BẬT trên thiết bị này.' + publicNote;
     } else if (bioAvail) {
-      bioStatus.textContent = 'Thiết bị này hỗ trợ mở khóa bằng Vân tay / Khuôn mặt.';
+      bioStatus.textContent = 'Thiết bị này hỗ trợ mở khóa bằng Vân tay / Khuôn mặt.' + publicNote;
     } else {
-      bioStatus.textContent = '';
+      bioStatus.textContent = publicNote.trim();
     }
   }
 }
@@ -1047,8 +1171,8 @@ async function toggleTrustedDeviceSettingUi(enabled) {
   persistSecurityConfig();
   if (typeof showToast === 'function') {
     showToast(secCfg.trustThisDevice
-      ? '✅ Đã ghi nhớ thiết bị này — chỉ hỏi mật khẩu khi đổi sang máy khác.'
-      : 'Đã tắt ghi nhớ thiết bị này — sẽ hỏi mật khẩu mỗi lần mở lại.');
+      ? '✅ Đã ghi nhớ thiết bị cá nhân này (nhớ TẮT trên máy công cộng / dùng chung).'
+      : 'Đã tắt ghi nhớ thiết bị này — an toàn hơn cho máy công cộng, sẽ hỏi mật khẩu mỗi lần mở lại.');
   }
 }
 
@@ -1165,6 +1289,7 @@ async function unlockWithBiometricUi() {
   try {
     const bio = JSON.parse(localStorage.getItem(CHKN_LOCAL_BIO_KEY) || 'null');
     const challenge = getRandomBytes(32);
+    const expectedChallengeB64Url = bytesToBase64Url(challenge);
     const rpId = (typeof location !== 'undefined' && location.hostname) ? location.hostname : 'localhost';
     const assertion = await navigator.credentials.get({
       publicKey: {
@@ -1178,7 +1303,25 @@ async function unlockWithBiometricUi() {
         timeout: 60000
       }
     });
-    if (!assertion) throw new Error('Xác thực vân tay không thành công.');
+    if (!assertion || !assertion.response || !assertion.response.clientDataJSON) {
+      throw new Error('Xác thực vân tay không hợp lệ (thiếu clientDataJSON).');
+    }
+    let clientData = null;
+    try {
+      const cdStr = new TextDecoder().decode(new Uint8Array(assertion.response.clientDataJSON));
+      clientData = JSON.parse(cdStr);
+    } catch (_) {
+      throw new Error('Không đọc được dữ liệu xác thực sinh trắc học (clientDataJSON).');
+    }
+    if (!clientData || clientData.type !== 'webauthn.get') {
+      throw new Error('Loại xác thực sinh trắc học không hợp lệ.');
+    }
+    if (clientData.challenge !== expectedChallengeB64Url) {
+      throw new Error('Thử thách (challenge) xác thực vân tay không khớp.');
+    }
+    if (typeof location !== 'undefined' && location.origin && location.origin !== 'null' && clientData.origin !== location.origin) {
+      throw new Error('Nguồn trang (origin) xác thực vân tay không khớp.');
+    }
     const dekBytes = await unwrapDekWithRawKeyBytes(bio.wrappedDek, base64ToBytes(bio.secretB64));
     const vHash = await computeDekVerifyHash(dekBytes);
     if (secCfg.verifyHash && vHash !== secCfg.verifyHash) {
@@ -1215,7 +1358,7 @@ async function handleEnableSecurityVaultUi() {
   const p2 = (document.getElementById('inpSecNewPass2')?.value || '');
   const idleMins = Number(document.getElementById('selSecIdleMinutes')?.value || 10);
   const encDrive = document.getElementById('chkSecEncryptDrive') ? document.getElementById('chkSecEncryptDrive').checked : true;
-  if (p1.length < 6) return alert('Mật khẩu bảo mật phải dài ít nhất 6 ký tự.');
+  if (p1.length < 8) return alert('Mật khẩu bảo mật phải dài ít nhất 8 ký tự (khuyên dùng chữ + số).');
   if (p1 !== p2) return alert('Mật khẩu nhập lại chưa khớp.');
 
   try {
@@ -1257,7 +1400,7 @@ function saveSecurityPreferencesUi() {
 async function handleChangeSecurityPassUi() {
   const oldP = prompt('Nhập Mật khẩu bảo mật HIỆN TẠI:');
   if (!oldP) return;
-  const newP = prompt('Nhập Mật khẩu bảo mật MỚI (tối thiểu 6 ký tự):');
+  const newP = prompt('Nhập Mật khẩu bảo mật MỚI (tối thiểu 8 ký tự):');
   if (!newP) return;
   try {
     await changeSecurityPassphrase(oldP, newP);
@@ -1273,9 +1416,17 @@ async function handleChangeSecurityPassUi() {
 async function handleDisableSecurityVaultUi() {
   const curP = prompt('Nhập Mật khẩu bảo mật hiện tại để TẮT khóa & mã hóa:');
   if (!curP) return;
+  if (typeof confirm === 'function' && !confirm(
+    '⚠️ CẢNH BÁO KHI TẮT MÃ HÓA AES-256:\n\n' +
+    '• Các bản sao lưu cũ trên Google Drive, gói Ảnh thẻ 3×4 (media), Biểu mẫu đơn vị (template) và tệp .chknbackup đã xuất trước đó VẪN CÒN Ở DẠNG MÃ HÓA.\n' +
+    '• Hãy giữ lại Mã Khôi Phục 24 ký tự / Mật khẩu cũ để mở lại các bản sao lưu cũ khi cần!\n\n' +
+    'Bấm OK để tiếp tục tắt Khóa App & Mã hóa AES-256.'
+  )) return;
   try {
     await disableSecurityVault(curP);
-    if (typeof showToast === 'function') showToast('Đã tắt chế độ Khóa App & Mã hóa AES-256.', 'warn');
+    if (typeof showToast === 'function') {
+      showToast('⚠️ Đã tắt Khóa App & AES-256. Lưu ý: bản sao lưu cũ / media / template trên Drive vẫn còn mã hóa — hãy giữ Mã Khôi Phục cũ!', 'warn');
+    }
     if (isDriveBridgeConfigured()) await pushAllToDrive(false, { silent: true });
   } catch (err) {
     alert('Không thể tắt bảo mật: ' + (err.message || err));

@@ -122,7 +122,7 @@ function loadAnnualLedger() {
 }
 
 function saveAnnualLedger(opts = {}) {
-  const fromRemote = !!(opts && opts.fromRemote);
+  const fromRemote = !!(opts && opts.fromRemote) || (typeof isApplyingRemoteDriveSync === 'function' && isApplyingRemoteDriveSync());
   const synced = !!(opts && opts.synced);
   if (!fromRemote) {
     annualLedger.updatedAt = new Date().toISOString();
@@ -142,6 +142,9 @@ function saveAnnualLedger(opts = {}) {
   }
   updateAnnualTabBadge();
   if (typeof updateAnnualDriveSyncBadge === 'function') updateAnnualDriveSyncBadge();
+  if (!fromRemote && !synced && !(opts && opts.silentNotify) && typeof notifyLocalDataChanged === 'function') {
+    notifyLocalDataChanged('Sổ Phép & Tăng cường');
+  }
 }
 
 function updateAnnualTabBadge() {
@@ -510,10 +513,13 @@ function anResolveStaffByName(rawName) {
   for (const p of list) {
     if (p && p.name && anNorm(p.name) === n) return p;
   }
-  for (const p of list) {
-    if (!p || !p.name) continue;
-    const pn = anNorm(p.name);
-    if (pn.endsWith(' ' + n) || n.endsWith(' ' + pn)) return p;
+  if (n.length >= 3) {
+    const suffixHits = list.filter(p => {
+      if (!p || !p.name) return false;
+      const pn = anNorm(p.name);
+      return pn.endsWith(' ' + n) || n.endsWith(' ' + pn);
+    });
+    if (suffixHits.length === 1) return suffixHits[0];
   }
   return null;
 }
@@ -716,13 +722,19 @@ function parseLeaveSlipText(rawText, sourceName = '') {
     ? state.staff.filter(p => p && p.active !== false)
     : [];
 
-  // 1. Xác định loại nghỉ phép từ nội dung giấy
+  // 1. Xác định loại nghỉ phép từ dòng tiêu đề / lý do nghỉ (tránh dính "đơn vị công tác", "bộ phận công tác", viết tắt lẻ)
+  const rawSlipLines = mainBody.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const titleLines = rawSlipLines.slice(0, 4).filter(l => /([đd][ơo]n|gi[ấa]y|ngh[ỉi]|c[ôo]ng\s*t[áa]c|thai\s*s[ảa]n|bhxh|[ốo]m)/i.test(l));
+  const reasonLines = rawSlipLines.filter(l => /(l[ýy]\s*do|lo[ạa]i\s*ngh[ỉi]|ngh[ỉi]\s*ch[ếe]\s*[đd][ộo]|[đd][ềe]\s*ngh[ịi]\s*[đd][ươu][ợo]c\s*ngh[ỉi]|xin\s*ngh[ỉi]|h[ìi]nh\s*th[ứu]c\s*ngh[ỉi])/i.test(l));
+  const codeScope = anNorm([...titleLines, ...reasonLines].join('\n'))
+    .replace(/\b(?:don\s*vi|chuc\s*danh|noi|bo\s*phan)\s+cong\s*tac\b/g, ' ')
+    .replace(/\b(?:cong\s*tac|dao\s*tao)\s+tai\b/g, ' ');
   let code = 'F';
-  if (/(nghi\s*om|benh\s*vien|dieu\s*tri|\bom\b)/.test(normBody)) code = 'OM';
-  else if (/(cong\s*tac|cu\s*di\s*hoc|huan\s*luyen|dao\s*tao|tap\s*huan|\bct\b)/.test(normBody)) code = 'CT';
-  else if (/(thai\s*san|\bts\b)/.test(normBody)) code = 'TS';
-  else if (/(khong\s*luong|\bko\b)/.test(normBody)) code = 'KO';
-  else if (/(viec\s*rieng|doi\s*ca|\bdc\b)/.test(normBody)) code = 'DC';
+  if (/(nghi\s*om|benh\s*vien|dieu\s*tri|(?:nghi|loai(?:\s*nghi)?\s*[:\-])\s*om\b)/.test(codeScope)) code = 'OM';
+  else if (/(cu\s*di\s*hoc|di\s*cong\s*tac|nghi\s*cong\s*tac|huan\s*luyen|tap\s*huan|(?:nghi|loai(?:\s*nghi)?\s*[:\-])\s*ct\b)/.test(codeScope)) code = 'CT';
+  else if (/(thai\s*san|(?:nghi|loai(?:\s*nghi)?\s*[:\-])\s*ts\b)/.test(codeScope)) code = 'TS';
+  else if (/(khong\s*luong|(?:nghi|loai(?:\s*nghi)?\s*[:\-])\s*ko\b)/.test(codeScope)) code = 'KO';
+  else if (/(viec\s*rieng|doi\s*ca|(?:nghi|loai(?:\s*nghi)?\s*[:\-])\s*dc\b)/.test(codeScope)) code = 'DC';
 
   // 2. Bắt số công văn / quyết định (nếu có)
   const docM = /(?:số|cv|qđ|giấy\s*phép)\s*[:.]?\s*([0-9]{1,5}\s*\/[A-ZĐ0-9\-]+)/i.exec(mainBody);
@@ -850,42 +862,64 @@ async function extractTextFromAnySlipFile(file, preParsed = null) {
   if (lower.endsWith('.pdf')) {
     const pdfLib = typeof ensureLib === 'function' ? await ensureLib('pdfjsLib') : window.pdfjsLib;
     if (!pdfLib) throw new Error('Chưa tải được thư viện đọc PDF.');
-    const pdf = await pdfLib.getDocument({ data: await file.arrayBuffer() }).promise;
-    let txt = '';
-    for (let i = 1; i <= Math.min(pdf.numPages, 5); i++) {
-      const page = await pdf.getPage(i);
-      const tc = await page.getTextContent();
-      txt += tc.items.map(it => it.str || '').join(' ') + '\n';
-    }
-    if (txt.replace(/\s+/g, '').length < 25 && typeof document !== 'undefined') {
-      const ocrTexts = [];
-      const useDrive = typeof uiCanUseGoogleDriveOcr === 'function' && uiCanUseGoogleDriveOcr() && typeof ocrCallDriveImageTemp === 'function';
-      for (let p = 1; p <= Math.min(pdf.numPages || 1, 2); p++) {
-        const page = await pdf.getPage(p);
-        const vp = page.getViewport({ scale: 1.8 });
-        const cvs = document.createElement('canvas');
-        cvs.width = vp.width; cvs.height = vp.height;
-        await page.render({ canvasContext: cvs.getContext('2d'), viewport: vp }).promise;
-        const enhanced = typeof enhanceCanvasForOcr === 'function' ? enhanceCanvasForOcr(cvs) : cvs;
-        let got = '';
-        if (useDrive) {
+    let pdf = null;
+    let tessWorker = null;
+    try {
+      pdf = await pdfLib.getDocument({ data: await file.arrayBuffer() }).promise;
+      let txt = '';
+      for (let i = 1; i <= Math.min(pdf.numPages, 5); i++) {
+        const page = await pdf.getPage(i);
+        const tc = await page.getTextContent();
+        txt += tc.items.map(it => it.str || '').join(' ') + '\n';
+      }
+      if (txt.replace(/\s+/g, '').length < 25 && typeof document !== 'undefined') {
+        const ocrTexts = [];
+        const useDrive = typeof uiCanUseGoogleDriveOcr === 'function' && uiCanUseGoogleDriveOcr() && typeof ocrCallDriveImageTemp === 'function';
+        for (let p = 1; p <= Math.min(pdf.numPages || 1, 2); p++) {
+          const page = await pdf.getPage(p);
+          const vp = page.getViewport({ scale: 1.8 });
+          const cvs = document.createElement('canvas');
+          let enhanced = cvs;
           try {
-            const dr = await ocrCallDriveImageTemp(enhanced, `${file.name}_p${p}.jpg`);
-            if (dr && dr.ok && dr.text) got = dr.text;
-          } catch (_) {}
-        }
-        if (!got && typeof ensureLib === 'function') {
-          const Tess = await ensureLib('Tesseract');
-          if (Tess) {
-            const r = await Tess.recognize(enhanced, 'vie');
-            got = (r && r.data && r.data.text) ? r.data.text : '';
+            cvs.width = vp.width; cvs.height = vp.height;
+            await page.render({ canvasContext: cvs.getContext('2d'), viewport: vp }).promise;
+            enhanced = typeof enhanceCanvasForOcr === 'function' ? enhanceCanvasForOcr(cvs) : cvs;
+            let got = '';
+            if (useDrive) {
+              try {
+                const dr = await ocrCallDriveImageTemp(enhanced, `${file.name}_p${p}.jpg`);
+                if (dr && dr.ok && dr.text) got = dr.text;
+              } catch (_) {}
+            }
+            if (!got && typeof ensureLib === 'function') {
+              const Tess = await ensureLib('Tesseract');
+              if (Tess) {
+                if (!tessWorker && typeof Tess.createWorker === 'function') {
+                  tessWorker = await Tess.createWorker('vie');
+                }
+                const r = tessWorker
+                  ? await tessWorker.recognize(enhanced)
+                  : await Tess.recognize(enhanced, 'vie');
+                got = (r && r.data && r.data.text) ? r.data.text : '';
+              }
+            }
+            if (got) ocrTexts.push(got);
+          } finally {
+            if (enhanced && enhanced !== cvs) { enhanced.width = 0; enhanced.height = 0; }
+            cvs.width = 0; cvs.height = 0;
           }
         }
-        if (got) ocrTexts.push(got);
+        if (ocrTexts.length) txt = ocrTexts.join('\n');
       }
-      if (ocrTexts.length) txt = ocrTexts.join('\n');
+      return txt;
+    } finally {
+      if (tessWorker && typeof tessWorker.terminate === 'function') {
+        try { await tessWorker.terminate(); } catch (_) {}
+      }
+      if (pdf && typeof pdf.destroy === 'function') {
+        try { await pdf.destroy(); } catch (_) {}
+      }
     }
-    return txt;
   }
   if (/\.(png|jpe?g|webp|bmp)$/i.test(lower) || (file && file.type && file.type.startsWith('image/'))) {
     // Ưu tiên OCR 4 lớp (lọc dấu đỏ + tăng tương phản + Google Drive OCR v2.6 -> fallback Tesseract offline)
@@ -1906,7 +1940,7 @@ function renderAnnualTab() {
             <td><b>${esc(r.name)}</b>${r.mnv ? `<div class="small muted">${esc(r.mnv)}</div>` : ''}</td>
             <td style="white-space:nowrap">${esc(teamLbl)}</td>
             <td style="white-space:nowrap">
-              <button type="button" class="btn sm ghost" onclick="editAnnualQuotaForPerson('${esc(r.name)}')" title="Bấm để sửa số ngày phép tiêu chuẩn năm">${r.quota} ngày ✏️</button>
+              <button type="button" class="btn sm ghost" data-name="${esc(r.name)}" onclick="editAnnualQuotaForPerson(this.dataset.name)" title="Bấm để sửa số ngày phép tiêu chuẩn năm">${r.quota} ngày ✏️</button>
             </td>
             <td style="white-space:nowrap"><b>${r.fUsed}</b> ngày</td>
             <td style="white-space:nowrap"><span class="pill ${remCls}">${r.fRemain} ngày</span></td>
@@ -1962,8 +1996,8 @@ function renderAnnualTab() {
           <td><b>${esc(x.rName)}</b></td>
           <td class="small">${x.aName ? `Thay <b>${esc(x.aName)}</b>` : '—'}${x.why ? ` · ${esc(x.why)}` : ''}</td>
           <td style="white-space:nowrap">
-            <button type="button" class="btn sm ghost" onclick="startEditAnnualOtEntry('${esc(x.id)}')" title="Sửa dòng này">✏️</button>
-            <button type="button" class="btn sm ghost" onclick="deleteAnnualOtEntry('${esc(x.id)}')" title="Xóa dòng này">✕</button>
+            <button type="button" class="btn sm ghost" data-id="${esc(x.id)}" onclick="startEditAnnualOtEntry(this.dataset.id)" title="Sửa dòng này">✏️</button>
+            <button type="button" class="btn sm ghost" data-id="${esc(x.id)}" onclick="deleteAnnualOtEntry(this.dataset.id)" title="Xóa dòng này">✕</button>
           </td>
         </tr>
       `).join('');

@@ -1,5 +1,5 @@
 {
-  "version": "3.7.2",
-  "build": "2026-12-29.2",
-  "notes": "Nâng cấp UX PC: Sidebar 1-11, Hướng dẫn 3 bước, Nhật ký hoạt động & vá Esc/phím tắt"
+  "version": "3.7.3",
+  "build": "2026-12-30.1",
+  "notes": "Rà soát toàn diện open-code-review: vá bảo mật/E2EE, đồng bộ Drive, OCR/Auto-Commit, lỗi mobile/Excel/Esc & dọn dead code"
 }

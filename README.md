@@ -1,4 +1,4 @@
-# Quản trị Đội CHKN — PWA Offline & Google Drive Sync (`v3.7.0`)
+# Quản trị Đội CHKN — PWA Offline & Google Drive Sync (`v3.7.3`)
 
 Ứng dụng web **Zero-Build** (HTML / CSS / JS thuần, không cần Vite/Webpack) quản trị toàn diện **Đội Cứu Hỏa Khẩn Nguy (CHKN)** trên cả **PC** và **điện thoại Android**.
 
@@ -16,7 +16,7 @@
 chkn-quan-tri/
 ├── index.html                  # Giao diện chính (12 tab gom thành 6 nhóm + Cài đặt)
 ├── sw.js                       # Service Worker offline-first (APP_SHELL: 4 CSS + 27 JS, fail-fast)
-├── version.json                # Phiên bản & build hiện tại (v3.7.0)
+├── version.json                # Phiên bản & build hiện tại (v3.7.3)
 ├── manifest.webmanifest        # Cấu hình cài đặt PWA lên màn hình chính Android/PC
 ├── CHKN_Drive_Bridge.gs        # Google Apps Script v2.7 (Sync, E2EE, Folder Boundary, OCR 1 lượt, Email backup)
 ├── css/
@@ -93,7 +93,8 @@ Khi push lên `main`:
 
 ## Lịch sử phiên bản gần đây
 
-- **`v3.7.0` (2026-12-22):** Tối ưu chất lượng & kiến trúc 3 đợt — Vá 6 lỗi nghiêm trọng (Email backup trigger, khóa biên thư mục Drive v2.7, xóa sạch 5 IDB máy công cộng, `subjectCatalog` trong Két 3 tầng, Safe Sandbox, hoàn tác phẫu thuật `leave_slip` không đè file sau, chống XSS & mở rộng CI full test); đẩy rollback/delta nặng sang `chkn_undo_rollback_db`, bỏ OCR kép trên GAS, nâng SheetJS `0.20.3` + ghim Tesseract `5.1.1` + SW fail-fast; thêm Data Domain Registry (`js/01`), gom helper chuẩn và tách `js/09` (4 tệp) & `js/18` (2 tệp).
+- **`v3.7.3` (2026-12-30):** Rà soát toàn diện theo `open-code-review` + code review độc lập 2 vòng — Vá toàn bộ lỗi bảo mật/E2EE (Hộp thư QĐ, sao lưu xung đột, `withScriptLock` GAS, khóa biên `inbox/inboxDone`, `validateKdfIter`, WebAuthn `clientDataJSON`, `wipeLocalDeviceSafely` 5 IDB + Cache API + SW + RAM, XSS), đồng bộ Drive (`strictConflict`, tự backup trước ghi đè, mutex, Anti-Wipe Tab 10/11, `chkn-cdn-v1`), nghiệp vụ & OCR (`openShiftCustomModal` mobile, `getTodayDutyInfoForPerson`, Nhật ký hoạt động Tab 0, `parseHolidayDays`, Excel `Mau 2` trừ `LE`, `ensureLib('XLSX')`, `recognizeCanvasSimple`, `repairOcrPlateNo`, `parseLeaveSlipText`, hoàn tác phẫu thuật an toàn, `#editModal` Esc/Back, App Shortcuts hash routing), và dọn dead code.
+- **`v3.7.2` (2026-12-29):** Nâng cấp UX PC (Sidebar 1–11, Hướng dẫn 3 bước, Nhật ký hoạt động) & vá Esc/phím tắt/ghi đúp.
 - **`v3.6.1` (2026-12-21):** Tự động hóa Đợt 1 — Phân loại bằng nội dung OCR thật cho ảnh/PDF tên ngẫu nhiên (`IMG_xxx.jpg`, ảnh Zalo), tiền xử lý ảnh chống bóng đổ 8×8 + tự chỉnh nghiêng ±6° + tăng nét + sửa lỗi OCR Biển số xe, chống trùng nội dung, tự động ghi thẳng khi tin cậy `≥ 90%` & khớp `100%` (tự điền trường trống, ưu tiên ngày mới hơn, dừng báo xung đột), kèm Nhật ký Tự động & Hoàn tác phẫu thuật 1 chạm theo từng file.
 - **`v3.6.0` (2026-12-21):** Nâng cấp chính thức Tab 10 (OCR ảnh/PDF scan + bảo toàn bảng + 7 trường xe + chống trùng Biển số/số xe + cảnh báo Tab 0 + thẻ mobile), Tab 11 (OCR lọc dấu đỏ + cảnh báo thiếu quân số trong preview + gọn sub-tab), sửa lỗi đồng bộ Drive Tab 10/11 trong `js/21`, gom 6 nhóm menu + Cài đặt, xóa 4 lỗi `404` nạp thư viện cục bộ.
 - **`v3.5.9` (2026-12-21):** Tinh gọn mobile Tab 1 (`2×2+1`), Tab 3 (bỏ lọc Tổ trùng, sửa cột `1 CN` đều `34px`), Tab 5 (sửa trùng ID `#hrTableWrap` → `#hrTrainingTableWrap`), Tab 9 (sub-tab gọn không cắt `...`).

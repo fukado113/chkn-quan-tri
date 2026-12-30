@@ -246,13 +246,17 @@ function findMatchingExistingEquip(candidate, existingList) {
   // Khớp mờ cùng nhóm cho tên viết tắt / mở rộng (VD: "Panther 1" ↔ "Xe chữa cháy PANTHER 1", phân biệt rõ số 1 vs 2)
   const stopWords = new Set(['xe', 'chua', 'chay', 'cuu', 'hoa', 'binh', 'bo', 'cai', 'chiec']);
   const toTokens = s => eqNorm(s).split(' ').filter(t => (t.length >= 2 || /^\d+$/.test(t)) && !stopWords.has(t));
+  const extractNums = tokens => tokens.filter(t => /^\d+$/.test(t)).join(',');
   const cTokens = toTokens(candidate.name);
   if (cTokens.length >= 2) {
+    const cNums = extractNums(cTokens);
     const cSet = new Set(cTokens);
     for (const it of existingList) {
       if (it.category !== candidate.category) continue;
       const eTokens = toTokens(it.name);
       if (!eTokens.length) continue;
+      const eNums = extractNums(eTokens);
+      if (cNums !== eNums) continue;
       const shared = eTokens.filter(t => cSet.has(t)).length;
       if (shared >= Math.min(cTokens.length, eTokens.length) && shared / Math.max(cTokens.length, eTokens.length) >= 0.75) {
         return it;
@@ -278,18 +282,26 @@ function parseEquipRowsFromTable(rows, sourceName) {
   const headers = (rows[hdrIdx] || []).map(c => eqClean(c));
   const normHeaders = headers.map(h => eqNorm(h));
 
-  const findCol = rx => normHeaders.findIndex(h => rx.test(h));
+  const pickedCols = new Set();
+  const findCol = (rx, excludeRx = null) => {
+    const idx = normHeaders.findIndex((h, i) => !pickedCols.has(i) && h && rx.test(h) && (!excludeRx || !excludeRx.test(h)));
+    if (idx >= 0) pickedCols.add(idx);
+    return idx;
+  };
   const cName = findCol(/(ten\s*thiet\s*bi|ten\s*phuong\s*tien|hang\s*muc|ten\s*tai\s*san|chung\s*loai|loai\s*thiet\s*bi|ten\s*hang|thiet\s*bi|phuong\s*tien)/);
   const cCat = findCol(/(nhom|phan\s*loai|loai)/);
   const cPlate = findCol(/(bien\s*so|\bbks\b|bien\s*kiem\s*soat|so\s*hieu)/);
   const cAsset = findCol(/(ma\s*tai\s*san|ma\s*ts|serial|so\s*khung|so\s*may|ma\s*tb|ma\s*thiet\s*bi)/);
-  const cBrand = findCol(/(hang|nhan\s*hieu|model|kieu\s*loai|xuat\s*xu)/);
+  const cBrand = findCol(/(\bhang\b|nhan\s*hieu|model|kieu\s*loai|xuat\s*xu)/, /hang\s*muc/);
   const cCap = findCol(/(dung\s*tich|tru\s*luong|cong\s*suat|luu\s*luong|ap\s*suat|ap\s*luc)/);
   const cYear = findCol(/(nam\s*sx|nam\s*san\s*xuat|nam\s*sd|nam\s*su\s*dung)/);
   const cQty = findCol(/(so\s*luong|\bsl\b|tong\s*so)/);
   const cUnit = findCol(/(don\s*vi\s*tinh|\bdvt\b|don\s*vi)/);
   const cLoc = findCol(/(vi\s*tri|khu\s*vuc|tram|noi\s*bo\s*tri|bo\s*tri)/);
-  const cExp = findCol(/(han\s*kiem\s*dinh|han\s*dang\s*kiem|ngay\s*het\s*han|han\s*su\s*dung|han\s*nap|kiem\s*dinh|dang\s*kiem)/);
+  const cExpPrimary = findCol(/(han\s*kiem\s*dinh|han\s*dang\s*kiem|ngay\s*het\s*han|ngay\s*toi\s*han|han\s*su\s*dung|han\s*nap)/);
+  const cExp = cExpPrimary >= 0
+    ? cExpPrimary
+    : findCol(/(kiem\s*dinh|dang\s*kiem)/, /\bngay\s*(?:cap|thuc\s*hien|kiem\s*dinh|dang\s*kiem)(?!.*han)/);
   const cIns = findCol(/(bao\s*hiem|han\s*bh|bhtnds)/);
   const cStatus = findCol(/(tinh\s*trang|trang\s*thai)/);
   const cNote = findCol(/(ghi\s*chu|bao\s*duong|nhan\s*xet)/);
@@ -403,8 +415,11 @@ function parseEquipLinesFromText(rawText, sourceName) {
 
 function parseEquipFromOcrResult(ocrRes, sourceName, methodLabel) {
   const out = [];
-  if (ocrRes && Array.isArray(ocrRes.tables)) {
-    for (const tbl of ocrRes.tables) {
+  if (ocrRes && Array.isArray(ocrRes.tables) && ocrRes.tables.length) {
+    const mergedTables = typeof mergeMultiPageTables === 'function'
+      ? mergeMultiPageTables(ocrRes.tables)
+      : ocrRes.tables;
+    for (const tbl of mergedTables) {
       if (Array.isArray(tbl) && tbl.length >= 2) {
         out.push(...parseEquipRowsFromTable(tbl, sourceName));
       }
@@ -414,9 +429,16 @@ function parseEquipFromOcrResult(ocrRes, sourceName, methodLabel) {
   if (!out.length) {
     out.push(...textItems);
   } else {
-    // Bổ sung thêm các dòng nằm ngoài bảng nếu chưa trùng tên/biển số
+    // Bổ sung thêm các dòng nằm ngoài bảng nếu thực sự chưa trùng tên / biển số / mã TS với dòng bảng
     for (const ti of textItems) {
-      if (!findMatchingExistingEquip(ti, out)) out.push(ti);
+      const tiPlate = eqNormPlate(ti.plateNo);
+      const tiName = eqNorm(ti.name);
+      const dupInOut = !!findMatchingExistingEquip(ti, out) || out.some(x => {
+        if (tiPlate && tiPlate.length >= 5 && eqNormPlate(x.plateNo) === tiPlate) return true;
+        const xn = eqNorm(x.name);
+        return xn && tiName && (xn === tiName || (Math.min(xn.length, tiName.length) >= 8 && (xn.includes(tiName) || tiName.includes(xn))));
+      });
+      if (!dupInOut) out.push(ti);
     }
   }
   return { items: out, method: methodLabel || (ocrRes && ocrRes.method) || 'ocr' };
@@ -428,34 +450,52 @@ async function runEquipScanPdfPages(pdf, fileName) {
   const maxPages = Math.min(pdf.numPages || 1, 6);
   const useDrive = typeof uiCanUseGoogleDriveOcr === 'function' && uiCanUseGoogleDriveOcr() && typeof ocrCallDriveImageTemp === 'function';
   let method = 'pdf_scan_ocr';
+  let tessWorker = null;
 
-  for (let p = 1; p <= maxPages; p++) {
-    const page = await pdf.getPage(p);
-    const vp = page.getViewport({ scale: 1.8 });
-    const cvs = document.createElement('canvas');
-    cvs.width = vp.width;
-    cvs.height = vp.height;
-    await page.render({ canvasContext: cvs.getContext('2d'), viewport: vp }).promise;
-    const enhanced = typeof enhanceCanvasForOcr === 'function' ? enhanceCanvasForOcr(cvs) : cvs;
-
-    let res = null;
-    if (useDrive) {
+  try {
+    for (let p = 1; p <= maxPages; p++) {
+      const page = await pdf.getPage(p);
+      const vp = page.getViewport({ scale: 1.8 });
+      const cvs = document.createElement('canvas');
+      cvs.width = vp.width;
+      cvs.height = vp.height;
+      let enhanced = cvs;
       try {
-        res = await ocrCallDriveImageTemp(enhanced, `${fileName}_p${p}.jpg`);
-      } catch (_) {}
-    }
-    if (res && res.ok) {
-      method = res.method || 'drive_ocr_vi';
-      if (Array.isArray(res.tables) && res.tables.length) tables.push(...res.tables);
-      if (res.text) texts.push(res.text);
-    } else {
-      const Tess = typeof ensureLib === 'function' ? await ensureLib('Tesseract') : window.Tesseract;
-      if (Tess) {
-        method = 'tesseract_hardened';
-        const tr = await Tess.recognize(enhanced, 'vie');
-        if (tr && tr.data && tr.data.text) texts.push(tr.data.text);
+        await page.render({ canvasContext: cvs.getContext('2d'), viewport: vp }).promise;
+        enhanced = typeof enhanceCanvasForOcr === 'function' ? enhanceCanvasForOcr(cvs) : cvs;
+        if (enhanced !== cvs) { cvs.width = 0; cvs.height = 0; }
+
+        let res = null;
+        if (useDrive) {
+          try {
+            res = await ocrCallDriveImageTemp(enhanced, `${fileName}_p${p}.jpg`);
+          } catch (_) {}
+        }
+        if (res && res.ok) {
+          method = res.method || 'drive_ocr_vi';
+          if (Array.isArray(res.tables) && res.tables.length) tables.push(...res.tables);
+          if (res.text) texts.push(res.text);
+        } else {
+          const Tess = typeof ensureLib === 'function' ? await ensureLib('Tesseract') : window.Tesseract;
+          if (Tess) {
+            method = 'tesseract_hardened';
+            if (!tessWorker && typeof Tess.createWorker === 'function') {
+              tessWorker = await Tess.createWorker('vie', 1);
+            }
+            const tr = tessWorker
+              ? await tessWorker.recognize(enhanced)
+              : await Tess.recognize(enhanced, 'vie');
+            if (tr && tr.data && tr.data.text) texts.push(tr.data.text);
+          }
+        }
+      } finally {
+        if (enhanced && enhanced !== cvs) { enhanced.width = 0; enhanced.height = 0; }
+        cvs.width = 0;
+        cvs.height = 0;
       }
     }
+  } finally {
+    if (tessWorker) { try { await tessWorker.terminate(); } catch (_) {} }
   }
   return { tables, text: texts.join('\n'), method };
 }
@@ -530,18 +570,22 @@ async function parseSingleEquipFile(file, preParsed = null) {
     const pdfLib = typeof ensureLib === 'function' ? await ensureLib('pdfjsLib') : window.pdfjsLib;
     if (!pdfLib) throw new Error('Chưa tải được thư viện đọc PDF.');
     const pdf = await pdfLib.getDocument({ data: await file.arrayBuffer() }).promise;
-    let text = '';
-    for (let p = 1; p <= Math.min(pdf.numPages, 25); p++) {
-      const page = await pdf.getPage(p);
-      const tc = await page.getTextContent();
-      text += tc.items.map(it => it.str || '').join(' ') + '\n';
+    try {
+      let text = '';
+      for (let p = 1; p <= Math.min(pdf.numPages, 25); p++) {
+        const page = await pdf.getPage(p);
+        const tc = await page.getTextContent();
+        text += tc.items.map(it => it.str || '').join(' ') + '\n';
+      }
+      if (text.replace(/\s+/g, '').length < 40 && typeof document !== 'undefined') {
+        const scanned = await runEquipScanPdfPages(pdf, name);
+        return parseEquipFromOcrResult(scanned, name, scanned.method);
+      }
+      const items = parseEquipLinesFromText(text, name);
+      return { items, method: 'PDF text' };
+    } finally {
+      if (pdf && typeof pdf.destroy === 'function') { try { await pdf.destroy(); } catch (_) {} }
     }
-    if (text.replace(/\s+/g, '').length < 40 && typeof document !== 'undefined') {
-      const scanned = await runEquipScanPdfPages(pdf, name);
-      return parseEquipFromOcrResult(scanned, name, scanned.method);
-    }
-    const items = parseEquipLinesFromText(text, name);
-    return { items, method: 'PDF text' };
   }
 
   // 5. .txt hoặc văn bản thuần
@@ -589,7 +633,13 @@ async function handleEquipFilesSelected(fileList, preParsedList = null) {
         && eqClean(prev.specsShort) === eqClean(it.specsShort)
         && eqClean(prev.expiry) === eqClean(it.expiry)
         && eqClean(prev.insuranceExpiry) === eqClean(it.insuranceExpiry)
-        && eqClean(prev.statusText) === eqClean(it.statusText);
+        && eqClean(prev.statusText) === eqClean(it.statusText)
+        && eqClean(prev.brandModel) === eqClean(it.brandModel)
+        && eqClean(prev.year) === eqClean(it.year)
+        && eqClean(prev.location) === eqClean(it.location)
+        && eqClean(prev.assetCode) === eqClean(it.assetCode)
+        && eqClean(prev.unit) === eqClean(it.unit)
+        && eqClean(prev.note) === eqClean(it.note);
       dedup.set(k, {
         ...it,
         prevId: prev ? prev.id : '',
@@ -1062,7 +1112,7 @@ function renderEquipTab() {
     const metaSub = [it.plateNo ? `Biển số: ${it.plateNo}` : '', it.location ? `📍 ${it.location}` : ''].filter(Boolean).join(' · ');
     const specLine = buildEquipSpecsDisplay(it) || '—';
     return `
-      <tr class="eq-row" style="cursor:pointer" onclick="openEquipEditModal('${esc(it.id)}')">
+      <tr class="eq-row" style="cursor:pointer" data-eq-id="${esc(it.id)}" onclick="openEquipEditModal(this.dataset.eqId)">
         <td data-label="Tên">
           <b>${esc(it.name)}</b>
           ${metaSub ? `<div class="small muted">${esc(metaSub)}</div>` : ''}

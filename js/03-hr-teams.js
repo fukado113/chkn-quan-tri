@@ -114,7 +114,10 @@ function analyzeRosterMatrix(sheetName, rows, hiddenRows){
   let m = null;
   const top = rows.slice(0, 10).map(r => (r || []).map(strip).join(' ')).join(' ');
   const mm = top.match(/thang\s*(\d{1,2})\s*(?:nam|\/|\s)\s*(\d{4})/);
-  if (mm) m = { month: +mm[1], year: +mm[2] };
+  if (mm){
+    const mo = +mm[1], yr = +mm[2];
+    if (mo >= 1 && mo <= 12) m = { month: mo, year: yr };
+  }
   if (m && dayCols.length) dayCols.length = Math.min(dayCols.length, new Date(Date.UTC(m.year, m.month, 0)).getUTCDate());
 
   const start = Math.max(hr, dayRow) + 1, people = [];
@@ -130,7 +133,7 @@ function analyzeRosterMatrix(sheetName, rows, hiddenRows){
     if (/nguoi lap|ghi chu|tong cong|ban giam doc|truong phong|doi truong ky/i.test(strip(name + ' ' + title))) continue;
     if (tc < 0 && !/^\d+$/.test(sttVal)) continue;
     if (tc >= 0 && !title && !/^\d+$/.test(sttVal)) continue;
-    const code = cc >= 0 ? String(row[cc] ?? '').trim() : (nc > 1 && tc !== 1 ? String(row[1] ?? '').trim() : '');
+    const code = cc >= 0 ? String(row[cc] ?? '').trim() : '';
     const codes = dayCols.map(c => String(row[c] ?? '').trim().toUpperCase());
     nbCount += codes.filter(c => c === 'NB').length;
     people.push({ name: name.replace(/\s+/g, ' '), title: title.replace(/\s+/g, ' '), code, codes, excelRow: r + 1 });
@@ -150,6 +153,9 @@ async function importRosterFromFile(file){
     sheets = await readXlsxToMatrixByZip(buf);
     // Nếu file .xlsx này có luôn cả sheet Mau 1 và Mau 3, tự động lưu làm File Mẫu gốc ở Tab 4!
     try { await tryRegisterTemplateBuffer(file.name, buf, true); } catch (e) {}
+  }
+  if (!sheets && !window.XLSX && typeof ensureLib === 'function'){
+    try { await ensureLib('XLSX'); } catch (_) {}
   }
   if (!sheets && window.XLSX){
     const wb = XLSX.read(buf, { type: 'array' });
@@ -174,13 +180,19 @@ async function importRosterFromFile(file){
 
 function applyRosterImport(best){
   if (!best || !best.people.length) return;
-  // Giữ lại thông tin ATVSV, Mã NV và Trạm của những người đã có sẵn trong danh bạ (khớp qua Mã NV hoặc normVN)
-  const prevAtv = new Map(), prevStation = new Map(), prevCode = new Map();
-  for (const p of state.staff){
-    const k = normVN(p.name);
-    if (p.atv) prevAtv.set(k, true);
-    if (p.station) prevStation.set(k, p.station);
-    if (p.code) prevCode.set(k, p.code);
+  const cleanCodeKey = raw => {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    return typeof extractCleanMnv === 'function' ? extractCleanMnv(s) : s.toUpperCase();
+  };
+  // Giữ lại ID, ATVSV, Mã NV và Trạm của những người đã có sẵn (ưu tiên khớp Mã NV trước, fallback normVN khi không có Mã NV)
+  const prevStaff = state.staff.slice();
+  const prevByCode = new Map(), prevByName = new Map();
+  for (const p of prevStaff){
+    const ck = cleanCodeKey(p.code);
+    const nk = normVN(p.name);
+    if (ck) prevByCode.set(ck, p);
+    if (nk && !prevByName.has(nk)) prevByName.set(nk, p);
   }
 
   const kws = state.config.kw.split(',').map(strip).filter(Boolean);
@@ -191,20 +203,45 @@ function applyRosterImport(best){
   }
 
   const hasDays = best.days > 0;
+  const usedPrevIds = new Set();
+  const codesByPid = new Map();
+  let preservedCount = 0;
+
   const imported = rows.map(r => {
+    const ck = cleanCodeKey(r.code);
     const nk = normVN(r.name);
+    let prev = null;
+    if (ck && prevByCode.has(ck)){
+      const cand = prevByCode.get(ck);
+      if (!usedPrevIds.has(cand.id)) prev = cand;
+    } else if (!ck && nk && prevByName.has(nk)){
+      const cand = prevByName.get(nk);
+      if (!usedPrevIds.has(cand.id)) prev = cand;
+    } else if (ck && nk && prevByName.has(nk)){
+      const cand = prevByName.get(nk);
+      if (!cleanCodeKey(cand.code) && !usedPrevIds.has(cand.id)) prev = cand;
+    }
+    let id;
+    if (prev){
+      id = prev.id;
+      usedPrevIds.add(id);
+      preservedCount++;
+    } else {
+      id = uid();
+    }
+    const rowCodes = Array.isArray(r.codes) ? r.codes : [];
+    codesByPid.set(id, rowCodes);
     return {
-      id: uid(),
-      code: r.code || prevCode.get(nk) || '',
+      id,
+      code: r.code || (prev ? prev.code : '') || '',
       name: r.name,
       title: r.title || 'NV Khẩn nguy cứu hỏa',
       group: classifyRole(r.title || ''),
       team: 0,
-      station: prevStation.get(nk) || '',
-      atv: !!prevAtv.get(nk),
+      station: (prev && prev.station) || '',
+      atv: !!(prev && prev.atv),
       active: true,
-      codes: r.codes || [],
-      phase: hasDays ? inferPhaseFromCodes(r.codes || []) : -1,
+      phase: hasDays ? inferPhaseFromCodes(rowCodes) : -1,
       hist: []
     };
   });
@@ -225,14 +262,22 @@ function applyRosterImport(best){
   let lastTTTeam = 1;
   imported.forEach(p => {
     // Kiểm tra nhân sự làm Hành chính (toàn số 8 trong bảng chấm công)
-    const count8 = (p.codes || []).filter(c => c === '8').length;
+    const count8 = (codesByPid.get(p.id) || []).filter(c => c === '8').length;
     if (hasDays && count8 >= 8 && p.phase < 0){ p.team = 5; return; }
     p.team = p.phase >= 0 ? phaseToTeam[p.phase] : 0;
     if (p.group === 'TT' && p.team >= 1 && p.team <= 4) lastTTTeam = p.team;
     if (!p.team && hasDays) p.team = lastTTTeam;
   });
 
+  const hadSched = Object.keys(state.schedDays || {}).length > 0;
   state.staff = imported;
+  if (prevStaff.length > 0 && hadSched && preservedCount < Math.ceil(prevStaff.length / 2)){
+    state.schedDays = {};
+    state.cellOverrides = {};
+    if (typeof showToast === 'function'){
+      showToast('⚠️ Đã làm mới lịch trực cũ do thay đổi danh sách nhân sự hàng loạt.', 'warn');
+    }
+  }
   if (!hasDays) autoDivideTeams();
 
   const newPhases = [0, 3, 2, 1];
@@ -251,10 +296,11 @@ function applyRosterImport(best){
     const validLvSet = new Set(state.config.leaveCodes.split(',').map(s => s.trim().toUpperCase()).filter(Boolean));
 
     for (const p of state.staff){
+      const pCodes = codesByPid.get(p.id) || [];
       let curCode = null, startIdx = -1;
-      const n = p.codes.length;
+      const n = pCodes.length;
       for (let i = 0; i <= n; i++){
-        const rawC = i < n ? String(p.codes[i] || '').trim().toUpperCase() : '';
+        const rawC = i < n ? String(pCodes[i] || '').trim().toUpperCase() : '';
         const isLv = rawC && validLvSet.has(rawC) && !(p.team === 5 && rawC === 'HC');
         if (isLv && rawC === curCode) continue;
         if (curCode !== null){
@@ -265,7 +311,7 @@ function applyRosterImport(best){
       }
       // Lịch sử tăng cường (ngày lẽ ra là Ra ca [2] hoặc Nghỉ [3] nhưng lại trực 12h)
       if (p.phase >= 0){
-        p.codes.forEach((c, i) => {
+        pCodes.forEach((c, i) => {
           const expStage = (i + p.phase) % 4;
           if (c === '12' && (expStage === 3 || expStage === 2)){
             p.hist.push({ d: ds(i), ca: expStage === 3 ? 'Ngày' : 'Đêm' });
@@ -365,9 +411,7 @@ function loadSampleCHKN(){
   );
 
   $('#hrImportInfo').innerHTML = `<div class="msg info small">Đã nạp <b>Đội mẫu CHKN (37 nhân sự chia 4 Tổ + 4 đợt phép/công tác mẫu tháng 11/2026)</b> và tự động tạo lịch trực tháng 11/2026.</div>`;
-  generateSchedule(true);
-  saveState();
   syncControlsFromState();
-  renderAll();
+  generateSchedule(true);
 }
 

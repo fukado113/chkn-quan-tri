@@ -216,13 +216,17 @@ function sgEsc(s) {
 
 let syncGuardMemRollbackPayload = null;
 
-function capturePrePullLocalRollback(reason = 'drive-pull') {
+async function capturePrePullLocalRollback(reason = 'drive-pull') {
   if (syncGuardInRollback) return null;
   try {
     const stKey = typeof STORAGE_KEY === 'string' ? STORAGE_KEY : 'chkn.unified.v1';
     const rawState = localStorage.getItem(stKey) || '';
     const rawAnnual = localStorage.getItem(SYNC_GUARD_ANNUAL_KEY) || '';
     const rawEquip = localStorage.getItem(SYNC_GUARD_EQUIP_KEY) || '';
+    const rawTrainingHistory = localStorage.getItem('chkn_training_history_v1') || '';
+    const subjectCatalogSnap = (typeof subjectCatalog !== 'undefined' && Array.isArray(subjectCatalog))
+      ? JSON.parse(JSON.stringify(subjectCatalog))
+      : null;
     const counts = collectSixGroupCounts();
     // Không lưu rollback rỗng nếu máy hiện tại chưa có dữ liệu gì
     if (counts.staffCount === 0 && counts.schedDays === 0 && counts.equipCount === 0 && counts.annualCount === 0) {
@@ -242,6 +246,8 @@ function capturePrePullLocalRollback(reason = 'drive-pull') {
       rawState,
       rawAnnual,
       rawEquip,
+      rawTrainingHistory,
+      subjectCatalog: subjectCatalogSnap,
       recordsJson: lightRecordsJson
     };
     syncGuardMemRollbackPayload = heavyPayload;
@@ -255,8 +261,18 @@ function capturePrePullLocalRollback(reason = 'drive-pull') {
       storage: typeof putUndoBlob === 'function' ? 'idb' : 'inline'
     };
     if (typeof putUndoBlob === 'function') {
-      putUndoBlob('pre_pull_rollback', heavyPayload).catch(() => {});
-      localStorage.setItem(SYNC_GUARD_ROLLBACK_KEY, JSON.stringify(metaSnap));
+      // Ghi metadata nhẹ trước để caller đồng bộ cũ đọc thấy ngay, sau đó await ghi payload nặng vào IDB
+      try { localStorage.setItem(SYNC_GUARD_ROLLBACK_KEY, JSON.stringify(metaSnap)); } catch (_) {}
+      let idbOk = false;
+      try {
+        idbOk = (await putUndoBlob('pre_pull_rollback', heavyPayload)) !== false;
+      } catch (_) {
+        idbOk = false;
+      }
+      if (!idbOk) {
+        metaSnap.storage = 'mem';
+        try { localStorage.setItem(SYNC_GUARD_ROLLBACK_KEY, JSON.stringify(metaSnap)); } catch (_) {}
+      }
       return Object.assign({}, metaSnap, heavyPayload);
     }
     const inlineSnap = Object.assign({}, metaSnap, heavyPayload);
@@ -294,7 +310,7 @@ async function rollbackLastDrivePull() {
   if (meta.storage === 'idb' && typeof getUndoBlob === 'function') {
     try { payload = await getUndoBlob('pre_pull_rollback'); } catch (_) {}
   }
-  if (!payload && (meta.rawState || meta.rawAnnual || meta.rawEquip || meta.recordsJson)) {
+  if (!payload && (meta.rawState || meta.rawAnnual || meta.rawEquip || meta.rawTrainingHistory || meta.subjectCatalog || meta.recordsJson)) {
     payload = meta;
   }
   if (!payload) payload = syncGuardMemRollbackPayload;
@@ -322,6 +338,12 @@ async function rollbackLastDrivePull() {
       if (typeof loadEquipItems === 'function') {
         try { loadEquipItems(); } catch (_) {}
       }
+    }
+    if (snap.rawTrainingHistory) {
+      try { localStorage.setItem('chkn_training_history_v1', snap.rawTrainingHistory); } catch (_) {}
+    }
+    if (Array.isArray(snap.subjectCatalog) && typeof subjectCatalog !== 'undefined') {
+      try { subjectCatalog = JSON.parse(JSON.stringify(snap.subjectCatalog)); } catch (_) {}
     }
     if (snap.recordsJson && typeof records !== 'undefined') {
       try {
@@ -399,12 +421,22 @@ async function maybeRunDailyDriveSnapshot() {
 
   const today = sgTodayIso();
   if (syncGuardState.lastDailySnapshotDate === today) return false;
+  if (typeof driveCfg !== 'undefined' && driveCfg && driveCfg.lastAutoBackupDate === today) {
+    syncGuardState.lastDailySnapshotDate = today;
+    saveSyncGuardMeta();
+    return false;
+  }
 
   syncGuardDailyRunning = true;
   try {
-    await createDriveSnapshotBackup();
+    const snapRes = await createDriveSnapshotBackup();
+    if (snapRes === false) return false;
     syncGuardState.lastDailySnapshotDate = today;
     saveSyncGuardMeta();
+    if (typeof driveCfg !== 'undefined' && driveCfg) {
+      driveCfg.lastAutoBackupDate = today;
+      if (typeof persistDriveCfg === 'function') persistDriveCfg();
+    }
     renderSyncHealthModalContent();
     return true;
   } catch (_) {
@@ -665,7 +697,7 @@ function installSyncBackupGuardHooks() {
   if (typeof g.applyCoreSyncPayload === 'function') {
     const origApply = g.applyCoreSyncPayload;
     g.applyCoreSyncPayload = async function wrappedSgApplyCoreSyncPayload(data) {
-      capturePrePullLocalRollback('drive-apply');
+      await capturePrePullLocalRollback('drive-apply');
       const res = await origApply(data);
       if (!useRegistry && data && data.equipmentVaultSandbox && typeof data.equipmentVaultSandbox === 'object') {
         applyEquipVaultSyncSnapshot(data.equipmentVaultSandbox);
@@ -754,15 +786,17 @@ function installSyncBackupGuardHooks() {
   }
 
   // 5h. Thiết bị Tin cậy Vĩnh viễn (Trusted Device Forever):
-  //     - Bỏ khóa tự động theo thời gian nghỉ ('idle') trên PC/điện thoại quen thuộc
-  //     - Ưu tiên tự mở khóa êm ái (tryAutoUnlockTrustedDevice) trước khi hiện màn hình Vân tay/Mật khẩu
+  //     - Bỏ khóa tự động theo thời gian nghỉ ('idle') trên PC/điện thoại quen thuộc (khi chưa bật Vân tay)
+  //     - Tôn trọng lựa chọn tắt trustThisDevice và ưu tiên màn hình Vân tay nếu đã đăng ký
   //     - Chỉ khóa khi chính tay bấm 🔒 Khóa ('manual'), đổi sang máy lạ, hoặc thu hồi thiết bị từ xa
   if (typeof g.lockAppNow === 'function') {
     const origLockAppNow = g.lockAppNow;
     g.lockAppNow = function wrappedSgLockAppNow(reason) {
       if (reason === 'idle' && syncGuardState.neverRelockTrustedDevice !== false) {
-        const trusted = typeof g.secCfg === 'undefined' || !g.secCfg || g.secCfg.trustThisDevice !== false;
-        if (trusted) return;
+        const curSec = typeof secCfg !== 'undefined' ? secCfg : g.secCfg;
+        const bioActive = !!(curSec && curSec.biometricEnabled && typeof g.hasBiometricEnrollment === 'function' && g.hasBiometricEnrollment());
+        const trusted = !curSec || curSec.trustThisDevice !== false;
+        if (trusted && !bioActive) return;
       }
       return origLockAppNow.apply(this, arguments);
     };
@@ -775,12 +809,16 @@ function installSyncBackupGuardHooks() {
         try {
           if (typeof g.loadSecurityConfig === 'function') g.loadSecurityConfig();
           if (typeof g.isSecurityVaultEnabled === 'function' && g.isSecurityVaultEnabled()) {
-            if (typeof g.secCfg !== 'undefined' && g.secCfg && localStorage.getItem('chkn_sec_trusted_device_v1')) {
-              g.secCfg.trustThisDevice = true;
+            const curSec = typeof secCfg !== 'undefined' ? secCfg : g.secCfg;
+            const bioActive = !!(curSec && curSec.biometricEnabled && typeof g.hasBiometricEnrollment === 'function' && g.hasBiometricEnrollment());
+            const trustAllowed = !curSec || curSec.trustThisDevice !== false;
+            if (bioActive || !trustAllowed) {
+              return origBootGuard.apply(this, arguments);
             }
             const unlocked = await g.tryAutoUnlockTrustedDevice();
             if (unlocked) {
-              if (typeof g.syncWithDriveAuto === 'function' && typeof g.isDriveBridgeConfigured === 'function' && g.isDriveBridgeConfigured() && typeof g.driveCfg !== 'undefined' && g.driveCfg && g.driveCfg.autoSync !== false) {
+              const curDrive = typeof driveCfg !== 'undefined' ? driveCfg : g.driveCfg;
+              if (typeof g.syncWithDriveAuto === 'function' && typeof g.isDriveBridgeConfigured === 'function' && g.isDriveBridgeConfigured() && curDrive && curDrive.autoSync !== false) {
                 g.syncWithDriveAuto('startup');
               }
               return true;

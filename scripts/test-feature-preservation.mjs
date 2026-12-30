@@ -18,7 +18,7 @@ import assert from 'node:assert/strict';
 const ROOT = process.cwd();
 const BASELINE_PATH = path.join(ROOT, 'scripts', 'feature-baseline.json');
 
-// 11 tệp nghiệp vụ lõi ĐÓNG BĂNG TUYỆT ĐỐI trong suốt quá trình nâng cấp giao diện & đóng gói
+// 14 tệp nghiệp vụ lõi ĐÓNG BĂNG TUYỆT ĐỐI trong suốt quá trình nâng cấp giao diện & đóng gói
 const FROZEN_BUSINESS_FILES = [
   'js/02-zip-openxml.js',
   'js/03-hr-teams.js',
@@ -250,7 +250,7 @@ function main() {
   assert.ok(fs.existsSync(BASELINE_PATH), 'Chưa có scripts/feature-baseline.json — hãy chạy với --update-baseline trước.');
   const baseline = JSON.parse(fs.readFileSync(BASELINE_PATH, 'utf8'));
 
-  // 1. Kiểm tra 11 tệp nghiệp vụ lõi KHÔNG BỊ CHỈNH SỬA 1 BYTE NÀO
+  // 1. Kiểm tra 14 tệp nghiệp vụ lõi KHÔNG BỊ CHỈNH SỬA 1 BYTE NÀO
   const drifted = [];
   for (const [rel, expectedHash] of Object.entries(baseline.frozenBusinessFiles)) {
     if (frozenHashes[rel] !== expectedHash) {

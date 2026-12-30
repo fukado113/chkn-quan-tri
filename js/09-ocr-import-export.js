@@ -453,6 +453,22 @@ async function createVietnameseOcrWorker(tessLib) {
   return worker;
 }
 
+async function recognizeCanvasSimple(canvas) {
+  if (!canvas) return { text: '', confidence: 0 };
+  const tessLib = typeof ensureLib === 'function' ? await ensureLib('Tesseract') : (typeof Tesseract !== 'undefined' ? Tesseract : null);
+  if (!tessLib) return { text: '', confidence: 0 };
+  let worker = null;
+  try {
+    worker = await createVietnameseOcrWorker(tessLib);
+    const ret = await worker.recognize(canvas, {}, { blocks: true, text: true, hocr: false, tsv: false });
+    const rawJoined = (ret && ret.data) ? reconstructLinesFromBlocks(ret.data) : '';
+    const text = postCleanVietnameseOcrText(rawJoined || (ret && ret.data && ret.data.text ? ret.data.text : ''));
+    return { text, confidence: Math.round((ret && ret.data && ret.data.confidence) || 0) };
+  } finally {
+    if (worker) { try { await worker.terminate(); } catch (_) {} }
+  }
+}
+
 async function runOcrAtAngle(rawCanvas, angleDeg, worker, maxEdge, removeGrid = true) {
   const rotated = rotateCanvas(rawCanvas, angleDeg);
   const workCanvas = maxEdge ? scaleCanvasMaxEdge(rotated, maxEdge) : rotated;
@@ -460,10 +476,14 @@ async function runOcrAtAngle(rawCanvas, angleDeg, worker, maxEdge, removeGrid = 
     rotated.width = 0;
     rotated.height = 0;
   }
-  preprocessVietnamScan(workCanvas, { removeGrid });
-  const ret = await worker.recognize(workCanvas, {}, { blocks: true, text: true, hocr: false, tsv: false });
-  workCanvas.width = 0;
-  workCanvas.height = 0;
+  let ret;
+  try {
+    preprocessVietnamScan(workCanvas, { removeGrid });
+    ret = await worker.recognize(workCanvas, {}, { blocks: true, text: true, hocr: false, tsv: false });
+  } finally {
+    workCanvas.width = 0;
+    workCanvas.height = 0;
+  }
 
   const rawJoined = reconstructLinesFromBlocks(ret.data);
   const cleanedText = postCleanVietnameseOcrText(rawJoined);
@@ -586,11 +606,12 @@ document.getElementById('scanPdfInput').addEventListener('change', async functio
   lastScanSource = { type: 'pdf', file };
   const pdfTextMode = document.getElementById('ocrPdfTextMode')?.value || 'auto';
   let tesseractWorker = null;
+  let pdf = null;
 
   try {
     updateOcrProgress(2, `Đang mở tệp PDF "${file.name}"...`);
     const arrayBuffer = await file.arrayBuffer();
-    const pdf = await pdfLib.getDocument({ data: arrayBuffer }).promise;
+    pdf = await pdfLib.getDocument({ data: arrayBuffer }).promise;
     const totalPages = pdf.numPages;
     const pagesData = [];
     const sessionState = { preferredSidewaysAngle: null };
@@ -628,9 +649,13 @@ document.getElementById('scanPdfInput').addEventListener('change', async functio
           tesseractWorker = await createVietnameseOcrWorker(tessLib);
         }
         const rawCanvas = await renderPdfPageHighDpi(page, 2850);
-        const ocrRes = await recognizeCanvasSmart(rawCanvas, pageNum, totalPages, tesseractWorker, sessionState, pct);
-        rawCanvas.width = 0;
-        rawCanvas.height = 0;
+        let ocrRes;
+        try {
+          ocrRes = await recognizeCanvasSmart(rawCanvas, pageNum, totalPages, tesseractWorker, sessionState, pct);
+        } finally {
+          rawCanvas.width = 0;
+          rawCanvas.height = 0;
+        }
 
         pagesData.push({
           page: pageNum,
@@ -645,7 +670,6 @@ document.getElementById('scanPdfInput').addEventListener('change', async functio
       await new Promise(r => setTimeout(r, 15));
     }
 
-    if (tesseractWorker) await tesseractWorker.terminate();
     const rotatedCount = pagesData.filter(p => p.angle && p.angle !== 0).length;
     updateOcrProgress(
       100,
@@ -653,9 +677,11 @@ document.getElementById('scanPdfInput').addEventListener('change', async functio
     );
     analyzeScannedPages(pagesData);
   } catch (err) {
-    if (tesseractWorker) { try { await tesseractWorker.terminate(); } catch (_) {} }
     console.error(err);
     alert('Lỗi khi quét văn bản PDF: ' + err.message);
+  } finally {
+    if (tesseractWorker) { try { await tesseractWorker.terminate(); } catch (_) {} }
+    if (pdf && typeof pdf.destroy === 'function') { try { await pdf.destroy(); } catch (_) {} }
   }
   e.target.value = '';
 });
@@ -749,17 +775,18 @@ async function rescanSinglePageWithAngle(deltaOrZero) {
   const targetAngle = deltaOrZero === 0 ? 0 : ((currentAngle + deltaOrZero) % 360 + 360) % 360;
 
   let worker = null;
+  let pdf = null;
+  let rawCanvas = null;
   try {
     statusEl.textContent = `Đang xoay Trang ${pageNum} → +${targetAngle}° và đọc lại Tiếng Việt...`;
     const tessLib = await ensureLib('Tesseract');
     if (!tessLib) throw new Error('Chưa tải được thư viện Tesseract.js.');
     worker = await createVietnameseOcrWorker(tessLib);
 
-    let rawCanvas = null;
     if (lastScanSource.type === 'pdf') {
       const pdfLib = await ensureLib('pdfjsLib');
       const buf = await lastScanSource.file.arrayBuffer();
-      const pdf = await pdfLib.getDocument({ data: buf }).promise;
+      pdf = await pdfLib.getDocument({ data: buf }).promise;
       const page = await pdf.getPage(pageNum);
       rawCanvas = await renderPdfPageHighDpi(page, 2850);
     } else if (lastScanSource.type === 'images' && lastScanSource.files[pageNum - 1]) {
@@ -768,9 +795,6 @@ async function rescanSinglePageWithAngle(deltaOrZero) {
     if (!rawCanvas) throw new Error('Không tìm thấy dữ liệu gốc của trang này.');
 
     const ocrRes = await runOcrAtAngle(rawCanvas, targetAngle, worker, 2850, true);
-    rawCanvas.width = 0;
-    rawCanvas.height = 0;
-    await worker.terminate();
 
     const idx = lastScannedPages.findIndex(p => p.page === pageNum);
     const updatedPage = {
@@ -786,8 +810,11 @@ async function rescanSinglePageWithAngle(deltaOrZero) {
     openOcrRawModal(pageNum);
     statusEl.textContent = `Đã cập nhật Trang ${pageNum} (góc +${targetAngle}°, điểm TV: ${ocrRes.score}%)!`;
   } catch (err) {
-    if (worker) { try { await worker.terminate(); } catch (_) {} }
     statusEl.textContent = 'Lỗi: ' + err.message;
+  } finally {
+    if (rawCanvas) { rawCanvas.width = 0; rawCanvas.height = 0; }
+    if (worker) { try { await worker.terminate(); } catch (_) {} }
+    if (pdf && typeof pdf.destroy === 'function') { try { await pdf.destroy(); } catch (_) {} }
   }
 }
 
@@ -1059,8 +1086,9 @@ function analyzeScannedPages(pagesData) {
 
   currentOcrMatches = Array.from(foundMap.values()).sort((a, b) => a.page - b.page);
 
+  const nextSttPreview = subjectCatalog.reduce((m, s) => Math.max(m, Number(s.stt) || 0), 0) + 1;
   const modeSel = document.getElementById('ocrCourseMode');
-  modeSel.innerHTML = `<option value="new">+ TẠO CHUYÊN ĐỀ MỚI (STT ${subjectCatalog.length + 1} — Tự thêm cho cả ${records.length || 37} người)</option>` +
+  modeSel.innerHTML = `<option value="new">+ TẠO CHUYÊN ĐỀ MỚI (STT ${nextSttPreview} — Tự thêm cho cả ${records.length || 37} người)</option>` +
     subjectCatalog.map(s => `<option value="${esc(s.stt)}">Cập nhật vào chuyên đề có sẵn: ${esc(s.stt)}. ${esc(s.name)}</option>`).join('');
 
   if (matchedSubject) {
@@ -1069,7 +1097,7 @@ function analyzeScannedPages(pagesData) {
     document.getElementById('courseTypeBadge').className = 'pill valid';
   } else {
     modeSel.value = 'new';
-    document.getElementById('courseTypeBadge').textContent = `KHÓA HỌC MỚI — SẼ TẠO STT ${subjectCatalog.length + 1}`;
+    document.getElementById('courseTypeBadge').textContent = `KHÓA HỌC MỚI — SẼ TẠO STT ${nextSttPreview}`;
     document.getElementById('courseTypeBadge').className = 'pill new-tag';
   }
 
@@ -1078,7 +1106,8 @@ function analyzeScannedPages(pagesData) {
   const decInput = document.getElementById('ocrDecision');
   decInput.value = decisionStr;
   decInput.dataset.signDate = signDate;
-  decInput.dataset.explicitRetrain = explicitRetrain;
+  decInput.dataset.explicitRetrain = explicitRetrain || '';
+  decInput.dataset.matchedCourseMode = matchedSubject ? String(matchedSubject.stt) : 'new';
 
   onOcrCourseModeChange();
   if (explicitRetrain) {
@@ -1102,7 +1131,7 @@ function populateManualAddSelect() {
   const existingMnvs = new Set(currentOcrMatches.map(m => m.mnv));
   const remaining = records.filter(r => !existingMnvs.has(r.mnv));
   sel.innerHTML = remaining.length
-    ? remaining.map(r => `<option value="${r.mnv}">${r.mnv} — ${r.hoTen} (${r.chucVu || ''})</option>`).join('')
+    ? remaining.map(r => `<option value="${esc(r.mnv)}">${esc(r.mnv)} — ${esc(r.hoTen)} (${esc(r.chucVu || '')})</option>`).join('')
     : `<option value="">Đã có đủ toàn bộ ${records.length} CBCNV</option>`;
 }
 
@@ -1137,7 +1166,9 @@ function onOcrCourseModeChange() {
 }
 
 function recalcOcrRetrainDate() {
-  const explicitRetrain = document.getElementById('ocrDecision')?.dataset.explicitRetrain || '';
+  const decEl = document.getElementById('ocrDecision');
+  const explicitRetrain = decEl?.dataset.explicitRetrain || '';
+  const matchedCourseMode = decEl?.dataset.matchedCourseMode || '';
   const mode = document.getElementById('ocrCourseMode').value;
   let cycle = 3;
   if (mode === 'new') {
@@ -1152,12 +1183,12 @@ function recalcOcrRetrainDate() {
     return;
   }
 
-  if (explicitRetrain) {
+  if (explicitRetrain && (!matchedCourseMode || mode === matchedCourseMode)) {
     document.getElementById('ocrRetrain').value = explicitRetrain;
     return;
   }
 
-  const signDate = document.getElementById('ocrDecision').dataset.signDate || '';
+  const signDate = decEl?.dataset.signDate || '';
   const dmy = signDate.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
   const yr = Number(document.getElementById('ocrYear').value);
 
@@ -1194,12 +1225,12 @@ function renderOcrMatchesTable() {
   tbody.innerHTML = currentOcrMatches.map((m, idx) => `
     <tr>
       <td><input type="checkbox" class="ocr-row-chk" data-idx="${idx}" ${m.checked ? 'checked' : ''} onchange="updateOcrSelectedCount()" /></td>
-      <td class="mono">Tr.${m.page}</td>
-      <td class="mono">${m.mnv}</td>
-      <td><strong>${m.hoTen}</strong><br><span style="font-size:0.75rem;color:var(--muted);">${m.chucVu || ''}</span></td>
-      <td><span class="pill ${m.tier <= 2 ? 'valid' : 'soon'}">${m.confidence}</span></td>
-      <td><input type="text" class="ocr-row-code" data-idx="${idx}" value="${m.code.replace(/"/g, '&quot;')}" placeholder="Nhập/sửa mã khóa học..." style="width:100%;padding:5px 8px;" /></td>
-      <td style="font-size:0.76rem;color:var(--muted);max-width:340px;">${m.rawLine}</td>
+      <td class="mono">Tr.${esc(m.page)}</td>
+      <td class="mono">${esc(m.mnv)}</td>
+      <td><strong>${esc(m.hoTen)}</strong><br><span style="font-size:0.75rem;color:var(--muted);">${esc(m.chucVu || '')}</span></td>
+      <td><span class="pill ${m.tier <= 2 ? 'valid' : 'soon'}">${esc(m.confidence)}</span></td>
+      <td><input type="text" class="ocr-row-code" data-idx="${idx}" value="${esc(m.code || '')}" placeholder="Nhập/sửa mã khóa học..." style="width:100%;padding:5px 8px;" /></td>
+      <td style="font-size:0.76rem;color:var(--muted);max-width:340px;">${esc(m.rawLine || '')}</td>
     </tr>
   `).join('');
   updateOcrSelectedCount();
@@ -1471,7 +1502,7 @@ async function commitOcrResultsToDb() {
     if (!rawName) return alert('Hãy nhập tên chuyên đề / khóa học mới.');
     const cycle = Number(document.getElementById('ocrNewCourseCycle').value || 0);
     if (cycle > 0 && !rawName.includes('(')) rawName = `${rawName} (ĐK ${cycle} năm)`;
-    const newStt = subjectCatalog.length + 1;
+    const newStt = subjectCatalog.reduce((m, s) => Math.max(m, Number(s.stt) || 0), 0) + 1;
     targetSub = { stt: newStt, name: rawName, cycle };
     subjectCatalog.push(targetSub);
     isCreatedNew = true;
@@ -1538,11 +1569,29 @@ function compressAvatar(dataUrl) {
   return new Promise(resolve => {
     const img = new Image();
     img.onload = () => {
+      const tw = 150, th = 200;
       const canvas = document.createElement('canvas');
-      canvas.width = 150;
-      canvas.height = 200;
-      canvas.getContext('2d').drawImage(img, 0, 0, 150, 200);
-      resolve(canvas.toDataURL('image/jpeg', 0.78));
+      canvas.width = tw;
+      canvas.height = th;
+      try {
+        const ctx = canvas.getContext('2d');
+        const iw = img.naturalWidth || img.width || tw;
+        const ih = img.naturalHeight || img.height || th;
+        const scale = Math.max(tw / iw, th / ih);
+        const dw = iw * scale;
+        const dh = ih * scale;
+        const dx = (tw - dw) / 2;
+        const dy = Math.min(0, (th - dh) * 0.25);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, tw, th);
+        ctx.drawImage(img, dx, dy, dw, dh);
+        resolve(canvas.toDataURL('image/jpeg', 0.78));
+      } catch (_) {
+        resolve(dataUrl);
+      } finally {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
     };
     img.onerror = () => resolve(dataUrl);
     img.src = dataUrl;

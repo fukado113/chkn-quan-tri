@@ -63,8 +63,10 @@ function openSafetyVaultDb() {
         if (!db.objectStoreNames.contains(SAFETY_STORE_DAILY)) db.createObjectStore(SAFETY_STORE_DAILY);
       };
       req.onsuccess = () => {
+        const db = req.result;
+        db.onversionchange = () => { try { db.close(); } catch (_) {} };
         safetyVaultState.dbReady = true;
-        resolve(req.result);
+        resolve(db);
       };
       req.onerror = () => resolve(null);
     } catch (_) {
@@ -129,6 +131,25 @@ function svIdbDelete(db, storeName, key) {
   });
 }
 
+function collectRegisteredDomainsSnap() {
+  const domains = {};
+  const list = typeof getRegisteredSyncDomains === 'function' ? getRegisteredSyncDomains() : [];
+  for (const spec of list) {
+    if (!spec || !spec.payloadKey) continue;
+    try {
+      if (typeof spec.exportSnapshot === 'function') {
+        const snap = spec.exportSnapshot();
+        if (snap != null) { domains[spec.payloadKey] = snap; continue; }
+      }
+      if (spec.lsKey) {
+        const raw = localStorage.getItem(spec.lsKey);
+        if (raw) domains[spec.payloadKey] = JSON.parse(raw);
+      }
+    } catch (_) {}
+  }
+  return domains;
+}
+
 function buildSafetyBackupBundle(statePayload = null) {
   const coreState = statePayload || (() => {
     try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch (_) { return null; }
@@ -138,16 +159,21 @@ function buildSafetyBackupBundle(statePayload = null) {
     ? subjectCatalog
     : ((typeof subjects !== 'undefined' && Array.isArray(subjects)) ? subjects : []);
   const hrSubjects = hrSubjectsRaw.map(s => (s && typeof s === 'object' ? { ...s } : s));
-  let equipSnap = null;
-  let annualSnap = null;
-  try {
-    const rawEq = localStorage.getItem('chkn.equipment.sandbox.v1');
-    if (rawEq) equipSnap = JSON.parse(rawEq);
-  } catch (_) {}
-  try {
-    const rawAn = localStorage.getItem('chkn.annual_ledger.v1');
-    if (rawAn) annualSnap = JSON.parse(rawAn);
-  } catch (_) {}
+  const domains = collectRegisteredDomainsSnap();
+  let equipSnap = domains.equipmentVaultSandbox || null;
+  let annualSnap = domains.annualLedgerSandbox || null;
+  if (!equipSnap) {
+    try {
+      const rawEq = localStorage.getItem('chkn.equipment.sandbox.v1');
+      if (rawEq) equipSnap = JSON.parse(rawEq);
+    } catch (_) {}
+  }
+  if (!annualSnap) {
+    try {
+      const rawAn = localStorage.getItem('chkn.annual_ledger.v1');
+      if (rawAn) annualSnap = JSON.parse(rawAn);
+    } catch (_) {}
+  }
   return {
     schema: 'chkn-safety-vault-v1',
     savedAt: new Date().toISOString(),
@@ -160,7 +186,8 @@ function buildSafetyBackupBundle(statePayload = null) {
       subjects: hrSubjects
     },
     equipmentVault: equipSnap,
-    annualLedger: annualSnap
+    annualLedger: annualSnap,
+    domains
   };
 }
 
@@ -177,23 +204,38 @@ async function pruneOldDailySnapshotsInIdb(db) {
 
 async function mirrorStateToSafetyVault(payload, meta = {}) {
   if (!payload || typeof payload !== 'object') return;
+  if (typeof isSafeSandboxActive === 'function' && isSafeSandboxActive()) return;
   if (meta && meta.quotaError) {
     safetyVaultState.lastQuotaError = true;
   }
   const db = await openSafetyVaultDb();
   if (db) {
-    const nowIso = new Date().toISOString();
-    const ok = await svIdbPut(db, SAFETY_STORE_MIRROR, 'latest_state', {
-      savedAt: nowIso,
-      payload
-    });
-    if (ok) {
-      safetyVaultState.lastIdbMirrorAt = svNowLabel();
-      await svIdbPut(db, SAFETY_STORE_DAILY, svDateKey(), {
-        savedAt: nowIso,
-        payload
-      });
-      await pruneOldDailySnapshotsInIdb(db);
+    try {
+      const nowIso = new Date().toISOString();
+      const domains = collectRegisteredDomainsSnap();
+      let equipmentVault = domains.equipmentVaultSandbox || null;
+      let annualLedger = domains.annualLedgerSandbox || null;
+      if (!equipmentVault) {
+        try {
+          const rawEq = localStorage.getItem('chkn.equipment.sandbox.v1');
+          if (rawEq) equipmentVault = JSON.parse(rawEq);
+        } catch (_) {}
+      }
+      if (!annualLedger) {
+        try {
+          const rawAn = localStorage.getItem('chkn.annual_ledger.v1');
+          if (rawAn) annualLedger = JSON.parse(rawAn);
+        } catch (_) {}
+      }
+      const entry = { savedAt: nowIso, payload, equipmentVault, annualLedger, domains };
+      const ok = await svIdbPut(db, SAFETY_STORE_MIRROR, 'latest_state', entry);
+      if (ok) {
+        safetyVaultState.lastIdbMirrorAt = svNowLabel();
+        await svIdbPut(db, SAFETY_STORE_DAILY, svDateKey(), entry);
+        await pruneOldDailySnapshotsInIdb(db);
+      }
+    } finally {
+      try { db.close(); } catch (_) {}
     }
   }
   if (meta && meta.quotaError && typeof showToast === 'function') {
@@ -286,7 +328,13 @@ async function pickWindowsBackupFolder() {
     safetyVaultState.folderPermission = 'granted';
     safetyVaultState.lastFolderError = '';
     const db = await openSafetyVaultDb();
-    if (db) await svIdbPut(db, SAFETY_STORE_HANDLES, 'win_backup_dir', dirHandle);
+    if (db) {
+      try {
+        await svIdbPut(db, SAFETY_STORE_HANDLES, 'win_backup_dir', dirHandle);
+      } finally {
+        try { db.close(); } catch (_) {}
+      }
+    }
     await syncWindowsFolderBackupNow(true);
   } catch (err) {
     if (err && err.name !== 'AbortError') {
@@ -366,14 +414,34 @@ async function syncWindowsFolderBackupNow(manual = false) {
   }
 }
 
+function assignStateDirectlyFromPayload(raw) {
+  if (!raw || typeof raw !== 'object' || typeof state === 'undefined' || !state) return;
+  if (Array.isArray(raw.staff)) state.staff = raw.staff;
+  if (Array.isArray(raw.leaves)) state.leaves = raw.leaves;
+  if (raw.config && typeof raw.config === 'object') Object.assign(state.config, raw.config);
+  if (raw.schedDays && typeof raw.schedDays === 'object') state.schedDays = raw.schedDays;
+  if (raw.cellOverrides && typeof raw.cellOverrides === 'object') state.cellOverrides = raw.cellOverrides;
+  if (typeof raw.nextUid === 'number' && raw.nextUid > 0) state.nextUid = raw.nextUid;
+  state.noteEdited = !!raw.noteEdited;
+  state.noteText = raw.noteText || '';
+  state.noteMonthKey = raw.noteMonthKey || '';
+}
+
 async function applySafetyBackupBundle(bundle) {
   if (!bundle || typeof bundle !== 'object' || !bundle.state) {
     throw new Error('Tệp sao lưu không hợp lệ hoặc thiếu dữ liệu lõi.');
   }
+  let quotaFailed = false;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(bundle.state));
-  } catch (_) {}
-  if (typeof loadState === 'function') loadState();
+  } catch (_) {
+    quotaFailed = true;
+    assignStateDirectlyFromPayload(bundle.state);
+    if (typeof showToast === 'function') {
+      showToast('⚠️ Bộ nhớ localStorage (5MB) đầy — đã nạp thẳng dữ liệu khôi phục vào bộ nhớ phiên & Két IDB!', 'warn');
+    }
+  }
+  if (!quotaFailed && typeof loadState === 'function') loadState();
   if (bundle.training && Array.isArray(bundle.training.records) && typeof records !== 'undefined') {
     const incomingSubjects = Array.isArray(bundle.training.subjectCatalog) && bundle.training.subjectCatalog.length
       ? bundle.training.subjectCatalog
@@ -391,21 +459,39 @@ async function applySafetyBackupBundle(bundle) {
     bundle.training.records.forEach(r => records.push(r));
     if (typeof saveAllToDB === 'function') await saveAllToDB(records, { silentSync: true });
   }
-  if (bundle.equipmentVault && typeof bundle.equipmentVault === 'object') {
+
+  const appliedDomainKeys = new Set();
+  const domainSpecs = typeof getRegisteredSyncDomains === 'function' ? getRegisteredSyncDomains() : [];
+  if (bundle.domains && typeof bundle.domains === 'object') {
+    for (const spec of domainSpecs) {
+      if (!spec || !spec.payloadKey || !(spec.payloadKey in bundle.domains)) continue;
+      const val = bundle.domains[spec.payloadKey];
+      if (!val || typeof val !== 'object') continue;
+      try {
+        if (typeof spec.applySnapshot === 'function') {
+          await spec.applySnapshot(val, { silentSync: true });
+        } else if (spec.lsKey) {
+          localStorage.setItem(spec.lsKey, JSON.stringify(val));
+        }
+        appliedDomainKeys.add(spec.payloadKey);
+      } catch (_) {}
+    }
+  }
+  if (!appliedDomainKeys.has('equipmentVaultSandbox') && bundle.equipmentVault && typeof bundle.equipmentVault === 'object') {
     try {
       localStorage.setItem('chkn.equipment.sandbox.v1', JSON.stringify(bundle.equipmentVault));
       if (typeof loadEquipItems === 'function') loadEquipItems();
       if (typeof renderEquipTab === 'function') renderEquipTab();
     } catch (_) {}
   }
-  if (bundle.annualLedger && typeof bundle.annualLedger === 'object') {
+  if (!appliedDomainKeys.has('annualLedgerSandbox') && bundle.annualLedger && typeof bundle.annualLedger === 'object') {
     try {
       localStorage.setItem('chkn.annual_ledger.v1', JSON.stringify(bundle.annualLedger));
       if (typeof loadAnnualLedger === 'function') loadAnnualLedger();
       if (typeof renderAnnualTab === 'function') renderAnnualTab();
     } catch (_) {}
   }
-  await mirrorStateToSafetyVault(bundle.state);
+  await mirrorStateToSafetyVault(bundle.state, { quotaError: quotaFailed });
   if (typeof renderAll === 'function') renderAll();
   if (typeof renderDashboardTab === 'function') renderDashboardTab();
 }
@@ -464,10 +550,36 @@ async function restoreStateFromVaultIfMissing() {
 
   const db = await openSafetyVaultDb();
   if (!db) return false;
-  const mirrored = await svIdbGet(db, SAFETY_STORE_MIRROR, 'latest_state');
+  let mirrored = null;
+  try {
+    mirrored = await svIdbGet(db, SAFETY_STORE_MIRROR, 'latest_state');
+  } finally {
+    try { db.close(); } catch (_) {}
+  }
   if (mirrored && mirrored.payload && typeof mirrored.payload === 'object') {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(mirrored.payload)); } catch (_) {}
-    if (typeof loadState === 'function') loadState();
+    let quotaFailed = false;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(mirrored.payload));
+    } catch (_) {
+      quotaFailed = true;
+      assignStateDirectlyFromPayload(mirrored.payload);
+    }
+    if (!quotaFailed && typeof loadState === 'function') loadState();
+    try {
+      if (mirrored.equipmentVault && !localStorage.getItem('chkn.equipment.sandbox.v1')) {
+        localStorage.setItem('chkn.equipment.sandbox.v1', JSON.stringify(mirrored.equipmentVault));
+      }
+      if (mirrored.annualLedger && !localStorage.getItem('chkn.annual_ledger.v1')) {
+        localStorage.setItem('chkn.annual_ledger.v1', JSON.stringify(mirrored.annualLedger));
+      }
+      if (mirrored.domains && typeof mirrored.domains === 'object' && typeof getRegisteredSyncDomains === 'function') {
+        for (const dom of getRegisteredSyncDomains()) {
+          if (dom && dom.lsKey && mirrored.domains[dom.payloadKey] && !localStorage.getItem(dom.lsKey)) {
+            localStorage.setItem(dom.lsKey, JSON.stringify(mirrored.domains[dom.payloadKey]));
+          }
+        }
+      }
+    } catch (_) {}
     if (typeof renderAll === 'function') renderAll();
     if (typeof showToast === 'function') {
       showToast('🛡️ Đã tự động phục hồi dữ liệu từ Két IndexedDB bền vững!', 'ok');
@@ -560,27 +672,31 @@ async function initStorageVault() {
 
   const db = await openSafetyVaultDb();
   if (db) {
-    await restoreStateFromVaultIfMissing();
-    const savedHandle = await svIdbGet(db, SAFETY_STORE_HANDLES, 'win_backup_dir');
-    if (savedHandle) {
-      safetyVaultState.folderHandle = savedHandle;
-      safetyVaultState.folderName = savedHandle.name || 'Thư mục Windows';
-      safetyVaultState.folderPermission = await verifyFolderHandlePermission(savedHandle, false);
-    }
-    const existingMirror = await svIdbGet(db, SAFETY_STORE_MIRROR, 'latest_state');
-    if (existingMirror && existingMirror.savedAt) {
-      safetyVaultState.lastIdbMirrorAt = svNowLabel();
-    } else {
-      try {
-        const curRaw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-        if (curRaw && typeof curRaw === 'object') {
-          await svIdbPut(db, SAFETY_STORE_MIRROR, 'latest_state', {
-            savedAt: new Date().toISOString(),
-            payload: curRaw
-          });
-          safetyVaultState.lastIdbMirrorAt = svNowLabel();
-        }
-      } catch (_) {}
+    try {
+      await restoreStateFromVaultIfMissing();
+      const savedHandle = await svIdbGet(db, SAFETY_STORE_HANDLES, 'win_backup_dir');
+      if (savedHandle) {
+        safetyVaultState.folderHandle = savedHandle;
+        safetyVaultState.folderName = savedHandle.name || 'Thư mục Windows';
+        safetyVaultState.folderPermission = await verifyFolderHandlePermission(savedHandle, false);
+      }
+      const existingMirror = await svIdbGet(db, SAFETY_STORE_MIRROR, 'latest_state');
+      if (existingMirror && existingMirror.savedAt) {
+        safetyVaultState.lastIdbMirrorAt = svNowLabel();
+      } else {
+        try {
+          const curRaw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+          if (curRaw && typeof curRaw === 'object') {
+            await svIdbPut(db, SAFETY_STORE_MIRROR, 'latest_state', {
+              savedAt: new Date().toISOString(),
+              payload: curRaw
+            });
+            safetyVaultState.lastIdbMirrorAt = svNowLabel();
+          }
+        } catch (_) {}
+      }
+    } finally {
+      try { db.close(); } catch (_) {}
     }
   }
 
@@ -627,9 +743,9 @@ async function runUnifiedBackupNow() {
     const driveReady = typeof isDriveBridgeConfigured === 'function' && isDriveBridgeConfigured();
     if (driveReady) {
       try {
-        if (typeof pushAllToDrive === 'function') await pushAllToDrive(true);
-        if (typeof createDriveSnapshotBackup === 'function') await createDriveSnapshotBackup();
-        parts.push('Drive ✓');
+        const okDrive = typeof pushAllToDrive === 'function' ? await pushAllToDrive(true) : false;
+        if (okDrive && typeof createDriveSnapshotBackup === 'function') await createDriveSnapshotBackup();
+        parts.push(okDrive ? 'Drive ✓' : 'Drive ✕');
       } catch (_) {
         parts.push('Drive ✕');
       }
@@ -642,8 +758,8 @@ async function runUnifiedBackupNow() {
     const emailTo = String(document.getElementById('inpEmailBackupRecipients')?.value || '').trim();
     if (driveReady && emailOn && emailTo && typeof sendEmailBackupNowUi === 'function') {
       try {
-        await sendEmailBackupNowUi();
-        parts.push('Email ✓');
+        const okEmail = await sendEmailBackupNowUi();
+        parts.push(okEmail === false ? 'Email ✕' : 'Email ✓');
       } catch (_) {
         parts.push('Email ✕');
       }
@@ -724,7 +840,8 @@ async function pruneNonChknRecordsUi() {
     if (typeof showToast === 'function') showToast('Danh sách hồ sơ đang trống.', 'warn');
     return;
   }
-  const normName = s => (typeof norm === 'function' ? norm(s) : String(s || '').toLowerCase().trim());
+  const normNameExact = s => (typeof normVN === 'function' ? normVN(s) : String(s || '').toLowerCase().trim());
+  const normSearch = s => (typeof norm === 'function' ? norm(s) : (typeof strip === 'function' ? strip(s) : String(s || '').toLowerCase().trim()));
   const cleanMnv = s => (typeof extractCleanMnv === 'function' ? extractCleanMnv(s) : String(s || '').trim().toUpperCase());
 
   const staffList = (typeof state !== 'undefined' && state && Array.isArray(state.staff))
@@ -736,13 +853,25 @@ async function pruneNonChknRecordsUi() {
   let criteriaLabel = '';
 
   if (staffList.length > 0) {
-    const validMnvs = new Set(staffList.map(p => cleanMnv(p.code)).filter(Boolean));
-    const validNames = new Set(staffList.map(p => normName(p.name)).filter(Boolean));
+    const validMnvs = new Set();
+    const validNames = new Set();
+    const validNamesNoCode = new Set();
+    for (const p of staffList) {
+      const m = cleanMnv(p.code);
+      const n = normNameExact(p.name);
+      if (m) validMnvs.add(m);
+      if (n) {
+        validNames.add(n);
+        if (!m) validNamesNoCode.add(n);
+      }
+    }
     criteriaLabel = `danh sách ${staffList.length} quân số Đội CHKN ở Tab 1`;
     for (const r of records) {
       const m = cleanMnv(r.mnv);
-      const n = normName(r.hoTen);
-      const match = (m && validMnvs.has(m)) || (n && validNames.has(n));
+      const n = normNameExact(r.hoTen);
+      const match = m
+        ? (validMnvs.has(m) || (n && validNamesNoCode.has(n)))
+        : !!(n && validNames.has(n));
       if (match) kept.push(r);
       else removed.push(r);
     }
@@ -750,7 +879,7 @@ async function pruneNonChknRecordsUi() {
     const kwRx = /(chkn|cuu\s*hoa|khan\s*nguy|chua\s*chay|pccc|to\s*[1-4]\b|tram\s*[1-2]\b)/i;
     criteriaLabel = 'từ khóa Đội CHKN / Cứu hỏa / Khẩn nguy';
     for (const r of records) {
-      const hay = normName(`${r.donVi || ''} ${r.chucVu || ''} ${r.sectionGroup || ''} ${r.sectionSub || ''} ${r.toTruc || ''}`);
+      const hay = normSearch(`${r.donVi || ''} ${r.chucVu || ''} ${r.sectionGroup || ''} ${r.sectionSub || ''} ${r.toTruc || ''}`);
       if (kwRx.test(hay)) kept.push(r);
       else removed.push(r);
     }

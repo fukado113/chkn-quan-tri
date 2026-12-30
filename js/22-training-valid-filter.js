@@ -37,6 +37,7 @@ function setHideExpiredExcelEnabled(enabled) {
 
 function filterExpiredTrainingsForExcel(list) {
   if (!Array.isArray(list)) return [];
+  const evalItemFn = typeof evaluateTrainingItem === 'function' ? evaluateTrainingItem : null;
   const evalFn = typeof evaluateExpiry === 'function' ? evaluateExpiry : null;
   return list.map(r => {
     if (!r || typeof r !== 'object') return r;
@@ -44,8 +45,7 @@ function filterExpiredTrainingsForExcel(list) {
     if (Array.isArray(r.trainings)) {
       clone.trainings = r.trainings.filter(t => {
         if (!t) return false;
-        if (!evalFn) return true;
-        const ev = evalFn(t.daoTaoLai);
+        const ev = evalItemFn ? evalItemFn(t) : (evalFn ? evalFn(t.daoTaoLai) : null);
         return !ev || ev.status !== 'expired';
       });
     }
@@ -59,6 +59,7 @@ function buildRadarRowsForExtendedStatus(statusMode, teamFilter) {
   const normFn = typeof norm === 'function'
     ? norm
     : s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const evalItemFn = typeof evaluateTrainingItem === 'function' ? evaluateTrainingItem : null;
   const evalFn = typeof evaluateExpiry === 'function' ? evaluateExpiry : () => ({ status: 'untrained', label: 'Chưa ĐT' });
   const cleanDateFn = typeof cleanDirtyDateStr === 'function' ? cleanDirtyDateStr : s => String(s || '').trim();
   const srcRecords = typeof records !== 'undefined' && Array.isArray(records) ? records : [];
@@ -106,7 +107,7 @@ function buildRadarRowsForExtendedStatus(statusMode, teamFilter) {
 
     (r.trainings || []).forEach(t => {
       if (!t) return;
-      const ev = evalFn(t.daoTaoLai);
+      const ev = evalItemFn ? evalItemFn(t) : evalFn(t.daoTaoLai);
       if (matchesStatus(ev.status)) {
         rows.push({
           ev,
@@ -183,16 +184,19 @@ function installTrainingValidFilterHooks() {
     };
   }
 
-  // 4. Bọc exportFullXlsx để lọc bỏ các môn đã hết hạn khi người dùng tick chọn (không lọc khi isBackup = true)
+  // 4. Bọc exportFullXlsx để ẩn môn hết hạn khi xuất (ưu tiên truyền cờ hideExpired xuống js/09c tránh mất môn trước ensureRecordShape)
   if (typeof g.exportFullXlsx === 'function') {
     const origExportFullXlsx = g.exportFullXlsx;
-    g.exportFullXlsx = async function wrappedExportFullXlsx(isBackup = false, customList = null, scopeLabel = '') {
+    g.exportFullXlsx = async function wrappedExportFullXlsx(isBackup = false, customList = null, scopeLabel = '', opts = null) {
       if (!isBackup && isHideExpiredExcelEnabled()) {
-        const baseList = Array.isArray(customList) && customList.length
+        const baseList = Array.isArray(customList)
           ? customList
           : (typeof records !== 'undefined' && Array.isArray(records) ? records : []);
-        const cleanedList = filterExpiredTrainingsForExcel(baseList);
         const nextLabel = scopeLabel ? `${scopeLabel}_AnMonHetHan` : 'AnMonHetHan';
+        if (origExportFullXlsx._supportsHideExpiredOpt) {
+          return origExportFullXlsx.call(this, false, baseList, nextLabel, { ...(opts || {}), hideExpired: true });
+        }
+        const cleanedList = filterExpiredTrainingsForExcel(baseList);
         return origExportFullXlsx.call(this, false, cleanedList, nextLabel);
       }
       return origExportFullXlsx.apply(this, arguments);

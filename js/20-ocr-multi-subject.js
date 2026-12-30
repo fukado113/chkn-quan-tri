@@ -56,8 +56,10 @@ function omGetScannedPagesText() {
     }
   } catch (_) {}
   try {
-    const rawEl = document.getElementById('ocrRawText');
-    if (rawEl && rawEl.value) return [{ page: 1, text: rawEl.value }];
+    const rawPreview = document.getElementById('ocrRawTextPreview');
+    const rawTa = document.getElementById('rawOcrTextarea');
+    const rawText = (rawTa && rawTa.value) || (rawPreview && rawPreview.textContent) || '';
+    if (rawText.trim()) return [{ page: 1, text: rawText }];
   } catch (_) {}
   return [];
 }
@@ -261,7 +263,7 @@ function enhanceOcrMatchesRowsUi() {
         if (!sub) return '';
         const on = chosen.has(Number(stt));
         const shortName = sub.name.length > 26 ? sub.name.slice(0, 25) + '…' : sub.name;
-        return `<button type="button" class="btn sm ${on ? 'teal' : 'ghost'}" onclick="toggleOcrRowSubject('${esc(m.mnv)}', ${Number(stt)})" style="font-size:11px;padding:2px 6px" title="${esc(sub.name)}">${on ? '✓ ' : ''}${esc(shortName)}</button>`;
+        return `<button type="button" class="btn sm ${on ? 'teal' : 'ghost'}" data-mnv="${esc(m.mnv)}" data-stt="${Number(stt)}" onclick="toggleOcrRowSubject(this.dataset.mnv, Number(this.dataset.stt))" style="font-size:11px;padding:2px 6px" title="${esc(sub.name)}">${on ? '✓ ' : ''}${esc(shortName)}</button>`;
       }).join('');
     } else if (chipWrap) {
       chipWrap.remove();
@@ -405,8 +407,12 @@ async function renderOcrVerifyPdfPage() {
     if (canvas) canvas.hidden = true;
     if (msgEl) msgEl.hidden = true;
     if (imgEl) {
+      if (ocrVerifyState.objectUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+        try { URL.revokeObjectURL(ocrVerifyState.objectUrl); } catch (_) {}
+      }
+      ocrVerifyState.objectUrl = URL.createObjectURL(file);
       imgEl.hidden = false;
-      imgEl.src = URL.createObjectURL(file);
+      imgEl.src = ocrVerifyState.objectUrl;
       imgEl.style.transform = `rotate(${ocrVerifyState.rotation}deg)`;
     }
     return;
@@ -475,6 +481,13 @@ async function openOcrPageVerifyModal(matchIdx) {
   ocrVerifyState.pageNum = Math.max(1, Number(m.page) || 1);
   ocrVerifyState.rotation = 0;
   if (!sameFile) {
+    if (ocrVerifyState.objectUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      try { URL.revokeObjectURL(ocrVerifyState.objectUrl); } catch (_) {}
+      ocrVerifyState.objectUrl = '';
+    }
+    if (ocrVerifyState.pdfDoc && typeof ocrVerifyState.pdfDoc.destroy === 'function') {
+      try { await ocrVerifyState.pdfDoc.destroy(); } catch (_) {}
+    }
     ocrVerifyState.fileRef = srcFile;
     ocrVerifyState.pdfDoc = null;
     ocrVerifyState.totalPages = Math.max(1, Number(m.page) || 1);
@@ -543,6 +556,10 @@ async function openOcrPageVerifyModal(matchIdx) {
 function closeOcrPageVerifyModal() {
   const bd = document.getElementById('ocrVerifyPageModal');
   if (bd) bd.classList.remove('open');
+  if (ocrVerifyState.objectUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+    try { URL.revokeObjectURL(ocrVerifyState.objectUrl); } catch (_) {}
+    ocrVerifyState.objectUrl = '';
+  }
 }
 
 /* ==========================================================================
@@ -607,7 +624,7 @@ async function commitMultiSubjectOcrResults() {
         });
         shaped.trainings[tIdx] = {
           stt: targetSub.stt,
-          name: targetSub.name,
+          chuyenDe: targetSub.name,
           namHoc: year || oldT.namHoc,
           daoTaoLai: retrain || oldT.daoTaoLai,
           canCu
@@ -624,7 +641,7 @@ async function commitMultiSubjectOcrResults() {
         });
         shaped.trainings.push({
           stt: targetSub.stt,
-          name: targetSub.name,
+          chuyenDe: targetSub.name,
           namHoc: year,
           daoTaoLai: retrain,
           canCu
@@ -636,7 +653,8 @@ async function commitMultiSubjectOcrResults() {
     return shaped;
   });
 
-  if (typeof saveAllToDB === 'function') await saveAllToDB(records);
+  const hasSaveDb = typeof saveAllToDB === 'function';
+  if (hasSaveDb) await saveAllToDB(records);
   if (typeof recordTrainingUpdateHistory === 'function') {
     for (const [stt, entries] of historyByStt.entries()) {
       const sub = subByStt.get(Number(stt));
@@ -653,10 +671,15 @@ async function commitMultiSubjectOcrResults() {
       });
     }
   }
-  if (typeof renderMainTable === 'function') renderMainTable();
+  if (!hasSaveDb) {
+    if (typeof renderMainTable === 'function') renderMainTable();
+    if (typeof renderDashboardTab === 'function') renderDashboardTab();
+  }
   if (typeof renderRadar === 'function') renderRadar();
-  if (typeof renderDashboardTab === 'function') renderDashboardTab();
   if (typeof renderDashActionStrip === 'function') renderDashActionStrip();
+  if (typeof markDirty === 'function') {
+    markDirty(`Đã lưu ${totalPairsSaved} lượt môn cho ${affectedPeople.size} nhân sự`);
+  }
 
   if (typeof showToast === 'function') {
     showToast(`✅ Đã lưu ${totalPairsSaved} lượt môn đào tạo cho ${affectedPeople.size} nhân sự (${historyByStt.size} môn khác nhau)!`, 'ok');

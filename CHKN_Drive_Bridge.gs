@@ -53,6 +53,151 @@ const RATE_FAIL_CACHE_KEY = 'CHKN_AUTH_FAIL_COUNT';
 const RATE_LOCK_CACHE_KEY = 'CHKN_AUTH_LOCKED_UNTIL';
 const DEVICE_LAST_SEEN_MIN_GAP_MS = 5 * 60 * 1000;
 
+const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+const MAX_UPLOAD_B64_LEN = Math.ceil((MAX_UPLOAD_BYTES * 4) / 3) + 64;
+const ALLOWED_UPLOAD_MIMES = {
+  'application/pdf': true,
+  'image/jpeg': true,
+  'image/jpg': true,
+  'image/png': true,
+  'image/webp': true,
+  'image/gif': true,
+  'image/bmp': true,
+  'image/tiff': true,
+  'application/msword': true,
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': true,
+  'application/vnd.ms-excel': true,
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': true,
+  'text/plain': true,
+  'text/csv': true,
+  'application/json': true,
+  'application/zip': true,
+  'application/octet-stream': true
+};
+const ALLOWED_OCR_MIMES = {
+  'application/pdf': true,
+  'image/jpeg': true,
+  'image/jpg': true,
+  'image/png': true,
+  'image/webp': true,
+  'image/gif': true,
+  'image/bmp': true,
+  'image/tiff': true,
+  'application/msword': true,
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': true,
+  'application/octet-stream': true
+};
+
+let __chknScriptLockDepth = 0;
+
+function timingSafeEq(a, b) {
+  const sa = String(a === null || a === undefined ? '' : a);
+  const sb = String(b === null || b === undefined ? '' : b);
+  const len = Math.max(sa.length, sb.length);
+  let diff = sa.length ^ sb.length;
+  for (let i = 0; i < len; i++) {
+    const ca = i < sa.length ? sa.charCodeAt(i) : 0;
+    const cb = i < sb.length ? sb.charCodeAt(i) : 0;
+    diff |= (ca ^ cb);
+  }
+  return diff === 0;
+}
+
+function withScriptLock(waitMs, fn) {
+  const ms = Number(waitMs) > 0 ? Number(waitMs) : 5000;
+  if (__chknScriptLockDepth > 0) {
+    __chknScriptLockDepth++;
+    try {
+      return { locked: true, value: fn() };
+    } finally {
+      __chknScriptLockDepth--;
+    }
+  }
+  const lock = LockService.getScriptLock();
+  let acquired = false;
+  try {
+    if (lock && typeof lock.tryLock === 'function') {
+      acquired = !!lock.tryLock(ms);
+    } else if (lock && typeof lock.waitLock === 'function') {
+      lock.waitLock(ms);
+      acquired = true;
+    }
+  } catch (_) {
+    acquired = false;
+  }
+  if (!acquired) return { locked: false, value: null };
+  __chknScriptLockDepth = 1;
+  try {
+    return { locked: true, value: fn() };
+  } finally {
+    __chknScriptLockDepth = 0;
+    try { lock.releaseLock(); } catch (_) {}
+  }
+}
+
+function sanitizeUploadFileName(rawName, fallbackName) {
+  const fb = String(fallbackName || ('File_' + Date.now()));
+  const cleaned = String(rawName || '')
+    .replace(/[\x00-\x1f\x7f]/g, '')
+    .replace(/[\/\\]+/g, '_')
+    .trim()
+    .slice(0, 180);
+  if (!cleaned || cleaned === '.' || cleaned === '..') return fb;
+  return cleaned;
+}
+
+function normalizeMimeType(rawMime, fallbackMime) {
+  const base = String(rawMime || fallbackMime || 'application/octet-stream').split(';')[0].trim().toLowerCase();
+  return base || 'application/octet-stream';
+}
+
+function validateAndDecodeUpload(req, opts) {
+  const o = opts || {};
+  const mime = normalizeMimeType(req && req.mimeType, o.defaultMime || 'application/octet-stream');
+  const allowMap = o.ocrOnly ? ALLOWED_OCR_MIMES : ALLOWED_UPLOAD_MIMES;
+  if (!allowMap[mime]) {
+    return { ok: false, code: 'INVALID_MIME', error: 'Loại tệp không được phép tải lên: ' + mime };
+  }
+  const b64 = String((req && req.base64) || '');
+  if (!b64) {
+    return { ok: false, code: 'EMPTY_UPLOAD', error: 'Thiếu dữ liệu tệp (base64).' };
+  }
+  if (b64.length > MAX_UPLOAD_B64_LEN) {
+    return { ok: false, code: 'FILE_TOO_LARGE', error: 'Tệp vượt quá giới hạn tối đa 20 MB.' };
+  }
+  let bytes;
+  try {
+    bytes = Utilities.base64Decode(b64);
+  } catch (_) {
+    return { ok: false, code: 'INVALID_BASE64', error: 'Dữ liệu base64 không hợp lệ.' };
+  }
+  if (bytes.length > MAX_UPLOAD_BYTES) {
+    return { ok: false, code: 'FILE_TOO_LARGE', error: 'Tệp vượt quá giới hạn tối đa 20 MB.' };
+  }
+  return {
+    ok: true,
+    fileName: sanitizeUploadFileName(req && req.fileName, o.defaultName || ('File_' + Date.now())),
+    mimeType: mime,
+    bytes: bytes
+  };
+}
+
+function maybeWarnDefaultPin(dirs, actorLabel, actorId) {
+  if (!timingSafeEq(SECRET_PIN, 'CHKN2026')) return;
+  try {
+    const cache = CacheService.getScriptCache();
+    const flagKey = 'CHKN_WARN_DEFAULT_PIN_LOGGED';
+    if (cache.get(flagKey)) return;
+    cache.put(flagKey, '1', 86400);
+    if (typeof console !== 'undefined' && console.warn) {
+      console.warn('[CHKN_Drive_Bridge] CẢNH BÁO BẢO MẬT: SECRET_PIN vẫn đang để mặc định "CHKN2026"! Hãy đổi mã PIN riêng ngay.');
+    }
+    if (dirs && dirs.sync) {
+      appendAuditLog(dirs, 'security_warning', 'CẢNH BÁO: SECRET_PIN đang để mặc định "CHKN2026" — hãy đổi ngay trong CHKN_Drive_Bridge.gs!', actorLabel || 'Hệ thống', actorId || 'system');
+    }
+  } catch (_) {}
+}
+
 function jsonOut(obj) {
   return ContentService
     .createTextOutput(JSON.stringify(obj))
@@ -111,39 +256,57 @@ function saveRegisteredDevices(list) {
   PropertiesService.getScriptProperties().setProperty(DEVICES_PROP_KEY, JSON.stringify((list || []).slice(0, 40)));
 }
 
+function getAuthRateScope(bucket) {
+  if (bucket === 'token') return '_TOKEN';
+  if (bucket === 'pairing') return '_PAIRING';
+  return '_PIN';
+}
+
 function recordAuthFailure(bucket) {
-  const scope = bucket === 'token' ? '_TOKEN' : '_PIN';
-  const cache = CacheService.getScriptCache();
-  const failKey = RATE_FAIL_CACHE_KEY + scope;
-  const lockKey = RATE_LOCK_CACHE_KEY + scope;
-  const cur = Number(cache.get(failKey) || '0') + 1;
-  cache.put(failKey, String(cur), 900);
-  if (cur >= 5) {
-    const lockUntil = Date.now() + 15 * 60 * 1000;
-    cache.put(lockKey, String(lockUntil), 900);
-  }
-  return cur;
+  const scope = getAuthRateScope(bucket);
+  const run = function() {
+    const cache = CacheService.getScriptCache();
+    const failKey = RATE_FAIL_CACHE_KEY + scope;
+    const lockKey = RATE_LOCK_CACHE_KEY + scope;
+    const cur = Number(cache.get(failKey) || '0') + 1;
+    cache.put(failKey, String(cur), 900);
+    if (cur >= 5) {
+      const lockUntil = Date.now() + 15 * 60 * 1000;
+      cache.put(lockKey, String(lockUntil), 900);
+    }
+    return cur;
+  };
+  const res = withScriptLock(3000, run);
+  return res.locked ? res.value : run();
 }
 
 function clearAuthFailures(bucket) {
-  const scope = bucket === 'token' ? '_TOKEN' : '_PIN';
-  const cache = CacheService.getScriptCache();
-  cache.remove(RATE_FAIL_CACHE_KEY + scope);
-  cache.remove(RATE_LOCK_CACHE_KEY + scope);
+  const scope = getAuthRateScope(bucket);
+  const run = function() {
+    const cache = CacheService.getScriptCache();
+    cache.remove(RATE_FAIL_CACHE_KEY + scope);
+    cache.remove(RATE_LOCK_CACHE_KEY + scope);
+  };
+  const res = withScriptLock(2000, run);
+  if (!res.locked) run();
 }
 
 function checkRateLimitLocked(bucket) {
-  const scope = bucket === 'token' ? '_TOKEN' : '_PIN';
-  const cache = CacheService.getScriptCache();
-  const until = Number(cache.get(RATE_LOCK_CACHE_KEY + scope) || '0');
-  if (until && Date.now() < until) {
-    const waitMin = Math.max(1, Math.ceil((until - Date.now()) / 60000));
-    return {
-      locked: true,
-      error: 'Nhập sai mã bảo mật quá 5 lần. Cầu nối tạm khóa ' + waitMin + ' phút để chống dò mật khẩu.'
-    };
-  }
-  return { locked: false };
+  const scope = getAuthRateScope(bucket);
+  const readFn = function() {
+    const cache = CacheService.getScriptCache();
+    const until = Number(cache.get(RATE_LOCK_CACHE_KEY + scope) || '0');
+    if (until && Date.now() < until) {
+      const waitMin = Math.max(1, Math.ceil((until - Date.now()) / 60000));
+      return {
+        locked: true,
+        error: 'Nhập sai mã bảo mật quá 5 lần. Cầu nối tạm khóa ' + waitMin + ' phút để chống dò mật khẩu.'
+      };
+    }
+    return { locked: false };
+  };
+  const res = withScriptLock(1500, readFn);
+  return res.locked ? res.value : readFn();
 }
 
 function authenticateRequest(req) {
@@ -154,7 +317,12 @@ function authenticateRequest(req) {
 
     const h = sha256Hex(token);
     const devices = loadRegisteredDevices();
-    const hit = devices.find(function(d) { return d.tokenHash === h; });
+    let hit = null;
+    for (let i = 0; i < devices.length; i++) {
+      if (devices[i] && timingSafeEq(devices[i].tokenHash, h)) {
+        hit = devices[i];
+      }
+    }
     if (hit) {
       if (hit.revoked) {
         return {
@@ -168,27 +336,29 @@ function authenticateRequest(req) {
       const nextLabel = req.deviceLabel ? String(req.deviceLabel).slice(0, 80) : hit.deviceLabel;
       const needUpdate = !prevSeenMs || (nowMs - prevSeenMs) >= DEVICE_LAST_SEEN_MIN_GAP_MS || nextLabel !== hit.deviceLabel;
       if (needUpdate) {
-        const lock = LockService.getScriptLock();
-        if (lock.tryLock(2000)) {
-          try {
-            const freshList = loadRegisteredDevices();
-            const freshHit = freshList.find(function(d) { return d.tokenHash === h; });
-            if (freshHit) {
-              if (freshHit.revoked) {
-                return {
-                  ok: false,
-                  code: 'DEVICE_REVOKED',
-                  error: 'Thiết bị "' + (freshHit.deviceLabel || freshHit.deviceId) + '" đã bị thu hồi quyền truy cập từ xa.'
-                };
-              }
-              freshHit.lastSeenAt = new Date(nowMs).toISOString();
-              if (nextLabel) freshHit.deviceLabel = nextLabel;
-              saveRegisteredDevices(freshList);
+        const lockRes = withScriptLock(5000, function() {
+          const freshList = loadRegisteredDevices();
+          let freshHit = null;
+          for (let j = 0; j < freshList.length; j++) {
+            if (freshList[j] && timingSafeEq(freshList[j].tokenHash, h)) {
+              freshHit = freshList[j];
             }
-          } finally {
-            try { lock.releaseLock(); } catch (_) {}
           }
-        }
+          if (freshHit) {
+            if (freshHit.revoked) {
+              return {
+                ok: false,
+                code: 'DEVICE_REVOKED',
+                error: 'Thiết bị "' + (freshHit.deviceLabel || freshHit.deviceId) + '" đã bị thu hồi quyền truy cập từ xa.'
+              };
+            }
+            freshHit.lastSeenAt = new Date(nowMs).toISOString();
+            if (nextLabel) freshHit.deviceLabel = nextLabel;
+            saveRegisteredDevices(freshList);
+          }
+          return null;
+        });
+        if (lockRes.locked && lockRes.value) return lockRes.value;
       }
       clearAuthFailures('token');
       return { ok: true, authType: 'token', device: hit };
@@ -200,7 +370,7 @@ function authenticateRequest(req) {
   const rlPin = checkRateLimitLocked('pin');
   if (rlPin.locked) return { ok: false, code: 'RATE_LIMITED', error: rlPin.error };
 
-  if (req.pin && String(req.pin) === String(SECRET_PIN)) {
+  if (req.pin && timingSafeEq(String(req.pin), String(SECRET_PIN))) {
     clearAuthFailures('pin');
     return { ok: true, authType: 'pin', device: null };
   }
@@ -210,13 +380,13 @@ function authenticateRequest(req) {
 }
 
 function issueDeviceToken(deviceId, deviceLabel) {
-  const rawToken = 'chkndev_' + Utilities.getUuid().replace(/-/g, '') + '_' + sha256Hex(String(Date.now()) + Math.random()).slice(0, 16);
-  const devices = loadRegisteredDevices();
+  const entropy = Utilities.getUuid() + '|' + Utilities.getUuid() + '|' + String(Date.now());
+  const rawToken = 'chkndev_' + Utilities.getUuid().replace(/-/g, '') + '_' + sha256Hex(entropy).slice(0, 16);
   const cleanId = String(deviceId || ('dev_' + Date.now().toString(36))).slice(0, 64);
   const cleanLabel = String(deviceLabel || 'Thiết bị CHKN').slice(0, 80);
   const nowIso = new Date().toISOString();
   const entry = {
-    id: 'd_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+    id: 'd_' + Date.now().toString(36) + '_' + sha256Hex(Utilities.getUuid()).slice(0, 6),
     deviceId: cleanId,
     deviceLabel: cleanLabel,
     tokenHash: sha256Hex(rawToken),
@@ -224,10 +394,17 @@ function issueDeviceToken(deviceId, deviceLabel) {
     lastSeenAt: nowIso,
     revoked: false
   };
-  // Nếu cùng deviceId đăng ký lại thì thay thế bản cũ chưa bị thu hồi
-  const filtered = devices.filter(function(d) { return d.deviceId !== cleanId; });
-  filtered.unshift(entry);
-  saveRegisteredDevices(filtered);
+  const lockRes = withScriptLock(5000, function() {
+    const devices = loadRegisteredDevices();
+    // Nếu cùng deviceId đăng ký lại thì thay thế bản cũ
+    const filtered = devices.filter(function(d) { return d.deviceId !== cleanId; });
+    filtered.unshift(entry);
+    saveRegisteredDevices(filtered);
+    return true;
+  });
+  if (!lockRes.locked) {
+    throw new Error('Hệ thống đang bận cập nhật danh sách thiết bị, vui lòng thử lại sau vài giây.');
+  }
   return {
     deviceToken: rawToken,
     device: { id: entry.id, deviceId: entry.deviceId, deviceLabel: entry.deviceLabel, createdAt: entry.createdAt, lastSeenAt: entry.lastSeenAt, revoked: false }
@@ -236,16 +413,18 @@ function issueDeviceToken(deviceId, deviceLabel) {
 
 function appendAuditLog(dirs, action, detail, deviceLabel, deviceId) {
   try {
-    const logObj = readJsonFile(dirs.sync, AUDIT_LOG_FILENAME, { items: [] });
-    const items = Array.isArray(logObj.items) ? logObj.items : [];
-    items.unshift({
-      ts: new Date().toISOString(),
-      action: String(action || ''),
-      detail: String(detail || '').slice(0, 180),
-      deviceLabel: String(deviceLabel || 'Không rõ').slice(0, 80),
-      deviceId: String(deviceId || '').slice(0, 64)
+    withScriptLock(3000, function() {
+      const logObj = readJsonFile(dirs.sync, AUDIT_LOG_FILENAME, { items: [] });
+      const items = Array.isArray(logObj.items) ? logObj.items : [];
+      items.unshift({
+        ts: new Date().toISOString(),
+        action: String(action || ''),
+        detail: String(detail || '').slice(0, 180),
+        deviceLabel: String(deviceLabel || 'Không rõ').slice(0, 80),
+        deviceId: String(deviceId || '').slice(0, 64)
+      });
+      writeTextFileInPlace(dirs.sync, AUDIT_LOG_FILENAME, JSON.stringify({ updatedAt: new Date().toISOString(), items: items.slice(0, 200) }));
     });
-    writeTextFileInPlace(dirs.sync, AUDIT_LOG_FILENAME, JSON.stringify({ updatedAt: new Date().toISOString(), items: items.slice(0, 200) }));
   } catch (_) {}
 }
 
@@ -260,7 +439,7 @@ function pruneOldBackups(backupFolder) {
       const nm = f.getName();
       if (/^Backup_CHKN_Monthly_\d{4}-\d{2}\.json$/i.test(nm)) {
         monthly.push({ f: f, ts: f.getLastUpdated().getTime() });
-      } else if (/^Backup_CHKN_\d{4}-\d{2}-\d{2}\.json$/i.test(nm)) {
+      } else if (/^Backup_CHKN_\d{4}-\d{2}-\d{2}(?:_\d{4})?\.json$/i.test(nm)) {
         daily.push({ f: f, ts: f.getLastUpdated().getTime() });
       }
     }
@@ -318,6 +497,7 @@ function isFileInsideFolderTree(file, allowedFolderIds) {
       const cur = queue.shift();
       const f = cur.folder;
       if (!f || typeof f.getId !== 'function') continue;
+      if (typeof f.isTrashed === 'function' && f.isTrashed()) continue;
       const fid = String(f.getId());
       if (allowedSet[fid]) return true;
       if (visited[fid] || cur.depth >= 6) continue;
@@ -587,27 +767,34 @@ function extractDocTextWithPageMarkers(docId) {
 function scanInboxTrigger(forceRescan) {
   const isForce = forceRescan === true;
   const dirs = ensureStructure();
-  const queue = readJsonFile(dirs.sync, INBOX_QUEUE_FILENAME, { updatedAt: '', items: {} });
-  if (!queue.items || typeof queue.items !== 'object') queue.items = {};
-
-  const activeIds = {};
+  const activeFiles = [];
   const it = dirs.inbox.getFiles();
-  let changed = false;
-
   while (it.hasNext()) {
     const f = it.next();
     if (f.isTrashed()) continue;
+    activeFiles.push(f);
+  }
+
+  // Đọc queue hiện tại để biết file nào cần OCR trước (tránh giữ LockService lâu trong khi chạy Drive OCR)
+  const snapshotQueue = readJsonFile(dirs.sync, INBOX_QUEUE_FILENAME, { updatedAt: '', items: {} });
+  const snapItems = (snapshotQueue && snapshotQueue.items && typeof snapshotQueue.items === 'object') ? snapshotQueue.items : {};
+  const activeIds = {};
+  const scannedUpdates = {};
+  let hasNewOcr = false;
+
+  for (let i = 0; i < activeFiles.length; i++) {
+    const f = activeFiles[i];
     const fid = f.getId();
     const lastUpd = f.getLastUpdated().toISOString();
     activeIds[fid] = true;
 
-    const existing = queue.items[fid];
+    const existing = snapItems[fid];
     if (!isForce && existing && existing.lastUpdated === lastUpd && existing.status !== 'error') {
       continue;
     }
 
     const ocrRes = extractTextWithDriveOcr(f);
-    queue.items[fid] = {
+    scannedUpdates[fid] = {
       id: fid,
       name: f.getName(),
       mimeType: f.getMimeType(),
@@ -621,23 +808,35 @@ function scanInboxTrigger(forceRescan) {
       needsClientParse: !ocrRes.ok,
       status: 'pending'
     };
-    changed = true;
+    hasNewOcr = true;
   }
 
-  // Loại bỏ các file đã bị người dùng di chuyển/xóa khỏi hộp thư
-  Object.keys(queue.items).forEach(function(fid) {
-    if (!activeIds[fid]) {
-      delete queue.items[fid];
-      changed = true;
+  let finalQueue = snapshotQueue;
+  withScriptLock(5000, function() {
+    const queue = readJsonFile(dirs.sync, INBOX_QUEUE_FILENAME, { updatedAt: '', items: {} });
+    if (!queue.items || typeof queue.items !== 'object') queue.items = {};
+    let changed = hasNewOcr;
+
+    Object.keys(scannedUpdates).forEach(function(fid) {
+      queue.items[fid] = scannedUpdates[fid];
+    });
+
+    // Loại bỏ các file đã bị người dùng di chuyển/xóa khỏi hộp thư
+    Object.keys(queue.items).forEach(function(fid) {
+      if (!activeIds[fid]) {
+        delete queue.items[fid];
+        changed = true;
+      }
+    });
+
+    if (changed || !findFileInFolder(dirs.sync, INBOX_QUEUE_FILENAME)) {
+      queue.updatedAt = new Date().toISOString();
+      writeTextFileInPlace(dirs.sync, INBOX_QUEUE_FILENAME, JSON.stringify(queue, null, 2));
     }
+    finalQueue = queue;
   });
 
-  if (changed || !findFileInFolder(dirs.sync, INBOX_QUEUE_FILENAME)) {
-    queue.updatedAt = new Date().toISOString();
-    writeTextFileInPlace(dirs.sync, INBOX_QUEUE_FILENAME, JSON.stringify(queue, null, 2));
-  }
-
-  return queue;
+  return finalQueue;
 }
 
 function handlePingAction() {
@@ -675,9 +874,11 @@ function doGet(e) {
         });
       }
       if (p.deviceToken) {
-        const auth = authenticateRequest({ deviceToken: p.deviceToken });
-        if (!auth.ok) return jsonOut(auth);
-        return handlePingAction();
+        return jsonOut({
+          ok: false,
+          code: 'TOKEN_IN_QUERY_DISALLOWED',
+          error: 'Vì lý do bảo mật, không truyền deviceToken qua đường dẫn URL GET. Hãy dùng yêu cầu POST từ ứng dụng CHKN.'
+        });
       }
     }
     return jsonOut({
@@ -696,23 +897,33 @@ function doPost(e) {
     const rawBody = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
     const req = JSON.parse(rawBody);
     const action = String(req.action || 'ping');
-    const dirs = ensureStructure();
 
     // Đổi mã ghép nối 1 lần (hết hạn 5 phút) lấy deviceToken riêng cho thiết bị mới (không cần gửi PIN)
+    // Xác thực & tiêu thụ mã trong LockService trước khi gọi ensureStructure() để chống TOCTOU và DoS ẩn danh.
     if (action === 'redeemPairingCode') {
-      const rl = checkRateLimitLocked('pin');
+      const rl = checkRateLimitLocked('pairing');
       if (rl.locked) return jsonOut({ ok: false, code: 'RATE_LIMITED', error: rl.error });
       const code = String(req.pairingCode || '').trim().toUpperCase();
-      const cache = CacheService.getScriptCache();
       const cacheKey = 'CHKN_PAIR_' + code;
-      const saved = code ? cache.get(cacheKey) : null;
-      if (!saved) {
-        recordAuthFailure('pin');
-        return jsonOut({ ok: false, code: 'INVALID_PAIRING_CODE', error: 'Mã ghép nối không đúng hoặc đã hết hạn (chỉ có hiệu lực 5 phút).' });
+      const redeemLock = withScriptLock(5000, function() {
+        const cache = CacheService.getScriptCache();
+        const saved = code ? cache.get(cacheKey) : null;
+        if (!saved) {
+          recordAuthFailure('pairing');
+          return { ok: false, code: 'INVALID_PAIRING_CODE', error: 'Mã ghép nối không đúng hoặc đã hết hạn (chỉ có hiệu lực 5 phút).' };
+        }
+        cache.remove(cacheKey);
+        clearAuthFailures('pairing');
+        return { ok: true, issued: issueDeviceToken(req.deviceId, req.deviceLabel) };
+      });
+      if (!redeemLock.locked) {
+        return jsonOut({ ok: false, code: 'LOCK_BUSY', error: 'Hệ thống đang bận xác thực mã ghép nối, vui lòng thử lại sau giây lát.' });
       }
-      cache.remove(cacheKey);
-      clearAuthFailures('pin');
-      const issued = issueDeviceToken(req.deviceId, req.deviceLabel);
+      if (!redeemLock.value || !redeemLock.value.ok) {
+        return jsonOut(redeemLock.value || { ok: false, code: 'INVALID_PAIRING_CODE', error: 'Mã ghép nối không hợp lệ.' });
+      }
+      const issued = redeemLock.value.issued;
+      const dirs = ensureStructure();
       appendAuditLog(dirs, 'pair_device', 'Ghép nối thiết bị mới qua mã 1 lần', issued.device.deviceLabel, issued.device.deviceId);
       return jsonOut({
         ok: true,
@@ -726,6 +937,8 @@ function doPost(e) {
     if (!auth.ok) return jsonOut(auth);
     const actorLabel = (auth.device && auth.device.deviceLabel) || req.deviceLabel || 'Thiết bị CHKN';
     const actorId = (auth.device && auth.device.deviceId) || req.deviceId || '';
+    const dirs = ensureStructure();
+    maybeWarnDefaultPin(dirs, actorLabel, actorId);
 
     if (action === 'ping') {
       const coreFile = findFileInFolder(dirs.sync, CORE_FILENAME);
@@ -781,25 +994,41 @@ function doPost(e) {
     if (action === 'revokeDevice') {
       const targetId = String(req.targetDeviceId || req.targetId || '').trim();
       if (!targetId) return jsonOut({ ok: false, error: 'Thiếu mã thiết bị cần thu hồi.' });
-      const devices = loadRegisteredDevices();
-      let found = null;
-      devices.forEach(function(d) {
-        if (d.deviceId === targetId || d.id === targetId) {
-          d.revoked = true;
-          d.revokedAt = new Date().toISOString();
-          found = d;
-        }
+      const lockRes = withScriptLock(5000, function() {
+        const devices = loadRegisteredDevices();
+        let found = null;
+        devices.forEach(function(d) {
+          if (d.deviceId === targetId || d.id === targetId) {
+            d.revoked = true;
+            d.revokedAt = new Date().toISOString();
+            found = d;
+          }
+        });
+        if (!found) return null;
+        saveRegisteredDevices(devices);
+        return found;
       });
+      if (!lockRes.locked) {
+        return jsonOut({ ok: false, code: 'LOCK_BUSY', error: 'Hệ thống đang bận cập nhật thiết bị, vui lòng thử lại sau giây lát.' });
+      }
+      const found = lockRes.value;
       if (!found) return jsonOut({ ok: false, error: 'Không tìm thấy thiết bị trong danh sách.' });
-      saveRegisteredDevices(devices);
       appendAuditLog(dirs, 'revoke_device', 'Thu hồi quyền truy cập của: ' + (found.deviceLabel || found.deviceId), actorLabel, actorId);
       return jsonOut({ ok: true, bridgeVersion: BRIDGE_VERSION, revokedDevice: found.deviceLabel || found.deviceId });
     }
 
     if (action === 'createPairingCode') {
       const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const digest = Utilities.computeDigest(
+        Utilities.DigestAlgorithm.SHA_256,
+        Utilities.getUuid() + '|' + Utilities.getUuid() + '|' + String(Date.now()) + '|' + actorId,
+        Utilities.Charset.UTF_8
+      );
       let code = '';
-      for (let i = 0; i < 6; i++) code += chars.charAt(Math.floor(Math.random() * chars.length));
+      for (let i = 0; i < 6; i++) {
+        const b = digest[i] < 0 ? digest[i] + 256 : digest[i];
+        code += chars.charAt(b % chars.length);
+      }
       CacheService.getScriptCache().put('CHKN_PAIR_' + code, JSON.stringify({ createdBy: actorLabel, ts: Date.now() }), 300);
       appendAuditLog(dirs, 'create_pairing', 'Tạo mã ghép nối thiết bị mới (hiệu lực 5 phút)', actorLabel, actorId);
       return jsonOut({ ok: true, bridgeVersion: BRIDGE_VERSION, code: code, expiresInSec: 300 });
@@ -849,6 +1078,7 @@ function doPost(e) {
       if (!gotLock) {
         return jsonOut({ ok: false, code: 'LOCK_BUSY', error: 'Drive đang xử lý đồng bộ từ thiết bị khác, vui lòng thử lại sau vài giây.' });
       }
+      __chknScriptLockDepth++;
       try {
         const curFile = findFileInFolder(dirs.sync, CORE_FILENAME);
         const curRaw = curFile ? curFile.getBlob().getDataAsString('UTF-8') : '';
@@ -921,6 +1151,7 @@ function doPost(e) {
           backupName: backupName
         });
       } finally {
+        __chknScriptLockDepth = Math.max(0, __chknScriptLockDepth - 1);
         try { lock.releaseLock(); } catch (_) {}
       }
     }
@@ -936,6 +1167,7 @@ function doPost(e) {
       if (!gotLock) {
         return jsonOut({ ok: false, code: 'LOCK_BUSY', error: 'Drive đang xử lý đồng bộ ảnh thẻ từ thiết bị khác.' });
       }
+      __chknScriptLockDepth++;
       try {
         const payload = req.payload || {};
         const nowIso = new Date().toISOString();
@@ -948,6 +1180,7 @@ function doPost(e) {
         const meta = extractEnvelopeMeta(payload);
         return jsonOut({ ok: true, bridgeVersion: BRIDGE_VERSION, updatedAt: nowIso, mediaHash: meta.mediaHash || '', fileUrl: file.getUrl() });
       } finally {
+        __chknScriptLockDepth = Math.max(0, __chknScriptLockDepth - 1);
         try { lock.releaseLock(); } catch (_) {}
       }
     }
@@ -963,6 +1196,7 @@ function doPost(e) {
       if (!gotLock) {
         return jsonOut({ ok: false, code: 'LOCK_BUSY', error: 'Drive đang xử lý đồng bộ biểu mẫu đơn vị từ thiết bị khác.' });
       }
+      __chknScriptLockDepth++;
       try {
         const payload = req.payload || {};
         const nowIso = new Date().toISOString();
@@ -976,6 +1210,7 @@ function doPost(e) {
         appendAuditLog(dirs, 'push_template', 'Đồng bộ biểu mẫu đơn vị: ' + (meta.templateName || 'Trống'), actorLabel, actorId);
         return jsonOut({ ok: true, bridgeVersion: BRIDGE_VERSION, updatedAt: nowIso, templateHash: meta.templateHash || '', fileUrl: file.getUrl() });
       } finally {
+        __chknScriptLockDepth = Math.max(0, __chknScriptLockDepth - 1);
         try { lock.releaseLock(); } catch (_) {}
       }
     }
@@ -1016,15 +1251,17 @@ function doPost(e) {
     }
 
     if (action === 'uploadExport') {
+      const up = validateAndDecodeUpload(req, {
+        defaultName: 'Export_CHKN_' + Date.now() + '.xlsx',
+        defaultMime: 'application/octet-stream'
+      });
+      if (!up.ok) return jsonOut(up);
       const targetKey = req.folderKey === 'hrExport' ? 'hrExport' : 'schedExport';
       const folder = dirs[targetKey];
-      const fileName = String(req.fileName || ('Export_CHKN_' + Date.now() + '.xlsx'));
-      const mimeType = String(req.mimeType || 'application/octet-stream');
-      const bytes = Utilities.base64Decode(String(req.base64 || ''));
-      const blob = Utilities.newBlob(bytes, mimeType, fileName);
+      const blob = Utilities.newBlob(up.bytes, up.mimeType, up.fileName);
 
       // Nếu trùng tên trong cùng thư mục xuất, tạo bản cập nhật mới hoặc ghi đè gọn gàng
-      const existing = findFileInFolder(folder, fileName);
+      const existing = findFileInFolder(folder, up.fileName);
       if (existing) existing.setTrashed(true);
       const created = folder.createFile(blob);
       return jsonOut({
@@ -1125,10 +1362,12 @@ function doPost(e) {
     }
 
     if (action === 'uploadToInbox') {
-      const fileName = String(req.fileName || ('QuyetDinh_' + Date.now() + '.pdf'));
-      const mimeType = String(req.mimeType || 'application/pdf');
-      const bytes = Utilities.base64Decode(String(req.base64 || ''));
-      const blob = Utilities.newBlob(bytes, mimeType, fileName);
+      const up = validateAndDecodeUpload(req, {
+        defaultName: 'QuyetDinh_' + Date.now() + '.pdf',
+        defaultMime: 'application/pdf'
+      });
+      if (!up.ok) return jsonOut(up);
+      const blob = Utilities.newBlob(up.bytes, up.mimeType, up.fileName);
       const created = dirs.inbox.createFile(blob);
       // OCR 1 lần duy nhất cho tệp vừa tạo (tránh gọi Google Drive OCR 2 lần cho cùng ảnh/PDF)
       let ocrRes = { ok: false, text: '', tables: [], method: 'fallback_client' };
@@ -1151,11 +1390,13 @@ function doPost(e) {
         status: 'pending'
       };
       try {
-        const queue = readJsonFile(dirs.sync, INBOX_QUEUE_FILENAME, { updatedAt: '', items: {} });
-        if (!queue.items || typeof queue.items !== 'object') queue.items = {};
-        queue.items[fid] = item;
-        queue.updatedAt = new Date().toISOString();
-        writeTextFileInPlace(dirs.sync, INBOX_QUEUE_FILENAME, JSON.stringify(queue, null, 2));
+        withScriptLock(5000, function() {
+          const queue = readJsonFile(dirs.sync, INBOX_QUEUE_FILENAME, { updatedAt: '', items: {} });
+          if (!queue.items || typeof queue.items !== 'object') queue.items = {};
+          queue.items[fid] = item;
+          queue.updatedAt = new Date().toISOString();
+          writeTextFileInPlace(dirs.sync, INBOX_QUEUE_FILENAME, JSON.stringify(queue, null, 2));
+        });
       } catch (_) {}
       const tables = (req.includeTables !== false && ocrRes && Array.isArray(ocrRes.tables)) ? ocrRes.tables : [];
       return jsonOut({
@@ -1171,10 +1412,13 @@ function doPost(e) {
 
     // OCR nhanh 1 ảnh trang chụp từ PDF rồi xóa ngay file tạm (không làm rác Hộp thư Drive)
     if (action === 'ocrImageTemp') {
-      const fileName = String(req.fileName || ('__CHKN_PAGE_' + Date.now() + '.jpg'));
-      const mimeType = String(req.mimeType || 'image/jpeg');
-      const bytes = Utilities.base64Decode(String(req.base64 || ''));
-      const blob = Utilities.newBlob(bytes, mimeType, fileName);
+      const up = validateAndDecodeUpload(req, {
+        defaultName: '__CHKN_PAGE_' + Date.now() + '.jpg',
+        defaultMime: 'image/jpeg',
+        ocrOnly: true
+      });
+      if (!up.ok) return jsonOut(up);
+      const blob = Utilities.newBlob(up.bytes, up.mimeType, up.fileName);
       const tempFile = dirs.inbox.createFile(blob);
       let ocrRes = { ok: false, text: '', tables: [], method: 'fallback_client' };
       try {
@@ -1284,7 +1528,7 @@ function doPost(e) {
       let finalFile = null;
 
       if (req.fileId) {
-        const authFile = getAuthorizedFileById(String(req.fileId), [dirs.root]);
+        const authFile = getAuthorizedFileById(String(req.fileId), [dirs.inbox, dirs.inboxDone]);
         if (!authFile.ok) return jsonOut(authFile);
         const existingFile = authFile.file;
         try {
@@ -1297,10 +1541,12 @@ function doPost(e) {
         // Làm sạch khỏi hàng chờ Inbox để không báo lại là file mới
         try { scanInboxTrigger(false); } catch (_) {}
       } else if (req.base64) {
-        const fileName = String(req.fileName || ('TaiLieu_' + Date.now()));
-        const mimeType = String(req.mimeType || 'application/octet-stream');
-        const bytes = Utilities.base64Decode(String(req.base64));
-        const blob = Utilities.newBlob(bytes, mimeType, fileName);
+        const up = validateAndDecodeUpload(req, {
+          defaultName: 'TaiLieu_' + Date.now(),
+          defaultMime: 'application/octet-stream'
+        });
+        if (!up.ok) return jsonOut(up);
+        const blob = Utilities.newBlob(up.bytes, up.mimeType, up.fileName);
         finalFile = targetFolder.createFile(blob);
       } else {
         return jsonOut({ ok: false, error: 'Thiếu fileId hoặc base64 để phân loại lưu trữ.' });
@@ -1454,6 +1700,20 @@ function sendEmailBackupCore(dirs, reason, overrideRecipients, overrideIncludeMe
     serialized = JSON.stringify(bundle);
     blob = Utilities.newBlob(serialized, 'application/json', fileName);
     mediaSkippedReason = 'Ảnh thẻ 3×4 vượt quá giới hạn 16 MB nên bản email này chỉ đính kèm Dữ liệu lõi + Biểu mẫu Excel.';
+  }
+  if (blob.getBytes().length > MAX_EMAIL_BYTES && bundle.template) {
+    bundle.template = null;
+    serialized = JSON.stringify(bundle);
+    blob = Utilities.newBlob(serialized, 'application/json', fileName);
+    const tplNote = 'Biểu mẫu Excel vượt quá giới hạn 16 MB nên bản email này chỉ đính kèm Dữ liệu lõi.';
+    mediaSkippedReason = mediaSkippedReason ? (mediaSkippedReason + ' ' + tplNote) : tplNote;
+  }
+  if (blob.getBytes().length > MAX_EMAIL_BYTES) {
+    return {
+      ok: false,
+      code: 'EMAIL_TOO_LARGE',
+      error: 'Bản sao lưu dữ liệu lõi vượt quá giới hạn 16 MB của Gmail (sau khi đã lược bỏ ảnh thẻ & biểu mẫu). Vui lòng tải gói .chknbackup trực tiếp từ Tab 9.'
+    };
   }
 
   const sizeKB = Math.max(1, Math.round(blob.getBytes().length / 1024));

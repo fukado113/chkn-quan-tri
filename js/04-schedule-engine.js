@@ -105,7 +105,11 @@ function getEffectiveShiftRoster(dayObj, shiftIdx){
   }
   const presentMain = mainMembers.filter(p => !absentMap.has(p.id));
   const staffMap = new Map(state.staff.map(p => [p.id, p]));
-  const activeSubs = (sh.subs || []).filter(s => s.rPid && staffMap.has(s.rPid));
+  const activeSubs = (sh.subs || []).filter(s => {
+    if (!s.rPid) return false;
+    const rp = staffMap.get(s.rPid);
+    return rp && (dayObj.locked || rp.active !== false);
+  });
   const subPersons = sortStaffByRank(activeSubs.map(s => staffMap.get(s.rPid)));
   // Người tăng cường luôn trực đúng Trạm (Trạm 1 / Trạm 2) của người vắng mà họ thay thế
   const subStationMap = new Map();
@@ -293,8 +297,8 @@ function generateSchedule(silent){
   });
 
   // Cộng trước tải tăng cường của những ngày ĐÃ KHÓA trước startDn (nếu có)
-  Object.values(state.schedDays).filter(d => d.locked && d.iso < cfg.schedStart).sort((a, b) => a.iso.localeCompare(b.iso)).forEach(d => {
-    d.shifts.forEach(sh => (sh.subs || []).forEach(s => {
+  Object.values(state.schedDays).filter(d => d && d.locked && d.iso < cfg.schedStart).sort((a, b) => a.iso.localeCompare(b.iso)).forEach(d => {
+    (d.shifts || []).forEach(sh => (sh.subs || []).forEach(s => {
       if (s.rPid){ load[s.rPid] = (load[s.rPid] || 0) + 1; lastSubDate[s.rPid] = d.iso; }
     }));
   });
@@ -382,10 +386,13 @@ function collectScheduleStatsAndWarnings(){
     for (let sIdx = 0; sIdx <= 1; sIdx++){
       const sh = d.shifts[sIdx];
       const eff = getEffectiveShiftRoster(d, sIdx);
+      const seenRPids = new Set();
       for (const s of sh.subs || []){
         const aPerson = s.aPid ? staffMap.get(s.aPid) : null;
         const rPerson = s.rPid ? staffMap.get(s.rPid) : null;
         if (rPerson){
+          if (seenRPids.has(rPerson.id)) continue;
+          seenRPids.add(rPerson.id);
           totalSubs++;
           evByPid.get(rPerson.id)?.push({
             d: d.iso, ca: sh.name,

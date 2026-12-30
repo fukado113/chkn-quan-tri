@@ -44,47 +44,32 @@ function loadAutoIntakeLogs() {
 
 const AUTO_INTAKE_MEM_DELTAS = new Map();
 
+function cleanupDroppedUndoDeltas(droppedEntries) {
+  for (const e of (droppedEntries || [])) {
+    const refKey = e && e.delta && e.delta._idbRef ? String(e.delta._idbRef) : '';
+    if (refKey) {
+      AUTO_INTAKE_MEM_DELTAS.delete(refKey);
+      if (typeof deleteUndoBlob === 'function') {
+        deleteUndoBlob(refKey).catch(() => {});
+      }
+    }
+  }
+}
+
 function saveAutoIntakeLogs(list) {
   if (typeof localStorage === 'undefined') return;
   const src = Array.isArray(list) ? list : [];
   for (const cap of [40, 20, 10, 5, 1]) {
     try {
-      localStorage.setItem(AUTO_INTAKE_LOG_KEY, JSON.stringify(src.slice(0, cap)));
+      const kept = src.slice(0, cap);
+      localStorage.setItem(AUTO_INTAKE_LOG_KEY, JSON.stringify(kept));
+      if (src.length > cap) cleanupDroppedUndoDeltas(src.slice(cap));
       return;
     } catch (_) {}
   }
 }
 
-function recordAutoIntakeLog(entry) {
-  const id = entry.id || ('alog_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6));
-  let storedDelta = entry.delta || null;
-  if (storedDelta && typeof storedDelta === 'object') {
-    let rawLen = 0;
-    try { rawLen = JSON.stringify(storedDelta).length; } catch (_) { rawLen = 999999; }
-    const isHeavy = rawLen > 16384 || (storedDelta.domain === 'avatars' && storedDelta.prevAvatar);
-    if (isHeavy) {
-      const refKey = 'auto_log_delta:' + id;
-      AUTO_INTAKE_MEM_DELTAS.set(refKey, storedDelta);
-      if (typeof putUndoBlob === 'function') {
-        putUndoBlob(refKey, storedDelta).catch(() => {});
-      }
-      storedDelta = { _idbRef: refKey, domain: storedDelta.domain || '' };
-    }
-  }
-  const logObj = {
-    id,
-    timestamp: entry.timestamp || new Date().toISOString(),
-    fileName: String(entry.fileName || 'file'),
-    type: String(entry.type || ''),
-    confidence: Number(entry.confidence) || 90,
-    tabsUpdated: Array.isArray(entry.tabsUpdated) ? entry.tabsUpdated : [],
-    summary: String(entry.summary || ''),
-    warnings: Array.isArray(entry.warnings) ? entry.warnings : [],
-    fingerprint: String(entry.fingerprint || ''),
-    undone: false,
-    undoneAt: '',
-    delta: storedDelta
-  };
+function finalizeAutoIntakeLog(logObj) {
   const list = loadAutoIntakeLogs();
   list.unshift(logObj);
   saveAutoIntakeLogs(list);
@@ -100,6 +85,44 @@ function recordAutoIntakeLog(entry) {
   renderAutoIntakeLogUi();
   if (typeof renderDashActionStrip === 'function') renderDashActionStrip();
   return logObj;
+}
+
+function buildAutoIntakeLogPayload(entry, id, storedDelta) {
+  return {
+    id,
+    timestamp: entry.timestamp || new Date().toISOString(),
+    fileName: String(entry.fileName || 'file'),
+    type: String(entry.type || ''),
+    confidence: Number(entry.confidence) || 90,
+    tabsUpdated: Array.isArray(entry.tabsUpdated) ? entry.tabsUpdated : [],
+    summary: String(entry.summary || ''),
+    warnings: Array.isArray(entry.warnings) ? entry.warnings : [],
+    fingerprint: String(entry.fingerprint || ''),
+    undone: false,
+    undoneAt: '',
+    delta: storedDelta
+  };
+}
+
+function isHeavyAutoIntakeDelta(delta) {
+  if (!delta || typeof delta !== 'object') return false;
+  let rawLen = 0;
+  try { rawLen = JSON.stringify(delta).length; } catch (_) { rawLen = 999999; }
+  return rawLen > 16384 || (delta.domain === 'avatars' && !!delta.prevAvatar);
+}
+
+async function recordAutoIntakeLogAsync(entry) {
+  const id = entry.id || ('alog_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6));
+  let storedDelta = entry.delta || null;
+  if (isHeavyAutoIntakeDelta(storedDelta)) {
+    const refKey = 'auto_log_delta:' + id;
+    AUTO_INTAKE_MEM_DELTAS.set(refKey, storedDelta);
+    if (typeof putUndoBlob === 'function') {
+      try { await putUndoBlob(refKey, storedDelta); } catch (_) {}
+    }
+    storedDelta = { _idbRef: refKey, domain: storedDelta.domain || '' };
+  }
+  return finalizeAutoIntakeLog(buildAutoIntakeLogPayload(entry, id, storedDelta));
 }
 
 function uiParseAnyDateMs(val) {
@@ -136,9 +159,9 @@ function uiExtractDocDateMs(text) {
   if (vn) {
     return Date.UTC(Number(vn[3]), Number(vn[2]) - 1, Number(vn[1]));
   }
-  const dmy = /\b(\d{1,2})[\/.\-](\d{1,2})[\/.\-](20\d{2})\b/.exec(s);
-  if (dmy) {
-    return Date.UTC(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]));
+  const labeledDmy = /(?:ng[àa]y\s+(?:l[ậa]p|k[ýy]|c[ấa]p|ban\s*h[àa]nh|[đd][ăa]ng\s*k[ýy]|so[ạa]n|ch[ứu]ng\s*nh[ậa]n)|[đd][àa]\s*n[ẵa]ng\s*,\s*ng[àa]y)[^\d\n]{0,20}(\d{1,2})[\/.\-](\d{1,2})[\/.\-](20\d{2})\b/i.exec(s);
+  if (labeledDmy) {
+    return Date.UTC(Number(labeledDmy[3]), Number(labeledDmy[2]) - 1, Number(labeledDmy[1]));
   }
   return 0;
 }
@@ -270,7 +293,7 @@ async function tryAutoCommitIntakeItem(item) {
     const summaryTxt = slips.map(s => `${s.name} (${s.code}: ${s.from} → ${s.to})`).join(', ')
       + ` · +${addedLv} ngày phép${addedOt ? `, +${addedOt} lượt TC` : ''}`;
 
-    const logEntry = recordAutoIntakeLog({
+    const logEntry = await recordAutoIntakeLogAsync({
       fileName: item.name,
       type: 'leave_slip',
       confidence: item.confidence,
@@ -364,6 +387,7 @@ async function tryAutoCommitIntakeItem(item) {
     }
 
     const addedIds = [];
+    const addedWritten = {};
     const updatedBefore = [];
     let addedCnt = 0, updatedCnt = 0;
     const nowIso = new Date().toISOString();
@@ -402,9 +426,14 @@ async function tryAutoCommitIntakeItem(item) {
           changed = true;
         }
         if (changed) {
-          updatedBefore.push({ id: existing.id, snapshot: beforeSnap });
           existing.sourceFile = item.name;
           existing.updatedAt = nowIso;
+          updatedBefore.push({
+            id: existing.id,
+            snapshot: beforeSnap,
+            written: JSON.parse(JSON.stringify(existing)),
+            afterUpdatedAt: nowIso
+          });
           updatedCnt++;
         }
       } else if (typeof normalizeEquipItem === 'function') {
@@ -417,6 +446,7 @@ async function tryAutoCommitIntakeItem(item) {
         if (newObj) {
           equipItems.push(newObj);
           addedIds.push(newObj.id);
+          addedWritten[newObj.id] = JSON.parse(JSON.stringify(newObj));
           addedCnt++;
         }
       }
@@ -430,14 +460,14 @@ async function tryAutoCommitIntakeItem(item) {
       ? `Kho PT/TB: +${addedCnt} mới, ${updatedCnt} cập nhật (${mergePlans.slice(0, 3).map(p => (p.existing || p.cand).name).join(', ')})`
       : `Kho PT/TB đã có sẵn dữ liệu mới nhất (${mergePlans.length} mục khớp 100%)`;
 
-    const logEntry = recordAutoIntakeLog({
+    const logEntry = await recordAutoIntakeLogAsync({
       fileName: item.name,
       type: 'equipment',
       confidence: item.confidence,
       tabsUpdated: ['Tab 10 (Phương tiện & TB)', 'Tab 0 (Cảnh báo hạn)'],
       summary: summaryTxt,
       fingerprint: item.fingerprint,
-      delta: { domain: 'equipment', addedIds, updatedBefore }
+      delta: { domain: 'equipment', addedIds, addedWritten, updatedBefore }
     });
     return { autoCommitted: true, logEntry, summary: summaryTxt };
   }
@@ -502,7 +532,7 @@ async function tryAutoCommitIntakeItem(item) {
         if (!ov) {
           plan.stdToWrite[k] = nv;
         } else if (!eqVal(ov, nv, k)) {
-          if (immutableKeys.has(k) || !(docDateMs > 0 && docDateMs >= uiParseAnyDateMs(rec.updatedAt))) {
+          if (immutableKeys.has(k) || !(docDateMs > 0 && docDateMs > uiParseAnyDateMs(rec.updatedAt))) {
             return {
               autoCommitted: false,
               status: 'conflict',
@@ -520,7 +550,7 @@ async function tryAutoCommitIntakeItem(item) {
         if (!ov) {
           plan.extraToWrite[k] = nv;
         } else if (!eqVal(ov, nv, k)) {
-          if (!(docDateMs > 0 && docDateMs >= uiParseAnyDateMs(rec.updatedAt))) {
+          if (!(docDateMs > 0 && docDateMs > uiParseAnyDateMs(rec.updatedAt))) {
             return {
               autoCommitted: false,
               status: 'conflict',
@@ -543,13 +573,15 @@ async function tryAutoCommitIntakeItem(item) {
 
       const prevStd = {};
       const prevExtra = {};
-      for (const k of sKeys) { prevStd[k] = rec[k] ?? ''; rec[k] = stdToWrite[k]; }
+      const writtenStd = {};
+      const writtenExtra = {};
+      for (const k of sKeys) { prevStd[k] = rec[k] ?? ''; rec[k] = stdToWrite[k]; writtenStd[k] = stdToWrite[k]; }
       if (!rec.extraFields || typeof rec.extraFields !== 'object') rec.extraFields = {};
-      for (const k of eKeys) { prevExtra[k] = rec.extraFields[k] ?? null; rec.extraFields[k] = extraToWrite[k]; }
+      for (const k of eKeys) { prevExtra[k] = rec.extraFields[k] ?? null; rec.extraFields[k] = extraToWrite[k]; writtenExtra[k] = extraToWrite[k]; }
       const prevUpdatedAt = rec.updatedAt || '';
       rec.updatedAt = nowIso;
 
-      updatedBefore.push({ mnv: rec.mnv, prevStd, prevExtra, prevUpdatedAt });
+      updatedBefore.push({ mnv: rec.mnv, prevStd, prevExtra, writtenStd, writtenExtra, prevUpdatedAt, afterUpdatedAt: nowIso });
       touchedPeople++;
       touchedFields += sKeys.length + eKeys.length;
     }
@@ -564,7 +596,7 @@ async function tryAutoCommitIntakeItem(item) {
       ? `Hồ sơ A–Z: tự điền/cập nhật ${touchedFields} trường cho ${touchedPeople} nhân sự`
       : `Hồ sơ A–Z đã đầy đủ (${plansByMnv.size} nhân sự khớp 100%, không có trường thiếu)`;
 
-    const logEntry = recordAutoIntakeLog({
+    const logEntry = await recordAutoIntakeLogAsync({
       fileName: item.name,
       type: 'personal_info',
       confidence: item.confidence,
@@ -648,6 +680,34 @@ async function tryAutoCommitIntakeItem(item) {
     if (!signDate) {
       return { autoCommitted: false, status: 'missing_sign_date', pauseReason: '🟡 Chưa rõ ngày ký Quyết định — mở Tab 6 để bạn kiểm tra năm học' };
     }
+    const countMatchedSubjectsInText = rawTxt => {
+      const hayOrig = uiNorm(rawTxt || '');
+      if (!hayOrig || !Array.isArray(subjectCatalog)) return 0;
+      const candidates = subjectCatalog
+        .map(s => {
+          const core = uiNorm(String((s && (s.name || s.chuyenDe)) || '').replace(/\([^)]*\)/g, ' '));
+          return { stt: s && s.stt, core };
+        })
+        .filter(x => x.core && x.core.length >= 6)
+        .sort((a, b) => b.core.length - a.core.length);
+      let hay = hayOrig;
+      const hitStts = new Set();
+      for (const c of candidates) {
+        if (hay.includes(c.core)) {
+          hitStts.add(String(c.stt ?? c.core));
+          hay = hay.split(c.core).join(' ');
+        }
+      }
+      return hitStts.size;
+    };
+    const matchedSubCount = countMatchedSubjectsInText(`${detectedCourseName}\n${preCanCu}`);
+    if (matchedSubCount >= 2) {
+      return {
+        autoCommitted: false,
+        status: 'unknown_subject',
+        pauseReason: `🟡 Phát hiện ${matchedSubCount} chuyên đề trong cùng văn bản — chuyển sang Tab 6 để chọn đúng từng môn`
+      };
+    }
     const matchedSubject = matchSubjectSmart(detectedCourseName, preCanCu);
     if (!matchedSubject) {
       return {
@@ -697,8 +757,10 @@ async function tryAutoCommitIntakeItem(item) {
       if (row.tier > 2) {
         return { autoCommitted: false, status: 'fuzzy_staff', pauseReason: `🟡 Tên "${row.hoTen}" khớp gần đúng — dừng để duyệt tại Tab 6` };
       }
-      if (/\b(?:gi[áa]o\s*vi[êe]n|gi[ảa]ng\s*vi[êe]n|c[áa]n\s*b[ộo]\s*coi\s*thi)\b/i.test(row.rawLine)) {
-        return { autoCommitted: false, status: 'teacher_role', pauseReason: `🟡 "${row.hoTen}" ghi vai trò Giáo viên/Giảng viên — dừng để kiểm tra` };
+      const rowNorm = uiNorm(row.rawLine);
+      if (/\b(?:gi[áa]o\s*vi[êe]n|gi[ảa]ng\s*vi[êe]n|c[áa]n\s*b[ộo]\s*coi\s*thi|kh[ôo]ng\s*[đd][ạa]t|tr[ươu][ợo]t|v[ắa]ng\s*thi|n[ơo]i\s*nh[ậa]n|k[íi]nh\s*g[ửu]i|k[ýy]\s*thay)\b/i.test(row.rawLine)
+        || /\b(?:giao\s*vien|giang\s*vien|can\s*bo\s*coi\s*thi|khong\s*dat|truot|vang\s*thi|noi\s*nhan|kinh\s*gui|ky\s*thay)\b/.test(rowNorm)) {
+        return { autoCommitted: false, status: 'teacher_role', pauseReason: `🟡 "${row.hoTen}" có từ khóa vai trò/trạng thái loại trừ — dừng để kiểm tra` };
       }
     }
 
@@ -723,7 +785,10 @@ async function tryAutoCommitIntakeItem(item) {
         continue;
       }
       if (curYearNum === newYearNum && curT && curT.canCu && !/^\*|^chưa/i.test(curT.canCu.trim())) {
-        if (cleanQdCode && !String(curT.canCu).includes(cleanQdCode)) {
+        const curCanCuTrim = String(curT.canCu).trim();
+        const diffQd = cleanQdCode && !curCanCuTrim.includes(cleanQdCode);
+        const diffNoQd = !cleanQdCode && curCanCuTrim !== String(decisionStr || '').trim() && !curCanCuTrim.endsWith(String(decisionStr || '').trim());
+        if (diffQd || diffNoQd) {
           return {
             autoCommitted: false,
             status: 'conflict',
@@ -755,6 +820,8 @@ async function tryAutoCommitIntakeItem(item) {
       if (tIdx >= 0) rec.trainings[tIdx] = nextT;
       else rec.trainings.push(nextT);
       rec.updatedAt = nowIso;
+      p.writtenTraining = JSON.parse(JSON.stringify(nextT));
+      p.afterUpdatedAt = nowIso;
 
       histEntries.push({
         mnv: rec.mnv,
@@ -794,7 +861,7 @@ async function tryAutoCommitIntakeItem(item) {
     }
 
     const summaryTxt = `${matchedSubject.name}: cập nhật ${prevByMnv.length}/${matchedRows.length} nhân sự (${decisionStr})`;
-    const logEntry = recordAutoIntakeLog({
+    const logEntry = await recordAutoIntakeLogAsync({
       fileName: item.name,
       type: 'training_decision',
       confidence: item.confidence,
@@ -809,7 +876,9 @@ async function tryAutoCommitIntakeItem(item) {
           mnv: p.mnv,
           hadEntry: p.hadEntry,
           prevTraining: p.prevTraining,
-          prevUpdatedAt: p.prevUpdatedAt
+          writtenTraining: p.writtenTraining,
+          prevUpdatedAt: p.prevUpdatedAt,
+          afterUpdatedAt: p.afterUpdatedAt
         }))
       }
     });
@@ -823,6 +892,12 @@ async function tryAutoCommitIntakeItem(item) {
     if (typeof records === 'undefined' || !Array.isArray(records) || !records.length || typeof saveAllToDB !== 'function') {
       return { autoCommitted: false, status: 'unsupported_env', pauseReason: '' };
     }
+    const mimeRaw = String((item.file && item.file.type) || '').trim();
+    const isImgFile = /^image\/(png|jpe?g|webp|gif|bmp)$/i.test(mimeRaw)
+      || (!mimeRaw && /\.(png|jpe?g|webp|gif|bmp)$/i.test(String(item.name || '')));
+    if (!isImgFile) {
+      return { autoCommitted: false, status: 'invalid_avatar_type', pauseReason: '⚠️ Tệp ảnh thẻ không đúng định dạng ảnh (JPG/PNG/WEBP)' };
+    }
     const rawFn = uiNorm(item.name);
     const hits = records.filter(r => {
       const cleanCode = String(r.mnv || '').replace(/\D+/g, '').replace(/^0+/, '');
@@ -835,25 +910,48 @@ async function tryAutoCommitIntakeItem(item) {
     }
     const b64 = await uiFileToBase64(item.file);
     if (!b64) return { autoCommitted: false, status: 'empty_avatar', pauseReason: '' };
-    const mime = (item.file && item.file.type) || 'image/jpeg';
-    const dataUrl = `data:${mime};base64,${b64}`;
+    const mime = /^image\//i.test(mimeRaw) ? mimeRaw : 'image/jpeg';
+    let finalDataUrl = `data:${mime};base64,${b64}`;
+    if (typeof compressAvatar === 'function') {
+      try {
+        const compressed = await compressAvatar(finalDataUrl);
+        if (compressed && /^data:image\//i.test(compressed)) finalDataUrl = compressed;
+      } catch (_) {}
+    }
+    const hashStr = s => {
+      const str = String(s || '');
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return `${str.length}:${(h >>> 0).toString(16)}`;
+    };
     const rec = hits[0];
     const prevAvatar = rec.avatar || '';
     const prevUpdatedAt = rec.updatedAt || '';
-    rec.avatar = dataUrl;
-    rec.updatedAt = new Date().toISOString();
+    const afterUpdatedAt = new Date().toISOString();
+    rec.avatar = finalDataUrl;
+    rec.updatedAt = afterUpdatedAt;
     await saveAllToDB(records);
     if (typeof renderMainTable === 'function') renderMainTable();
 
     const summaryTxt = `Ảnh thẻ 3×4: đã tự gán cho ${rec.hoTen} (${rec.mnv})`;
-    const logEntry = recordAutoIntakeLog({
+    const logEntry = await recordAutoIntakeLogAsync({
       fileName: item.name,
       type: 'avatars',
       confidence: item.confidence,
       tabsUpdated: ['Tab 5 (Ảnh thẻ 3×4)'],
       summary: summaryTxt,
       fingerprint: item.fingerprint,
-      delta: { domain: 'avatars', mnv: rec.mnv, prevAvatar, prevUpdatedAt }
+      delta: {
+        domain: 'avatars',
+        mnv: rec.mnv,
+        prevAvatar,
+        writtenAvatarHash: hashStr(finalDataUrl),
+        prevUpdatedAt,
+        afterUpdatedAt
+      }
     });
     return { autoCommitted: true, logEntry, summary: summaryTxt };
   }
@@ -883,16 +981,30 @@ async function undoAutoIntakeLogEntry(logId) {
     if (!loaded && AUTO_INTAKE_MEM_DELTAS.has(idbRefKey)) {
       loaded = AUTO_INTAKE_MEM_DELTAS.get(idbRefKey);
     }
-    if (!loaded) return { ok: false, reason: 'missing_delta' };
+    if (!loaded) {
+      if (typeof showToast === 'function') {
+        showToast(`⚠️ Không tìm thấy dữ liệu hoàn tác cục bộ cho "${entry.fileName}" (có thể bộ nhớ trình duyệt đã dọn).`, 'warn');
+      }
+      return { ok: false, reason: 'missing_delta' };
+    }
     d = loaded;
   }
+  const quickHash = s => {
+    const str = String(s || '');
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return `${str.length}:${(h >>> 0).toString(16)}`;
+  };
+  const undoConflicts = [];
   try {
     if (d.domain === 'leave_slip' && typeof annualLedger !== 'undefined') {
       const rmLv = new Set(d.addedAnnualLeaveIds || []);
       const rmOt = new Set(d.addedAnnualOtIds || []);
       annualLedger.leaveEntries = (annualLedger.leaveEntries || []).filter(x => !rmLv.has(x.id));
       annualLedger.otEntries = (annualLedger.otEntries || []).filter(x => !rmOt.has(x.id));
-      if (d.beforeDigest !== undefined) annualLedger.lastCapturedSchedDigest = d.beforeDigest;
       if (typeof state !== 'undefined' && state) {
         if (Array.isArray(d.addedStateLeaveIds)) {
           const rmStateIds = new Set(d.addedStateLeaveIds);
@@ -908,51 +1020,121 @@ async function undoAutoIntakeLogEntry(logId) {
         if (typeof saveState === 'function') saveState();
         if (typeof renderAll === 'function') renderAll();
       }
+      if (typeof computeActiveScheduleDigest === 'function') {
+        annualLedger.lastCapturedSchedDigest = computeActiveScheduleDigest();
+      } else if (d.beforeDigest !== undefined) {
+        annualLedger.lastCapturedSchedDigest = d.beforeDigest;
+      }
       if (typeof saveAnnualLedger === 'function') saveAnnualLedger();
       if (typeof renderAnnualTab === 'function') renderAnnualTab();
     } else if (d.domain === 'equipment' && typeof equipItems !== 'undefined' && Array.isArray(equipItems)) {
+      let eqReverted = 0;
       const rmSet = new Set(d.addedIds || []);
       if (rmSet.size) {
         for (let i = equipItems.length - 1; i >= 0; i--) {
-          if (rmSet.has(equipItems[i].id)) equipItems.splice(i, 1);
+          const curItem = equipItems[i];
+          if (!rmSet.has(curItem.id)) continue;
+          const wr = d.addedWritten && d.addedWritten[curItem.id];
+          if (wr && JSON.stringify(curItem) !== JSON.stringify(wr)) {
+            undoConflicts.push(curItem.name || curItem.id);
+            continue;
+          }
+          equipItems.splice(i, 1);
+          eqReverted++;
         }
       }
       for (const u of (d.updatedBefore || [])) {
         const idx = equipItems.findIndex(x => x.id === u.id);
-        if (idx >= 0 && u.snapshot) equipItems[idx] = u.snapshot;
+        if (idx < 0 || !u.snapshot) continue;
+        const curItem = equipItems[idx];
+        const wasModified = (u.afterUpdatedAt && curItem.updatedAt && curItem.updatedAt !== u.afterUpdatedAt)
+          || (u.written && JSON.stringify(curItem) !== JSON.stringify(u.written));
+        if (wasModified) {
+          undoConflicts.push(curItem.name || u.id);
+          continue;
+        }
+        equipItems[idx] = u.snapshot;
+        eqReverted++;
       }
-      if (typeof saveEquipItems === 'function') saveEquipItems();
-      if (typeof renderEquipTab === 'function') renderEquipTab();
+      if (eqReverted === 0 && undoConflicts.length > 0) {
+        if (typeof showToast === 'function') {
+          showToast(`⚠️ Không thể hoàn tác "${entry.fileName}" vì cả ${undoConflicts.length} mục đã bị sửa mới hơn.`, 'warn');
+        }
+        return { ok: false, reason: 'all_conflicted', entry, conflicts: undoConflicts };
+      }
+      if (eqReverted > 0) {
+        if (typeof saveEquipItems === 'function') saveEquipItems();
+        if (typeof renderEquipTab === 'function') renderEquipTab();
+      }
     } else if (d.domain === 'personal_info' && typeof records !== 'undefined' && Array.isArray(records)) {
+      let piReverted = 0;
       const recMap = new Map(records.map(r => [r.mnv, r]));
       for (const u of (d.updatedBefore || [])) {
         const rec = recMap.get(u.mnv);
         if (!rec) continue;
-        for (const [k, v] of Object.entries(u.prevStd || {})) rec[k] = v;
+        let recConflict = false;
+        for (const [k, v] of Object.entries(u.prevStd || {})) {
+          if (u.writtenStd && Object.prototype.hasOwnProperty.call(u.writtenStd, k) && rec[k] !== u.writtenStd[k]) {
+            recConflict = true;
+            undoConflicts.push(`${rec.hoTen || u.mnv}:${k}`);
+            continue;
+          }
+          rec[k] = v;
+          piReverted++;
+        }
         if (rec.extraFields && typeof rec.extraFields === 'object') {
           for (const [k, v] of Object.entries(u.prevExtra || {})) {
+            if (u.writtenExtra && Object.prototype.hasOwnProperty.call(u.writtenExtra, k) && rec.extraFields[k] !== u.writtenExtra[k]) {
+              recConflict = true;
+              undoConflicts.push(`${rec.hoTen || u.mnv}:${k}`);
+              continue;
+            }
             if (v === null || v === undefined) delete rec.extraFields[k];
             else rec.extraFields[k] = v;
+            piReverted++;
           }
         }
-        rec.updatedAt = u.prevUpdatedAt || '';
+        if (!recConflict && (!u.afterUpdatedAt || !rec.updatedAt || rec.updatedAt === u.afterUpdatedAt)) {
+          rec.updatedAt = u.prevUpdatedAt || '';
+        }
+      }
+      if (piReverted === 0 && undoConflicts.length > 0) {
+        if (typeof showToast === 'function') {
+          showToast(`⚠️ Không thể hoàn tác "${entry.fileName}" vì cả ${undoConflicts.length} trường đã bị sửa mới hơn.`, 'warn');
+        }
+        return { ok: false, reason: 'all_conflicted', entry, conflicts: undoConflicts };
       }
       if (typeof saveAllToDB === 'function') await saveAllToDB(records);
       if (typeof renderMainTable === 'function') renderMainTable();
       if (typeof renderInfoHubStats === 'function') renderInfoHubStats();
     } else if (d.domain === 'training_decision' && typeof records !== 'undefined' && Array.isArray(records)) {
+      let trReverted = 0;
       const recMap = new Map(records.map(r => [r.mnv, r]));
       for (const p of (d.prevByMnv || [])) {
         const rec = recMap.get(p.mnv);
         if (!rec || !Array.isArray(rec.trainings)) continue;
         const idx = rec.trainings.findIndex(t => Number(t.stt) === Number(d.subjectStt));
+        const curT = idx >= 0 ? rec.trainings[idx] : null;
+        if (p.writtenTraining && (!curT || JSON.stringify(curT) !== JSON.stringify(p.writtenTraining))) {
+          undoConflicts.push(rec.hoTen || p.mnv);
+          continue;
+        }
         if (p.hadEntry && p.prevTraining) {
           if (idx >= 0) rec.trainings[idx] = p.prevTraining;
           else rec.trainings.push(p.prevTraining);
         } else if (idx >= 0) {
           rec.trainings.splice(idx, 1);
         }
-        rec.updatedAt = p.prevUpdatedAt || '';
+        trReverted++;
+        if (!p.afterUpdatedAt || !rec.updatedAt || rec.updatedAt === p.afterUpdatedAt) {
+          rec.updatedAt = p.prevUpdatedAt || '';
+        }
+      }
+      if (trReverted === 0 && undoConflicts.length > 0) {
+        if (typeof showToast === 'function') {
+          showToast(`⚠️ Không thể hoàn tác "${entry.fileName}" vì kết quả đã bị cập nhật mới hơn.`, 'warn');
+        }
+        return { ok: false, reason: 'all_conflicted', entry, conflicts: undoConflicts };
       }
       if (d.historyBatchId && typeof loadTrainingUpdateHistory === 'function' && typeof saveTrainingUpdateHistory === 'function') {
         const hList = loadTrainingUpdateHistory();
@@ -969,8 +1151,17 @@ async function undoAutoIntakeLogEntry(logId) {
     } else if (d.domain === 'avatars' && typeof records !== 'undefined' && Array.isArray(records)) {
       const rec = records.find(r => r.mnv === d.mnv);
       if (rec) {
+        if (d.writtenAvatarHash && quickHash(rec.avatar || '') !== d.writtenAvatarHash) {
+          undoConflicts.push(rec.hoTen || d.mnv);
+          if (typeof showToast === 'function') {
+            showToast(`⚠️ Không thể hoàn tác ảnh của "${rec.hoTen || d.mnv}" vì ảnh đã được thay mới hơn.`, 'warn');
+          }
+          return { ok: false, reason: 'all_conflicted', entry, conflicts: undoConflicts };
+        }
         rec.avatar = d.prevAvatar || '';
-        rec.updatedAt = d.prevUpdatedAt || '';
+        if (!d.afterUpdatedAt || !rec.updatedAt || rec.updatedAt === d.afterUpdatedAt) {
+          rec.updatedAt = d.prevUpdatedAt || '';
+        }
         if (typeof saveAllToDB === 'function') await saveAllToDB(records);
         if (typeof renderMainTable === 'function') renderMainTable();
       }
@@ -983,9 +1174,13 @@ async function undoAutoIntakeLogEntry(logId) {
     renderAutoIntakeLogUi();
     if (typeof renderDashActionStrip === 'function') renderDashActionStrip();
     if (typeof showToast === 'function') {
-      showToast(`↩️ Đã hoàn tác 100% cập nhật từ tệp "${entry.fileName}"!`, 'ok');
+      if (undoConflicts.length) {
+        showToast(`⚠️ Đã hoàn tác phần an toàn của "${entry.fileName}". Bỏ qua ${undoConflicts.length} mục đã bị sửa mới hơn: ${undoConflicts.slice(0, 3).join(', ')}.`, 'warn');
+      } else {
+        showToast(`↩️ Đã hoàn tác 100% cập nhật từ tệp "${entry.fileName}"!`, 'ok');
+      }
     }
-    return { ok: true, entry };
+    return { ok: true, entry, conflicts: undoConflicts };
   } catch (err) {
     if (typeof showToast === 'function') {
       showToast('⚠️ Lỗi khi hoàn tác: ' + (err.message || err), 'err');
@@ -998,6 +1193,8 @@ function clearAutoIntakeLogsUi() {
   const list = loadAutoIntakeLogs();
   if (!list.length) return;
   if (typeof confirm === 'function' && !confirm('Xóa danh sách Nhật ký Tự động hiển thị này? (Dữ liệu đã lưu trong hệ thống vẫn giữ nguyên.)')) return;
+  cleanupDroppedUndoDeltas(list);
+  AUTO_INTAKE_MEM_DELTAS.clear();
   saveAutoIntakeLogs([]);
   renderAutoIntakeLogUi();
   if (typeof renderDashActionStrip === 'function') renderDashActionStrip();

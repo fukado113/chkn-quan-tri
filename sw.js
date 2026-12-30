@@ -1,6 +1,7 @@
-/* Service Worker — CHKN Offline-Ready PWA (v3.7.2) */
-const SW_VERSION = '3.7.2';
-const CACHE_NAME = 'chkn-pwa-v3.7.2';
+/* Service Worker — CHKN Offline-Ready PWA (v3.7.3) */
+const SW_VERSION = '3.7.3';
+const CACHE_NAME = 'chkn-pwa-v3.7.3';
+const CDN_CACHE_NAME = 'chkn-cdn-v1';
 const APP_SHELL = [
   './',
   './index.html',
@@ -72,7 +73,7 @@ self.addEventListener('message', event => {
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME && k !== CDN_CACHE_NAME).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -146,7 +147,8 @@ self.addEventListener('fetch', event => {
       return fetch(fetchReq).then(resp => {
         if (resp && resp.status === 200 && (resp.type === 'basic' || resp.type === 'cors')) {
           const clone = resp.clone();
-          caches.open(CACHE_NAME).then(c => c.put(req, clone)).catch(() => {});
+          const targetCache = isSameOrigin ? CACHE_NAME : CDN_CACHE_NAME;
+          caches.open(targetCache).then(c => c.put(req, clone)).catch(() => {});
         }
         return resp;
       }).catch(() => cached);

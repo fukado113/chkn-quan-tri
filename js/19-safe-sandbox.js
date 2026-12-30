@@ -2,12 +2,11 @@
    19. CHẾ ĐỘ CHẠY THỬ AN TOÀN (SAFE SANDBOX MODE — TÁCH RIÊNG 100%)
        - Trước khi chạy thử: tự chụp bản sao toàn bộ dữ liệu thật (localStorage
          + IndexedDB hồ sơ đào tạo & ảnh thẻ) lưu vào kho riêng chkn_safe_sandbox_db.
-       - Trong lúc chạy thử: KHÓA CỨNG mọi lệnh ghi lên Google Drive / điện thoại
-         (pushCore, pushMedia, pushTemplate, archiveClassifiedFile, createBackup...),
-         nhưng VẪN CHO PHÉP gọi Google Drive OCR (uploadToInbox) để test đọc PDF!
+       - Trong lúc chạy thử: CHỈ CHO PHÉP các lệnh đọc Google Drive an toàn và
+         điều hướng OCR (uploadToInbox -> ocrImageTemp) để không ghi rác lên Hộp thư thật.
        - Bấm "↩️ Hủy hết & Quay về dữ liệu thật": khôi phục 100% về nguyên trạng
          trước lúc chạy thử.
-       - 0 byte thay đổi trên 11 tệp nghiệp vụ lõi & js/11-drive-sync-inbox.js.
+       - Áp dụng lá chắn động lên luồng Drive mà không sửa 14 tệp nghiệp vụ lõi.
    ========================================================================== */
 'use strict';
 
@@ -24,6 +23,7 @@ const SAFE_SANDBOX_LS_KEYS = [
   'chkn_training_history_v1',
   'chkn.intake_fingerprints.v1',
   'chkn.auto_intake_log.v1',
+  'chkn.intake_autocommit.v1',
   'chkn.roster_lock.v1',
   'chkn.export_hide_expired.v1'
 ];
@@ -36,17 +36,18 @@ function getSafeSandboxLsKeys() {
   return Array.from(keys);
 }
 
-const SAFE_SANDBOX_BLOCKED_DRIVE_ACTIONS = new Set([
-  'pushCore',
-  'pushMedia',
-  'pushTemplate',
-  'createBackup',
-  'archiveClassifiedFile',
-  'markInboxDone',
-  'sendEmailBackupNow',
-  'setEmailBackupConfig',
-  'setScanTrigger',
-  'revokeDevice'
+const SAFE_SANDBOX_ALLOWED_DRIVE_ACTIONS = new Set([
+  'ping',
+  'getMeta',
+  'pullCore',
+  'pullMedia',
+  'pullTemplate',
+  'listBackups',
+  'listDevices',
+  'getAuditLog',
+  'getScanTrigger',
+  'getEmailBackupConfig',
+  'ocrImageTemp'
 ]);
 
 let safeSandboxMemSnapshot = null; // Fallback cho môi trường test không có IndexedDB
@@ -83,21 +84,117 @@ function openSafeSandboxDb() {
   });
 }
 
+async function readPersonnelMetaForSandbox() {
+  const metaOut = {
+    subjectCatalog: null,
+    lastSheetTitle: null,
+    lastOcrSession: null
+  };
+  try {
+    if (typeof subjectCatalog !== 'undefined' && Array.isArray(subjectCatalog)) {
+      metaOut.subjectCatalog = JSON.parse(JSON.stringify(subjectCatalog));
+    }
+  } catch (_) {}
+  try {
+    if (typeof lastSheetTitle === 'string') {
+      metaOut.lastSheetTitle = lastSheetTitle;
+    }
+  } catch (_) {}
+  if (typeof openDB === 'function' && typeof STORE_META === 'string') {
+    try {
+      const db = await openDB();
+      if (db && db.objectStoreNames && db.objectStoreNames.contains(STORE_META)) {
+        const readKey = key => new Promise(resolve => {
+          try {
+            const tx = db.transaction([STORE_META], 'readonly');
+            const req = tx.objectStore(STORE_META).get(key);
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => resolve(null);
+          } catch (_) {
+            resolve(null);
+          }
+        });
+        const [subRow, titleRow, ocrRow] = await Promise.all([
+          readKey('subjectCatalog'),
+          readKey('lastSheetTitle'),
+          readKey('lastOcrSession')
+        ]);
+        if (subRow && Array.isArray(subRow.items)) metaOut.subjectCatalog = JSON.parse(JSON.stringify(subRow.items));
+        if (titleRow && typeof titleRow.value === 'string') metaOut.lastSheetTitle = titleRow.value;
+        if (ocrRow && ocrRow.session) metaOut.lastOcrSession = JSON.parse(JSON.stringify(ocrRow.session));
+      }
+      if (db && typeof db.close === 'function') db.close();
+    } catch (_) {}
+  }
+  return metaOut;
+}
+
+async function restorePersonnelMetaFromSandbox(metaSnap) {
+  if (!metaSnap || typeof metaSnap !== 'object') return;
+  try {
+    if (Array.isArray(metaSnap.subjectCatalog) && typeof subjectCatalog !== 'undefined') {
+      subjectCatalog = JSON.parse(JSON.stringify(metaSnap.subjectCatalog));
+    }
+  } catch (_) {}
+  try {
+    if (typeof metaSnap.lastSheetTitle === 'string' && typeof lastSheetTitle !== 'undefined') {
+      lastSheetTitle = metaSnap.lastSheetTitle;
+    }
+  } catch (_) {}
+  if (typeof openDB === 'function' && typeof STORE_META === 'string') {
+    try {
+      const db = await openDB();
+      if (db && db.objectStoreNames && db.objectStoreNames.contains(STORE_META)) {
+        await new Promise(resolve => {
+          try {
+            const tx = db.transaction([STORE_META], 'readwrite');
+            const store = tx.objectStore(STORE_META);
+            if (Array.isArray(metaSnap.subjectCatalog)) {
+              store.put({ id: 'subjectCatalog', items: metaSnap.subjectCatalog });
+            }
+            if (typeof metaSnap.lastSheetTitle === 'string') {
+              store.put({ id: 'lastSheetTitle', value: metaSnap.lastSheetTitle });
+            }
+            if (metaSnap.lastOcrSession) {
+              store.put({ id: 'lastOcrSession', session: metaSnap.lastOcrSession });
+            } else if (typeof store.delete === 'function') {
+              store.delete('lastOcrSession');
+            }
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => resolve(false);
+          } catch (_) {
+            resolve(false);
+          }
+        });
+      }
+      if (db && typeof db.close === 'function') db.close();
+    } catch (_) {}
+  }
+}
+
 async function saveSafeSandboxSnapshot(snap) {
-  safeSandboxMemSnapshot = snap;
   try {
     const db = await openSafeSandboxDb();
-    if (!db) return true;
+    if (!db) {
+      safeSandboxMemSnapshot = snap;
+      return true;
+    }
     await new Promise((resolve, reject) => {
       const tx = db.transaction(SAFE_SANDBOX_STORE, 'readwrite');
       tx.objectStore(SAFE_SANDBOX_STORE).put({ id: SAFE_SANDBOX_SNAP_ID, ...snap });
       tx.oncomplete = () => resolve(true);
-      tx.onerror = () => reject(tx.error);
+      tx.onerror = () => reject(tx.error || new Error('IndexedDB write failed'));
+      tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
     });
-    db.close();
+    try { db.close(); } catch (_) {}
+    safeSandboxMemSnapshot = snap;
     return true;
-  } catch (_) {
-    return true;
+  } catch (err) {
+    safeSandboxMemSnapshot = null;
+    if (typeof console !== 'undefined' && console.warn) {
+      console.warn('[SafeSandbox] Không lưu được snapshot vào IndexedDB:', err);
+    }
+    return false;
   }
 }
 
@@ -156,7 +253,7 @@ function updateSafeSandboxUi() {
 /**
  * Bật Chế độ Chạy thử An toàn:
  * 1. Lưu toàn bộ dữ liệu thật hiện có vào chkn_safe_sandbox_db.
- * 2. Khóa cứng chiều đẩy lên Google Drive (chỉ cho phép gọi Google Drive OCR đọc file).
+ * 2. Khóa cứng chiều đẩy lên Google Drive (chỉ cho phép các lệnh đọc & OCR tạm ocrImageTemp).
  */
 async function enterSafeSandboxMode() {
   if (isSafeSandboxActive()) {
@@ -180,17 +277,25 @@ async function enterSafeSandboxMode() {
   const dbRecords = (typeof records !== 'undefined' && Array.isArray(records))
     ? JSON.parse(JSON.stringify(records))
     : [];
+  const dbMeta = await readPersonnelMetaForSandbox();
 
   const now = new Date();
   const startedAtLabel = now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) +
     ' ' + now.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
 
-  await saveSafeSandboxSnapshot({
+  const savedOk = await saveSafeSandboxSnapshot({
     createdAt: now.toISOString(),
     startedAtLabel,
     lsDump,
-    dbRecords
+    dbRecords,
+    dbMeta
   });
+  if (!savedOk) {
+    if (typeof showToast === 'function') {
+      showToast('⚠️ Không thể lưu ảnh chụp dữ liệu thật vào IndexedDB — chưa bật Chế độ Chạy thử để bảo vệ dữ liệu.', 'warn');
+    }
+    return { ok: false, snapshotFailed: true };
+  }
 
   try {
     localStorage.setItem(SAFE_SANDBOX_FLAG_KEY, JSON.stringify({
@@ -198,7 +303,13 @@ async function enterSafeSandboxMode() {
       createdAt: now.toISOString(),
       startedAtLabel
     }));
-  } catch (_) {}
+  } catch (_) {
+    await clearSafeSandboxSnapshot();
+    if (typeof showToast === 'function') {
+      showToast('⚠️ Không thể ghi cờ Chế độ Chạy thử vào bộ nhớ trình duyệt.', 'warn');
+    }
+    return { ok: false, flagFailed: true };
+  }
 
   installSafeSandboxDriveGuard();
   updateSafeSandboxUi();
@@ -243,7 +354,10 @@ async function exitSafeSandboxAndRestore(skipConfirm = false) {
   try { localStorage.removeItem(SAFE_SANDBOX_FLAG_KEY); } catch (_) {}
   await clearSafeSandboxSnapshot();
 
-  // 3. Khôi phục IndexedDB hồ sơ đào tạo & ảnh thẻ
+  // 3. Khôi phục metadata & IndexedDB hồ sơ đào tạo + ảnh thẻ
+  if (snap.dbMeta) {
+    await restorePersonnelMetaFromSandbox(snap.dbMeta);
+  }
   if (typeof saveAllToDB === 'function' && Array.isArray(snap.dbRecords)) {
     try {
       await saveAllToDB(snap.dbRecords, { silentSync: true });
@@ -278,8 +392,8 @@ async function toggleSafeSandboxMode() {
 }
 
 /**
- * Cài lá chắn khóa cứng mọi thao tác GHI lên Google Drive trong lúc đang Chạy thử.
- * Vẫn cho phép uploadToInbox (Google Drive OCR) để anh test đọc PDF siêu chuẩn!
+ * Cài lá chắn allowlist khóa cứng mọi thao tác GHI lên Google Drive trong lúc đang Chạy thử.
+ * Nếu gọi uploadToInbox trong sandbox sẽ điều hướng sang ocrImageTemp để không làm bẩn Hộp thư thật.
  */
 function installSafeSandboxDriveGuard() {
   const g = typeof globalThis !== 'undefined' ? globalThis : window;
@@ -288,12 +402,47 @@ function installSafeSandboxDriveGuard() {
   if (typeof g.callDriveBridge === 'function') {
     const origCall = g.callDriveBridge;
     g.callDriveBridge = async function guardedCallDriveBridge(action, payload, opts) {
-      if (isSafeSandboxActive() && SAFE_SANDBOX_BLOCKED_DRIVE_ACTIONS.has(String(action || ''))) {
-        return {
-          ok: false,
-          blockedBySandbox: true,
-          error: 'Đang ở Chế độ Chạy thử An toàn — đã chặn ghi lên Google Drive thật.'
-        };
+      if (isSafeSandboxActive()) {
+        const act = String(action || '');
+        if (act === 'uploadToInbox') {
+          try {
+            const ocrRes = await origCall('ocrImageTemp', payload, opts);
+            if (ocrRes && typeof ocrRes === 'object' && !ocrRes.item) {
+              return {
+                ...ocrRes,
+                item: {
+                  id: '',
+                  ocrOk: !!ocrRes.ok,
+                  text: ocrRes.text || '',
+                  method: ocrRes.method || 'drive_ocr_vi'
+                },
+                tables: Array.isArray(ocrRes.tables) ? ocrRes.tables : [],
+                sandboxRedirected: true
+              };
+            }
+            return ocrRes;
+          } catch (ocrErr) {
+            return {
+              ok: true,
+              item: {
+                id: '',
+                ocrOk: false,
+                text: '',
+                method: 'fallback_client'
+              },
+              tables: [],
+              error: String((ocrErr && ocrErr.message) || ocrErr || ''),
+              sandboxRedirected: true
+            };
+          }
+        }
+        if (!SAFE_SANDBOX_ALLOWED_DRIVE_ACTIONS.has(act)) {
+          return {
+            ok: false,
+            blockedBySandbox: true,
+            error: 'Đang ở Chế độ Chạy thử An toàn — đã chặn ghi/thay đổi lên Google Drive thật.'
+          };
+        }
       }
       return origCall(action, payload, opts);
     };

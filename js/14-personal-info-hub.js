@@ -116,7 +116,7 @@ function renderInfoHubStats() {
     html += `<div class="row center" style="gap:5px;flex-wrap:wrap;margin-top:8px">`;
     html += `<span class="small muted" style="margin-right:2px">Trường A–Z đang có:</span>`;
     for (const ex of top) {
-      html += `<button type="button" class="hint-chip" onclick="filterHrByInfoHubField(${JSON.stringify(ex.key).replace(/"/g, '&quot;')})" title="Bấm để lọc nhân sự có trường '${esc(ex.key)}'">${esc(ex.key)} <b>(${ex.count})</b></button>`;
+      html += `<button type="button" class="hint-chip" data-field="${esc(ex.key)}" onclick="filterHrByInfoHubField(this.dataset.field)" title="Bấm để lọc nhân sự có trường '${esc(ex.key)}'">${esc(ex.key)} <b>(${ex.count})</b></button>`;
     }
     if (extras.length > top.length) {
       html += `<span class="small muted">+${extras.length - top.length} trường khác</span>`;
@@ -652,33 +652,45 @@ async function infoHubParseSingleFile(file) {
     if (typeof ensureLib === 'function') await ensureLib('pdfjsLib');
     if (typeof pdfjsLib === 'undefined') throw new Error('Chưa tải được thư viện đọc PDF (cần mạng lần đầu).');
     const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
-    let combinedText = '';
-    const maxPages = Math.min(pdf.numPages, 15);
-    for (let p = 1; p <= maxPages; p++) {
-      const page = await pdf.getPage(p);
-      const tc = await page.getTextContent();
-      const pageTxt = tc.items.map(it => it.str || '').join(' ').replace(/\s+/g, ' ').trim();
-      if (pageTxt.length >= 25) {
-        combinedText += pageTxt + '\n';
-      } else {
-        // Trang PDF scan -> chạy OCR
-        const vp = page.getViewport({ scale: 1.8 });
-        const canvas = document.createElement('canvas');
-        canvas.width = vp.width;
-        canvas.height = vp.height;
-        await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
-        let ocrTxt = '';
-        if (typeof recognizeCanvasSmart === 'function') {
-          const r = await recognizeCanvasSmart(canvas);
-          ocrTxt = (r && r.text) || (typeof r === 'string' ? r : '');
-        } else if (typeof Tesseract !== 'undefined') {
-          const r = await Tesseract.recognize(canvas, 'vie');
-          ocrTxt = r?.data?.text || '';
+    try {
+      let combinedText = '';
+      const maxPages = Math.min(pdf.numPages, 15);
+      for (let p = 1; p <= maxPages; p++) {
+        const page = await pdf.getPage(p);
+        const tc = await page.getTextContent();
+        const pageTxt = tc.items.map(it => it.str || '').join(' ').replace(/\s+/g, ' ').trim();
+        if (pageTxt.length >= 25) {
+          combinedText += pageTxt + '\n';
+        } else {
+          // Trang PDF scan -> chạy OCR
+          const vp = page.getViewport({ scale: 1.8 });
+          const canvas = document.createElement('canvas');
+          canvas.width = vp.width;
+          canvas.height = vp.height;
+          try {
+            await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+            let ocrTxt = '';
+            if (typeof recognizeCanvasSimple === 'function') {
+              const r = await recognizeCanvasSimple(canvas);
+              ocrTxt = (r && r.text) || (typeof r === 'string' ? r : '');
+            } else {
+              if (typeof ensureLib === 'function') await ensureLib('Tesseract');
+              if (typeof Tesseract !== 'undefined') {
+                const r = await Tesseract.recognize(canvas, 'vie');
+                ocrTxt = r?.data?.text || '';
+              }
+            }
+            if (ocrTxt) combinedText += ocrTxt + '\n';
+          } finally {
+            canvas.width = 0;
+            canvas.height = 0;
+          }
         }
-        if (ocrTxt) combinedText += ocrTxt + '\n';
       }
+      return infoHubExtractFromPlainText(combinedText, name);
+    } finally {
+      if (pdf && typeof pdf.destroy === 'function') { try { await pdf.destroy(); } catch (_) {} }
     }
-    return infoHubExtractFromPlainText(combinedText, name);
   }
 
   // 5. Ảnh (PNG / JPG / WEBP...) -> OCR 4 lớp (Bridge v2.6 tables + cắt dải bảng + tẩy dấu đỏ)
@@ -688,6 +700,7 @@ async function infoHubParseSingleFile(file) {
       return infoHubParseFromOcrResult(ocrRes, name);
     }
     const imgUrl = URL.createObjectURL(file);
+    let canvas = null;
     try {
       const img = await new Promise((resolve, reject) => {
         const el = new Image();
@@ -695,13 +708,13 @@ async function infoHubParseSingleFile(file) {
         el.onerror = reject;
         el.src = imgUrl;
       });
-      const canvas = document.createElement('canvas');
+      canvas = document.createElement('canvas');
       canvas.width = img.naturalWidth || img.width;
       canvas.height = img.naturalHeight || img.height;
       canvas.getContext('2d').drawImage(img, 0, 0);
       let ocrTxt = '';
-      if (typeof recognizeCanvasSmart === 'function') {
-        const r = await recognizeCanvasSmart(canvas);
+      if (typeof recognizeCanvasSimple === 'function') {
+        const r = await recognizeCanvasSimple(canvas);
         ocrTxt = (r && r.text) || (typeof r === 'string' ? r : '');
       } else {
         if (typeof ensureLib === 'function') await ensureLib('Tesseract');
@@ -712,6 +725,7 @@ async function infoHubParseSingleFile(file) {
       }
       return infoHubExtractFromPlainText(ocrTxt, name);
     } finally {
+      if (canvas) { canvas.width = 0; canvas.height = 0; }
       URL.revokeObjectURL(imgUrl);
     }
   }
@@ -1262,10 +1276,11 @@ function openInfoHubSourceImageModal(imgIdx = 0) {
        </div>`
     : `<div class="small muted" style="margin-bottom:6px">Tệp gốc: <b>${esc(cur.name)}</b></div>`;
 
+  const safeUrl = /^(blob:|data:image\/(png|jpe?g|webp|gif);base64,)/i.test(String(cur.url || '')) ? cur.url : '';
   openModal(
     '👁️ Ảnh gốc đối chiếu OCR',
     `${navHtml}<div style="max-height:72vh;overflow:auto;text-align:center;background:#0f172a;border-radius:8px;padding:8px">
-       <img src="${cur.url}" alt="${esc(cur.name)}" style="max-width:100%;height:auto;border-radius:4px" />
+       <img src="${esc(safeUrl)}" alt="${esc(cur.name)}" style="max-width:100%;height:auto;border-radius:4px" />
      </div>`,
     `<button type="button" class="btn primary" onclick="closeModal()">Đóng</button>`
   );
@@ -1418,7 +1433,14 @@ function getInfoHubFieldValue(rec, fieldKey) {
   }
   if (fieldKey === '__trainSummary__') {
     const trs = Array.isArray(rec.trainings) ? rec.trainings : [];
-    const done = trs.filter(t => t && (t.namHoc || t.daoTaoLai)).length;
+    const done = trs.filter(t => {
+      if (!t) return false;
+      if (typeof evaluateTrainingItem === 'function') return !!evaluateTrainingItem(t).trained;
+      const nh = String(t.namHoc || '').trim();
+      const dl = String(t.daoTaoLai || '').trim();
+      const isUntrained = s => !s || /^\*/.test(s) || /chưa\s*đào\s*tạo|chua\s*dao\s*tao/i.test(s);
+      return !isUntrained(nh) || !isUntrained(dl);
+    }).length;
     return done ? `${done}/${trs.length || 12} môn đã học` : 'Chưa cập nhật';
   }
   return String(rec[fieldKey] || '').trim();
@@ -1450,7 +1472,7 @@ function openPersonalInfoExportModal(defaultFormat = 'xlsx') {
     });
   }
 
-  const selCount = (typeof selectedHrMnvs !== 'undefined' && selectedHrMnvs) ? selectedHrMnvs.size : 0;
+  const selCount = (typeof hrSelectedMnvs !== 'undefined' && hrSelectedMnvs) ? hrSelectedMnvs.size : 0;
   const peopleOptions = records.map(r => {
     const nm = typeof formatTitleCaseName === 'function' ? formatTitleCaseName(r.hoTen || r.mnv) : (r.hoTen || r.mnv);
     return `<option value="${esc(r.mnv)}">${esc(nm)} (${esc(r.mnv)})</option>`;
@@ -1539,8 +1561,8 @@ function ihToggleExpFields(mode) {
 function collectPersonalInfoExportParams() {
   const scope = document.getElementById('selIhExpScope')?.value || 'all';
   let targetList = records;
-  if (scope === 'selected' && typeof selectedHrMnvs !== 'undefined' && selectedHrMnvs.size > 0) {
-    targetList = records.filter(r => selectedHrMnvs.has(r.mnv));
+  if (scope === 'selected' && typeof hrSelectedMnvs !== 'undefined' && hrSelectedMnvs.size > 0) {
+    targetList = records.filter(r => hrSelectedMnvs.has(r.mnv));
   } else if (scope === 'single') {
     const mnv = document.getElementById('selIhExpPerson')?.value || '';
     targetList = records.filter(r => r.mnv === mnv);
@@ -1712,7 +1734,7 @@ async function exportPersonalInfoDocx(targetList, chosenFields, includeTrainTabl
       const trRows = rec.trainings.map((t, ti) =>
         `<w:tr>` +
         `<w:tc><w:tcPr><w:tcW w:w="650" w:type="dxa"/></w:tcPr>${docxPara(String(t.stt || ti + 1), { size: 10, align: 'center' })}</w:tc>` +
-        `<w:tc><w:tcPr><w:tcW w:w="5150" w:type="dxa"/></w:tcPr>${docxPara(t.tenKhoa || t.name || '', { size: 10 })}</w:tc>` +
+        `<w:tc><w:tcPr><w:tcW w:w="5150" w:type="dxa"/></w:tcPr>${docxPara(t.chuyenDe || t.tenKhoa || t.name || '', { size: 10 })}</w:tc>` +
         `<w:tc><w:tcPr><w:tcW w:w="1800" w:type="dxa"/></w:tcPr>${docxPara(t.namHoc || '—', { size: 10, align: 'center' })}</w:tc>` +
         `<w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr>${docxPara(t.daoTaoLai || '—', { size: 10, align: 'center' })}</w:tc>` +
         `</w:tr>`
@@ -1759,8 +1781,9 @@ function printPersonalInfoA4(targetList, chosenFields, includeTrainTable = false
   const unitName = (state && state.config && state.config.unitName) ? state.config.unitName.toUpperCase() : 'ĐỘI CỨU HỎA KHẨN NGUY';
   const pagesHtml = targetList.map((rec, idx) => {
     const prettyName = typeof formatTitleCaseName === 'function' ? formatTitleCaseName(rec.hoTen || rec.mnv) : (rec.hoTen || rec.mnv);
-    const avHtml = rec.avatar
-      ? `<img src="${rec.avatar}" alt="Ảnh 3x4" style="width:3cm;height:4cm;object-fit:cover;border:1px solid #94a3b8;border-radius:4px" />`
+    const safeAv = /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(String(rec.avatar || '')) ? rec.avatar : '';
+    const avHtml = safeAv
+      ? `<img src="${esc(safeAv)}" alt="Ảnh 3x4" style="width:3cm;height:4cm;object-fit:cover;border:1px solid #94a3b8;border-radius:4px" />`
       : `<div style="width:3cm;height:4cm;border:1px dashed #94a3b8;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:11px">Ảnh 3×4</div>`;
     const rows = chosenFields.map(f =>
       `<tr><th style="width:36%;text-align:left;background:#f8fafc">${esc(f.label)}</th><td>${esc(getInfoHubFieldValue(rec, f.id) || '—')}</td></tr>`
@@ -1768,7 +1791,7 @@ function printPersonalInfoA4(targetList, chosenFields, includeTrainTable = false
     const trainHtml = (includeTrainTable && Array.isArray(rec.trainings) && rec.trainings.length)
       ? `<h3 style="margin:14px 0 6px;color:#0f766e;font-size:13pt">QUÁ TRÌNH ĐÀO TẠO &amp; CHỨNG CHỈ</h3>
          <table><thead><tr><th style="width:40px">STT</th><th>Chuyên đề</th><th style="width:110px">Năm học</th><th style="width:110px">Đào tạo lại</th></tr></thead>
-         <tbody>${rec.trainings.map((t, ti) => `<tr><td style="text-align:center">${t.stt || ti + 1}</td><td>${esc(t.tenKhoa || t.name || '')}</td><td style="text-align:center">${esc(t.namHoc || '—')}</td><td style="text-align:center">${esc(t.daoTaoLai || '—')}</td></tr>`).join('')}</tbody></table>`
+         <tbody>${rec.trainings.map((t, ti) => `<tr><td style="text-align:center">${t.stt || ti + 1}</td><td>${esc(t.chuyenDe || t.tenKhoa || t.name || '')}</td><td style="text-align:center">${esc(t.namHoc || '—')}</td><td style="text-align:center">${esc(t.daoTaoLai || '—')}</td></tr>`).join('')}</tbody></table>`
       : '';
     return `
       <section class="page" style="${idx > 0 ? 'page-break-before:always;' : ''}">
@@ -1811,8 +1834,9 @@ function openHrQuickProfileModal(mnv) {
   const rec = (records || []).find(r => r.mnv === mnv);
   if (!rec) return;
   const prettyName = typeof formatTitleCaseName === 'function' ? formatTitleCaseName(rec.hoTen || rec.mnv) : (rec.hoTen || rec.mnv);
-  const avHtml = rec.avatar && rec.avatar.startsWith('data:image/')
-    ? `<img src="${rec.avatar}" alt="${esc(prettyName)}" style="width:68px;height:90px;object-fit:cover;border-radius:8px;border:1px solid var(--ln);flex-shrink:0" />`
+  const safeAv = /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(String(rec.avatar || '')) ? rec.avatar : '';
+  const avHtml = safeAv
+    ? `<img src="${esc(safeAv)}" alt="${esc(prettyName)}" style="width:68px;height:90px;object-fit:cover;border-radius:8px;border:1px solid var(--ln);flex-shrink:0" />`
     : '';
 
   const stdRows = INFO_HUB_BASE_FIELDS
@@ -1823,7 +1847,14 @@ function openHrQuickProfileModal(mnv) {
     .filter(([, v]) => String(v || '').trim())
     .map(([k, v]) => ({ label: k, val: String(v).trim() }));
 
-  const trList = Array.isArray(rec.trainings) ? rec.trainings.filter(t => t && (t.namHoc || t.daoTaoLai)) : [];
+  const trList = Array.isArray(rec.trainings) ? rec.trainings.filter(t => {
+    if (!t) return false;
+    if (typeof evaluateTrainingItem === 'function') return !!evaluateTrainingItem(t).trained;
+    const nh = String(t.namHoc || '').trim();
+    const dl = String(t.daoTaoLai || '').trim();
+    const isUntrained = s => !s || /^\*/.test(s) || /chưa\s*đào\s*tạo|chua\s*dao\s*tao/i.test(s);
+    return !isUntrained(nh) || !isUntrained(dl);
+  }) : [];
 
   const renderRows = list => list.map(x => `
     <div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--ln);font-size:13px">
@@ -1857,7 +1888,7 @@ function openHrQuickProfileModal(mnv) {
       ${trList.length ? `<div>
         <div class="small" style="font-weight:800;color:var(--teal);margin-bottom:4px">ĐÀO TẠO &amp; CHỨNG CHỈ (${trList.length} môn đã có dữ liệu)</div>
         <div style="display:flex;flex-direction:column;gap:4px">
-          ${trList.map(t => `<div class="small" style="padding:5px 8px;background:var(--sf-2);border-radius:6px"><b>${esc(t.tenKhoa || t.name || '')}</b> · Học: ${esc(t.namHoc || '—')} · Hạn: <b>${esc(t.daoTaoLai || '—')}</b></div>`).join('')}
+          ${trList.map(t => `<div class="small" style="padding:5px 8px;background:var(--sf-2);border-radius:6px"><b>${esc(t.chuyenDe || t.tenKhoa || t.name || '')}</b> · Học: ${esc(t.namHoc || '—')} · Hạn: <b>${esc(t.daoTaoLai || '—')}</b></div>`).join('')}
         </div>
       </div>` : ''}
     </div>
@@ -1870,7 +1901,7 @@ function openHrQuickProfileModal(mnv) {
   window.__quickProfileExportArgs = { rec, fields: allSingleFields };
 
   const footerHtml = `
-    <button type="button" class="btn primary" onclick="closeModal();openEditModal('${esc(rec.mnv)}')">✏️ Sửa hồ sơ</button>
+    <button type="button" class="btn primary" data-mnv="${esc(rec.mnv)}" onclick="closeModal();openEditModal(this.dataset.mnv)">✏️ Sửa hồ sơ</button>
     <button type="button" class="btn teal" onclick="exportPersonalInfoDocx([window.__quickProfileExportArgs.rec], window.__quickProfileExportArgs.fields, true)">📄 Xuất Word</button>
     <button type="button" class="btn" onclick="printPersonalInfoA4([window.__quickProfileExportArgs.rec], window.__quickProfileExportArgs.fields, true)">🖨️ In A4</button>
     <button type="button" class="btn ghost" onclick="closeModal()">Đóng</button>

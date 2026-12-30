@@ -56,8 +56,8 @@ const syncBlocked = await sandbox.syncWithDriveAuto('manual');
 assert.equal(syncBlocked.status, 'sandbox-blocked', 'Phải chặn syncWithDriveAuto trong Chế độ Chạy thử');
 
 const ocrAllowed = await sandbox.callDriveBridge('uploadToInbox', { fileName: 'test.pdf' });
-assert.equal(ocrAllowed.ok, true, 'Vẫn phải cho phép gọi uploadToInbox để test Google Drive OCR');
-assert.deepEqual(driveCalls, ['uploadToInbox'], 'Tuyệt đối không có lệnh ghi Drive nào lọt qua');
+assert.equal(ocrAllowed.ok, true, 'Vẫn phải cho phép test Google Drive OCR thông qua ocrImageTemp an toàn');
+assert.deepEqual(driveCalls, ['ocrImageTemp'], 'Trong Safe Sandbox uploadToInbox phải điều hướng sang ocrImageTemp để không ghi rác vào Hộp thư thật');
 
 // 3. Giả lập người dùng test làm loạn dữ liệu cục bộ
 sandbox.localStorage.setItem('chkn.unified.v1', JSON.stringify({ staff: [], leaves: [{ id: 999 }] }));

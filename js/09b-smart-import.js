@@ -203,10 +203,17 @@ function scanTabularRowsSmart(rows, opts = {}) {
     const extraFields = {};
     const matrixTrainings = [];
     const trainingColRx = /(ly thuyet|thuc hanh|chua chay|kien thuc chung|ktchkdd|atvsld|an toan ve sinh|hang hoa nguy hiem|\bhnh\b|an toan hang khong|an toan san do|\bathk\b|an ninh hang khong|an kvhc|xe o to|xe chua chay|quan ly an toan|\bsms\b|resqtec|cuu ho tau bay|kiem tra pccc|dh pccc)/;
+    const isValidSubjectHeader = lbl => {
+      const clean = String(lbl || '').replace(/\s+/g, ' ').trim();
+      const nl = norm(clean);
+      if (clean.length < 4 || clean.length > 75 || /[?;]/.test(clean)) return false;
+      if (/(ghi chu|note|so dien thoai|\bsdt\b|ngay sinh|ma nhan vien|\bmnv\b|chuc vu|don vi|dia chi|email|cccd|cmnd|to truc|tram\b|xep loai|ket qua|diem\b|tong cong)/.test(nl)) return false;
+      return true;
+    };
     for (const ec of hdr.extraCols) {
       const v = cleanDirtyDateStr(String(row[ec.idx] || '').replace(/\s+/g, ' ').trim());
       if (!v) continue;
-      if (trainingColRx.test(norm(ec.label))) {
+      if (trainingColRx.test(norm(ec.label)) && isValidSubjectHeader(ec.label)) {
         const sub = matchSubjectCatalogEntry(ec.label, 0);
         const nv = norm(v);
         let namHoc = '', daoTaoLai = '', canCu = '';
@@ -216,16 +223,18 @@ function scanTabularRowsSmart(rows, opts = {}) {
           namHoc = 'Chưa đào tạo'; daoTaoLai = 'Chưa đào tạo'; canCu = 'Chưa đào tạo';
         } else {
           const allYears = v.match(/\b(20\d{2})\b/g) || [];
-          const dmy = v.match(/(\d{1,2}\/\d{1,2}\/20\d{2})/);
+          const dmy = v.match(/(\d{1,2})\/(\d{1,2})\/(20\d{2})/);
+          const dmyStr = dmy ? `${dmy[1].padStart(2, '0')}/${dmy[2].padStart(2, '0')}/${dmy[3]}` : '';
+          const dmyPrefix = dmy ? `${dmy[1].padStart(2, '0')}/${dmy[2].padStart(2, '0')}/` : '';
           if (allYears.length >= 2) {
             namHoc = allYears[0];
-            daoTaoLai = dmy ? dmy[1] : allYears[1];
+            daoTaoLai = dmyStr || allYears[1];
             canCu = v;
           } else if (dmy) {
-            const yr = Number(dmy[1].slice(-4));
+            const yr = Number(dmy[3]);
             const curYr = new Date().getFullYear();
-            if (yr > curYr) { daoTaoLai = dmy[1]; namHoc = String(yr - (sub.cycle || 3)); }
-            else { namHoc = dmy[1]; daoTaoLai = `${dmy[1].slice(0, 6)}${yr + (sub.cycle || 3)}`; }
+            if (yr > curYr) { daoTaoLai = dmyStr; namHoc = String(yr - (sub.cycle || 3)); }
+            else { namHoc = dmyStr; daoTaoLai = `${dmyPrefix}${yr + (sub.cycle || 3)}`; }
             canCu = v;
           } else if (allYears.length === 1) {
             const yr = Number(allYears[0]);
@@ -546,7 +555,7 @@ async function parseSmartDocxFile(file) {
           if (cells.length >= 4) {
             const sttNum = Number((cells[sttCol] || '').replace(/\D/g, ''));
             const subName = cells[subCol] || '';
-            if (subName && (sttNum >= 1 || isTrainingHdr)) {
+            if (subName && subName.length >= 3 && subName.length <= 90 && !/^(ghi chu|tong cong|tong so|chu ky|nguoi lap)/i.test(norm(subName)) && (sttNum >= 1 || isTrainingHdr)) {
               const catEntry = matchSubjectCatalogEntry(subName, sttNum);
               parsedTrainings.push({
                 stt: catEntry.stt,
@@ -697,6 +706,7 @@ async function smartImportFiles(fileList) {
       return `AUTO${String(autoSeq++).padStart(3, '0')}`;
     };
 
+    const initialRecordsCount = mapByMnv.size;
     for (const file of files) {
       const lower = file.name.toLowerCase();
       let res;
@@ -704,6 +714,7 @@ async function smartImportFiles(fileList) {
       else if (lower.endsWith('.xlsx') || lower.endsWith('.xls') || lower.endsWith('.csv')) res = await parseSmartExcelFile(file);
       else throw new Error(`Định dạng "${file.name}" chưa hỗ trợ. Hãy chọn .xlsx, .xls, .csv hoặc .docx.`);
 
+      const isFullRoster = initialRecordsCount === 0 || res.items.length >= initialRecordsCount;
       sources.push(res.detailNote);
       if (res.title) lastSheetTitle = res.title;
       res.extraColNames.forEach(c => allExtraCols.add(c));
@@ -737,7 +748,9 @@ async function smartImportFiles(fileList) {
           if (val) merged[f] = val;
         }
         if (!merged.stt) merged.stt = String(orderCounter);
-        merged.hierarchyOrder = orderCounter;
+        if (!isExisting || isFullRoster || merged.hierarchyOrder == null) {
+          merged.hierarchyOrder = orderCounter;
+        }
         merged.roleTier = classifyHrRoleTier(merged.chucVu, `${merged.sectionGroup || ''} ${merged.sectionSub || ''}`);
         merged.extraFields = { ...(prev.extraFields || {}), ...(raw.extraFields || {}) };
 
@@ -787,11 +800,16 @@ async function smartImportFiles(fileList) {
           const rec = ensureRecordShape(mapByMnv.get(m));
           const idx = rec.trainings.findIndex(x => x.stt === catEntry.stt);
           if (idx >= 0) {
-            rec.trainings[idx].namHoc = String(tr['Năm học'] || '').trim();
-            rec.trainings[idx].daoTaoLai = String(tr['Đào tạo lại'] || '').trim();
-            rec.trainings[idx].canCu = String(tr['Số Quyết định & Mã khóa học'] || '').trim();
-            totalTrainingCells++;
-            specialTrainedSet.add(m);
+            const nextNam = String(tr['Năm học'] || '').trim();
+            const nextDt = String(tr['Đào tạo lại'] || '').trim();
+            const nextCc = String(tr['Số Quyết định & Mã khóa học'] || '').trim();
+            if (nextNam) rec.trainings[idx].namHoc = nextNam;
+            if (nextDt) rec.trainings[idx].daoTaoLai = nextDt;
+            if (nextCc) rec.trainings[idx].canCu = nextCc;
+            if (nextNam || nextDt || nextCc) {
+              totalTrainingCells++;
+              specialTrainedSet.add(m);
+            }
           }
           mapByMnv.set(m, rec);
         }
@@ -811,7 +829,6 @@ async function smartImportFiles(fileList) {
 
     await saveAllToDB(Array.from(mapByMnv.values()));
     setHrTableView('grouped');
-    if (lastScannedPages.length) analyzeScannedPages(lastScannedPages);
 
     // Thống kê các tầng đã tự phân loại & tỷ lệ học theo từng chuyên đề
     const layerCounts = new Map();

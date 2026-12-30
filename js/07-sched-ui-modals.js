@@ -17,7 +17,6 @@ function closeModal(){
 }
 $('#btnCloseModal').onclick = closeModal;
 $('#modalWrap').addEventListener('click', e => { if (e.target === $('#modalWrap')) closeModal(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modalWrap').hidden) closeModal(); });
 
 /* Modal 1: Tùy biến trực tiếp 1 Ca trực (Ngày hoặc Đêm) của ngày bất kỳ */
 function openShiftCustomModal(iso, shiftIdx){
@@ -54,6 +53,8 @@ function openShiftCustomModal(iso, shiftIdx){
   };
 
   let subsDraft = (sh.subs || []).map(s => ({ ...s }));
+  let minHDraft = sh.minH;
+  let lockedDraft = !!dayObj.locked;
   const renderModalContent = () => {
     const staffMap = new Map(state.staff.map(p => [p.id, p]));
     const body = `
@@ -64,9 +65,9 @@ function openShiftCustomModal(iso, shiftIdx){
         </div>
         <div class="row center">
           <label class="fld" style="flex-direction:row;align-items:center;gap:6px">Quân số tối thiểu ca này:
-            <input type="number" id="mdlMinH" value="${sh.minH}" min="1" max="40" style="width:68px">
+            <input type="number" id="mdlMinH" value="${esc(minHDraft)}" min="1" max="40" style="width:68px">
           </label>
-          <label class="chk"><input type="checkbox" id="mdlLockDay"${dayObj.locked ? ' checked' : ''}> 🔒 Khóa ngày này</label>
+          <label class="chk"><input type="checkbox" id="mdlLockDay"${lockedDraft ? ' checked' : ''}> 🔒 Khóa ngày này</label>
         </div>
       </div>
 
@@ -112,6 +113,8 @@ function openShiftCustomModal(iso, shiftIdx){
     `;
     openModal(`Tùy biến Ca ${sh.name} – Ngày ${fmtDMY(iso)}`, body, foot);
 
+    $('#mdlMinH').oninput = e => { minHDraft = e.target.value; };
+    $('#mdlLockDay').onchange = e => { lockedDraft = e.target.checked; };
     $('#mdlCancel').onclick = closeModal;
     $$('.mdl-main-chk').forEach(chk => {
       chk.onchange = () => {
@@ -144,8 +147,8 @@ function openShiftCustomModal(iso, shiftIdx){
       renderModalContent();
     };
     $('#mdlSaveShift').onclick = () => {
-      sh.minH = Math.max(1, +$('#mdlMinH').value || 9);
-      dayObj.locked = $('#mdlLockDay').checked;
+      sh.minH = Math.max(1, +minHDraft || 9);
+      dayObj.locked = !!lockedDraft;
       sh.manualAbsentIds = Array.from(manualAbsSet);
       sh.subs = subsDraft;
       saveState();
@@ -948,7 +951,11 @@ function renderHrTab(){
 
   // Lọc danh sách nhân sự
   const q = strip($('#inpFilterStaff').value || '');
-  const leaveDaysOf = pid => state.leaves.filter(l => l.pid === pid).reduce((s, l) => s + (toDayNum(l.to) - toDayNum(l.from) + 1), 0);
+  const countLeaveDays = (from, to) => {
+    const a = toDayNum(from), b = toDayNum(to);
+    return (a == null || b == null || b < a) ? 0 : (b - a + 1);
+  };
+  const leaveDaysOf = pid => state.leaves.filter(l => l.pid === pid).reduce((s, l) => s + countLeaveDays(l.from, l.to), 0);
 
   const shown = state.staff.filter(p => {
     if (curTf === 'atv' && !p.atv) return false;
@@ -1012,7 +1019,7 @@ function renderHrTab(){
 
   // Cập nhật dropdown chọn người vắng
   const sel = $('#selLvStaff'), curVal = sel.value;
-  sel.innerHTML = activeList.map(p => `<option value="${p.id}">${esc(staffDisplayName(p))} (${p.team === 5 ? 'HC' : 'Tổ ' + (p.team || '?')})</option>`).join('');
+  sel.innerHTML = activeList.map(p => `<option value="${p.id}">${esc(staffDisplayName(p))} (${p.team === 5 ? 'HC' : (p.team >= 1 && p.team <= 4 ? 'Tổ ' + p.team : 'Chưa xếp')})</option>`).join('');
   if (curVal && activeList.some(p => String(p.id) === curVal)) sel.value = curVal;
 
   // Danh sách đợt nghỉ phép
@@ -1022,11 +1029,11 @@ function renderHrTab(){
     ? sortedLeaves.map(l => {
         const p = staffMap.get(l.pid);
         if (!p) return '';
-        const nDays = (toDayNum(l.to) - toDayNum(l.from)) + 1;
-        const cCls = `c${String(l.code || '').toUpperCase()}`;
+        const nDays = countLeaveDays(l.from, l.to);
+        const cCls = `c${String(l.code || '').toUpperCase().replace(/[^A-Za-z0-9_-]/g, '')}`;
         return `<span class="lv-chip">
           <span class="lv-code ${cCls}">${esc(l.code)}</span>
-          <b>${esc(staffDisplayName(p))}</b> <span class="muted">(${p.team === 5 ? 'HC' : 'Tổ ' + p.team})</span>
+          <b>${esc(staffDisplayName(p))}</b> <span class="muted">(${p.team === 5 ? 'HC' : (p.team >= 1 && p.team <= 4 ? 'Tổ ' + p.team : 'Chưa xếp')})</span>
           <span>${fmtDM(l.from)}${l.to !== l.from ? ' – ' + fmtDM(l.to) : ''}</span>
           <span class="muted">(${nDays}N${l.doc ? ' · ' + esc(l.doc) : ''})</span>
           <button type="button" data-dellv="${l.id}" title="Xóa đợt vắng này">✕</button>
@@ -1107,19 +1114,23 @@ function renderSchedLeavesPanel(){
 
   const inRangeGrouped = groupConsecutiveLeaves(inRangeRaw);
   const outRangeGrouped = groupConsecutiveLeaves(outRangeRaw);
+  const countLeaveDays = (from, to) => {
+    const a = toDayNum(from), b = toDayNum(to);
+    return (a == null || b == null || b < a) ? 0 : (b - a + 1);
+  };
 
   const renderChip = (g, isOut) => {
     const p = staffMap.get(g.pid);
     if (!p) return '';
-    const nDaysLv = (toDayNum(g.to) - toDayNum(g.from)) + 1;
-    const cCls = `c${String(g.code || '').toUpperCase()}`;
+    const nDaysLv = countLeaveDays(g.from, g.to);
+    const cCls = `c${String(g.code || '').toUpperCase().replace(/[^A-Za-z0-9_-]/g, '')}`;
     const idsArg = g.ids.join(',');
     return `<span class="lv-chip"${isOut ? ' style="opacity:.78"' : ''}>
       <span class="lv-code ${cCls}">${esc(g.code)}</span>
-      <b>${esc(staffDisplayName(p))}</b> <span class="muted">(${p.team === 5 ? 'HC' : 'Tổ ' + p.team})</span>
+      <b>${esc(staffDisplayName(p))}</b> <span class="muted">(${p.team === 5 ? 'HC' : (p.team >= 1 && p.team <= 4 ? 'Tổ ' + p.team : 'Chưa xếp')})</span>
       <span>${fmtDM(g.from)}${g.to !== g.from ? ' – ' + fmtDM(g.to) : ''}</span>
       <span class="muted">(${nDaysLv}N${g.doc ? ' · ' + esc(g.doc) : ''})</span>
-      <button type="button" onclick="removeLeaveFromScheduleTab('${idsArg}')" title="Xóa đợt vắng này">✕</button>
+      <button type="button" data-ids="${esc(idsArg)}" onclick="removeLeaveFromScheduleTab(this.dataset.ids)" title="Xóa đợt vắng này">✕</button>
     </span>`;
   };
 
@@ -1290,7 +1301,7 @@ function renderScheduleTab(){
       return `<div class="shift-box">
         <div class="shift-top no-print">
           <span class="shift-head">${teamTag} <span class="pill ${low ? 'bad' : 'ok'}">${eff.presentCount}/${sh.minH}</span></span>
-          <button type="button" class="btn sm no-print" data-editshift="${d.iso}:${sIdx}"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-edit"/></svg>Tùy biến</button>
+          <button type="button" class="btn sm no-print" data-editshift="${esc(d.iso)}:${sIdx}"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-edit"/></svg>Tùy biến</button>
         </div>
         ${rosterHtml}
       </div>`;
@@ -1302,7 +1313,7 @@ function renderScheduleTab(){
           <summary style="font-size:13px">${teamTag} <span class="pill ${low ? 'bad' : 'ok'}">${eff.presentCount}/${sh.minH}</span></summary>
           ${rosterHtml}
         </details>
-        <button type="button" class="btn sm no-print" data-editshift="${d.iso}:${sIdx}"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-edit"/></svg>Tùy biến</button>
+        <button type="button" class="btn sm no-print" data-editshift="${esc(d.iso)}:${sIdx}"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-edit"/></svg>Tùy biến</button>
       </div>
     </div>`;
   };
@@ -1393,9 +1404,10 @@ function renderScheduleTab(){
       if (!leaves.length && !subHtmlItems.length) return `<span class="muted small">—</span>`;
       let items = '';
       if (leaves.length){
-        items += leaves.map(n =>
-          `<li class="note-${esc(n.code)}"><span class="nw"><b>${esc(staffDisplayName(n.person))}</b> <span class="m-role">– ${GROUP_SHORT[n.person.group] || ''}</span>:</span> <span class="note-why">${esc(n.label)}${n.doc ? ` (${esc(n.doc)})` : ''}</span></li>`
-        ).join('');
+        items += leaves.map(n => {
+          const nCls = String(n.code || '').replace(/[^A-Za-z0-9_-]/g, '');
+          return `<li class="note-${nCls}"><span class="nw"><b>${esc(staffDisplayName(n.person))}</b> <span class="m-role">– ${GROUP_SHORT[n.person.group] || ''}</span>:</span> <span class="note-why">${esc(n.label)}${n.doc ? ` (${esc(n.doc)})` : ''}</span></li>`;
+        }).join('');
       }
       if (subHtmlItems.length){
         if (leaves.length) items += `<li class="sched-note-sep">Tăng cường:</li>`;
@@ -1413,7 +1425,7 @@ function renderScheduleTab(){
             <span>${fmtDM(d.iso)}<span class="muted" style="font-weight:500">/${String(o.y).slice(2)}</span></span>
           </div>
           <div style="margin-top:6px">
-            <button type="button" class="btn sm ghost no-print" data-togglelock="${d.iso}" title="Khóa / Mở khóa ngày này"><svg class="ico ico-sm" aria-hidden="true"><use href="#${d.locked ? 'i-lock' : 'i-unlock'}"/></svg>${d.locked ? 'Đã khóa' : 'Mở'}</button>
+            <button type="button" class="btn sm ghost no-print" data-togglelock="${esc(d.iso)}" title="Khóa / Mở khóa ngày này"><svg class="ico ico-sm" aria-hidden="true"><use href="#${d.locked ? 'i-lock' : 'i-unlock'}"/></svg>${d.locked ? 'Đã khóa' : 'Mở'}</button>
           </div>
         </td>
         <td>${renderShiftCell(d, 0)}</td>
@@ -1460,10 +1472,10 @@ function renderScheduleTab(){
       const tCls = p.team >= 1 && p.team <= 5 ? `t${p.team}` : 't0';
       stHtml += `<tr>
         <td><b>${esc(staffDisplayName(p))}</b>${p.atv ? ' <span class="pill ac">ATVSV</span>' : ''}</td>
-        <td><span class="team-chip ${tCls}">${p.team === 5 ? 'HC' : `Tổ ${p.team}`}</span></td>
+        <td><span class="team-chip ${tCls}">${p.team === 5 ? 'HC' : (p.team >= 1 && p.team <= 4 ? `Tổ ${p.team}` : 'Chưa xếp')}</span></td>
         <td>${GROUP_SHORT[p.group]}</td>
         <td><span class="pill teal">${evs.length}</span></td>
-        <td class="small muted">${evs.map(x => `${fmtDM(x.d)} Ca ${x.ca}${x.src === 'hist' ? ' (đầu kỳ)' : ''}${x.from ? ' thay ' + esc(x.from) : ''}`).join(' · ')}</td>
+        <td class="small muted">${evs.map(x => `${fmtDM(x.d)} Ca ${esc(x.ca)}${x.src === 'hist' ? ' (đầu kỳ)' : ''}${x.from ? ' thay ' + esc(x.from) : ''}`).join(' · ')}</td>
       </tr>`;
     }
   }
@@ -1501,7 +1513,6 @@ function renderScheduleOverviewView(daysList) {
     return `Tổ ${tNum}`;
   };
 
-  const todayIso = isoOf(Math.floor(Date.now() / DAY_MS));
   const cards = daysList.map(d => {
     const o = fromDayNum(toDayNum(d.iso));
     const e0 = getEffectiveShiftRoster(d, 0);
@@ -1543,24 +1554,24 @@ function renderScheduleOverviewView(daysList) {
           ${isToday ? '<span class="pill teal">Hôm nay</span>' : ''}
         </div>
         <div class="row center" style="gap:5px">
-          <button type="button" class="btn sm ghost" data-lock="${d.iso}" onclick="if(state.schedDays[this.dataset.lock]){state.schedDays[this.dataset.lock].locked=!state.schedDays[this.dataset.lock].locked;saveState();renderScheduleTab();}" title="Khóa / Mở khóa ngày này">${d.locked ? '🔒 Đã khóa' : '🔓 Mở'}</button>
-          <button type="button" class="btn sm teal" onclick="openDayQuickDetailModal('${d.iso}')">Chi tiết →</button>
+          <button type="button" class="btn sm ghost" data-lock="${esc(d.iso)}" onclick="const d=state.schedDays[this.dataset.lock];if(d){d.locked=!d.locked;saveState();renderScheduleTab();}" title="Khóa / Mở khóa ngày này">${d.locked ? '🔒 Đã khóa' : '🔓 Mở'}</button>
+          <button type="button" class="btn sm teal" data-iso="${esc(d.iso)}" onclick="openDayQuickDetailModal(this.dataset.iso)">Chi tiết →</button>
         </div>
       </div>
       <div class="sched-ov-grid">
-        <button type="button" class="sched-ov-slot slot-day" onclick="openShiftModal('${d.iso}', 0)">
+        <button type="button" class="sched-ov-slot slot-day" data-iso="${esc(d.iso)}" onclick="openShiftCustomModal(this.dataset.iso, 0)">
           <span class="slot-lbl">☀️ Ca Ngày <small>06h–18h</small></span>
           <span class="slot-val"><b>${esc(shortTeam(t0))}</b> <span class="pill ${ok0 ? 'ok' : 'expired'}">${e0.presentCount}/${min0}</span></span>
         </button>
-        <button type="button" class="sched-ov-slot slot-night" onclick="openShiftModal('${d.iso}', 1)">
+        <button type="button" class="sched-ov-slot slot-night" data-iso="${esc(d.iso)}" onclick="openShiftCustomModal(this.dataset.iso, 1)">
           <span class="slot-lbl">🌙 Ca Đêm <small>18h–06h</small></span>
           <span class="slot-val"><b>${esc(shortTeam(t1))}</b> <span class="pill ${ok1 ? 'ok' : 'expired'}">${e1.presentCount}/${min1}</span></span>
         </button>
-        <div class="sched-ov-slot slot-raca" onclick="openDayQuickDetailModal('${d.iso}')">
+        <div class="sched-ov-slot slot-raca" data-iso="${esc(d.iso)}" onclick="openDayQuickDetailModal(this.dataset.iso)">
           <span class="slot-lbl">🔄 Ra ca <small>06h</small></span>
           <span class="slot-val"><b>${esc(shortTeam(t2))}</b></span>
         </div>
-        <div class="sched-ov-slot slot-off" onclick="openDayQuickDetailModal('${d.iso}')">
+        <div class="sched-ov-slot slot-off" data-iso="${esc(d.iso)}" onclick="openDayQuickDetailModal(this.dataset.iso)">
           <span class="slot-lbl">🌿 Ngày nghỉ <small>NB</small></span>
           <span class="slot-val"><b>${esc(shortTeam(t3))}</b></span>
         </div>
@@ -1628,7 +1639,7 @@ function renderScheduleCalendarView(daysList) {
       const tcCnt = (e0.activeSubs?.length || 0) + (e1.activeSubs?.length || 0);
       const lvCnt = getDayLeaveNotes(iso).length;
 
-      cells.push(`<button type="button" class="cal-day${isWknd ? ' wknd' : ''}${isToday ? ' today' : ''}${(short0 || short1) ? ' warn-short' : ''}" data-iso="${iso}" onclick="openDayQuickDetailModal(this.dataset.iso)">
+      cells.push(`<button type="button" class="cal-day${isWknd ? ' wknd' : ''}${isToday ? ' today' : ''}${(short0 || short1) ? ' warn-short' : ''}" data-iso="${esc(iso)}" onclick="openDayQuickDetailModal(this.dataset.iso)">
         <div class="cal-day-top">
           <span class="cal-day-num">${day}</span>
           <span class="cal-day-flags">${d.locked ? '🔒' : ''}${isToday ? '<span style="color:var(--teal);font-weight:800;font-size:10px">Hôm nay</span>' : ''}</span>
@@ -1704,16 +1715,18 @@ function openDayQuickDetailModal(iso) {
      </div>
      ${notes.length ? `<div class="msg warn small" style="margin-top:10px"><b>📝 Ghi chú vắng (${notes.length}):</b><br>${notes.map(n => `• <b>${esc(staffDisplayName(n.person))}</b> – ${esc(n.label)}${n.doc ? ` (${esc(n.doc)})` : ''}`).join('<br>')}</div>` : ''}`,
     `<button type="button" class="btn" onclick="closeModal()">Đóng</button>
-     <button type="button" class="btn" onclick="state.schedDays['${iso}'].locked=!state.schedDays['${iso}'].locked;saveState();renderScheduleTab();openDayQuickDetailModal('${iso}')">${d.locked ? '🔓 Mở khóa ngày' : '🔒 Khóa ngày này'}</button>
-     <button type="button" class="btn teal" onclick="closeModal();openShiftCustomModal('${iso}',0)">✏️ Tùy biến Ca Ngày</button>
-     <button type="button" class="btn primary" onclick="closeModal();openShiftCustomModal('${iso}',1)">✏️ Tùy biến Ca Đêm</button>`
+     <button type="button" class="btn" data-iso="${esc(iso)}" onclick="const d=state.schedDays[this.dataset.iso];if(d){d.locked=!d.locked;saveState();renderScheduleTab();openDayQuickDetailModal(this.dataset.iso);}">${d.locked ? '🔓 Mở khóa ngày' : '🔒 Khóa ngày này'}</button>
+     <button type="button" class="btn teal" data-iso="${esc(iso)}" onclick="closeModal();openShiftCustomModal(this.dataset.iso,0)">✏️ Tùy biến Ca Ngày</button>
+     <button type="button" class="btn primary" data-iso="${esc(iso)}" onclick="closeModal();openShiftCustomModal(this.dataset.iso,1)">✏️ Tùy biến Ca Đêm</button>`
   );
 }
 
 function fmtAttCellBadge(val){
   if (val === undefined) return '<span class="muted">·</span>';
   if (val === null || val === '') return '';
-  const cls = typeof val === 'number' ? `c${val}` : `c${String(val).toUpperCase()}`;
+  const cls = typeof val === 'number'
+    ? `c${String(val).replace(/[^0-9]/g, '')}`
+    : `c${String(val).toUpperCase().replace(/[^A-Za-z0-9_-]/g, '')}`;
   return `<span class="cell ${cls}">${esc(val)}</span>`;
 }
 
@@ -2005,16 +2018,20 @@ if ($('#btnLoadSample')) $('#btnLoadSample').onclick = () => {
 function syncStaffListToHrRecords(persons){
   if (typeof records === 'undefined' || !Array.isArray(records) || !records.length) return;
   if (typeof saveAllToDB !== 'function') return;
-  const list = records.map(r => ({ ...r }));
+  const getCleanMnv = raw => (typeof extractCleanMnv === 'function' ? extractCleanMnv(raw) : String(raw || '').trim().toUpperCase());
   let changed = false;
   for (const p of (persons || [])) {
     if (!p) continue;
-    const cleanCode = typeof extractCleanMnv === 'function' ? extractCleanMnv(p.code) : String(p.code || '').trim();
+    const cleanCode = getCleanMnv(p.code);
     const teamLbl = p.team === 5 ? 'Hành chính' : (p.team >= 1 && p.team <= 4 ? `Tổ ${p.team}` : '');
-    const hit = list.find(r =>
-      (cleanCode && typeof extractCleanMnv === 'function' && extractCleanMnv(r.mnv) === cleanCode) ||
-      (p.name && normVN(r.hoTen) === normVN(p.name))
-    );
+    let hit = null;
+    if (cleanCode) {
+      // Nếu đã có Mã NV thì KHÔNG fallback sang normVN(name) khi Mã NV khác nhau
+      hit = records.find(r => getCleanMnv(r.mnv) === cleanCode) || null;
+    } else if (p.name) {
+      const targetName = normVN(p.name);
+      hit = records.find(r => normVN(r.hoTen) === targetName) || null;
+    }
     if (hit) {
       if (p.name && hit.hoTen !== p.name) { hit.hoTen = p.name; changed = true; }
       if (p.title && hit.chucVu !== p.title) { hit.chucVu = p.title; changed = true; }
@@ -2023,7 +2040,7 @@ function syncStaffListToHrRecords(persons){
     }
   }
   if (changed) {
-    saveAllToDB(list).catch(() => {});
+    saveAllToDB(records).catch(() => {});
   }
 }
 
@@ -2033,6 +2050,20 @@ function removeStaffById(pid){
   if (!confirm(`Xóa nhân sự "${p.name}" (${teamLabelText(p.team, true)}) khỏi danh sách quản lý tổ?`)) return false;
   state.staff = state.staff.filter(x => x.id !== pid);
   state.leaves = state.leaves.filter(l => l.pid !== pid);
+  // Dọn pid mồ côi khỏi lịch trực
+  Object.values(state.schedDays || {}).forEach(d => {
+    if (!d) return;
+    if (Array.isArray(d.racaPids)) d.racaPids = d.racaPids.filter(id => id !== pid);
+    (d.shifts || []).forEach(sh => {
+      if (!sh) return;
+      if (Array.isArray(sh.manualAbsentIds)) sh.manualAbsentIds = sh.manualAbsentIds.filter(id => id !== pid);
+      if (Array.isArray(sh.subs)) {
+        sh.subs = sh.subs
+          .filter(s => s && s.aPid !== pid && (s.rPid !== pid || s.aPid != null))
+          .map(s => (s.rPid === pid ? { ...s, rPid: null } : s));
+      }
+    });
+  });
   saveState(); renderAll();
   showToast(`Đã xóa "${p.name}" khỏi ${teamLabelText(p.team, true)}`, 'warn');
   return true;
@@ -2126,7 +2157,7 @@ function saveStaffEditModal(e){
       target.active = active;
     }
   } else {
-    target = { id: uid(), code, name, title, group, ttRole, team, station, atv, active, codes: [], phase: -1, hist: [] };
+    target = { id: uid(), code, name, title, group, ttRole, team, station, atv, active, phase: -1, hist: [] };
     state.staff.push(target);
   }
 
@@ -2195,7 +2226,7 @@ function updateSwapPreview(){
 function confirmStaffSwap(){
   const a = state.staff.find(p => p.id === Number($('#swapStaffA').value));
   const b = state.staff.find(p => p.id === Number($('#swapStaffB').value));
-  if (!a || !b || a.id === b.id || a.team === b.team) return;
+  if (!a || !b || a.id === b.id || (Number(a.team) || 0) === (Number(b.team) || 0)) return;
   const tmpTeam = a.team;
   a.team = b.team;
   b.team = tmpTeam;
@@ -2486,16 +2517,40 @@ function bulkTransferOutFromTeam(){
 
 $('#btnAddStaff').onclick = () => openStaffEditModal(null, null);
 $('#btnSwapStaff')?.addEventListener('click', () => openStaffSwapModal());
+function chknDebounce(fn, ms = 120){
+  let timer = null;
+  return function(...args){
+    clearTimeout(timer);
+    timer = setTimeout(() => fn.apply(this, args), ms);
+  };
+}
 if ($('#btnClearStaff')) $('#btnClearStaff').onclick = () => {
   if (!state.staff.length || !confirm('Xóa toàn bộ danh bạ nhân sự, nghỉ phép và lịch trực hiện tại?')) return;
   state.staff = []; state.leaves = []; state.schedDays = {}; state.cellOverrides = {};
+  state.rawImportCache = null; state.noteText = ''; state.noteEdited = false;
   $('#hrImportInfo').innerHTML = '';
   saveState(); renderAll();
   showToast('Đã xóa toàn bộ dữ liệu hiện tại', 'warn');
 };
-$('#inpKw').onchange = e => { state.config.kw = e.target.value; if (state.rawImportCache) applyRosterImport(state.rawImportCache); saveState(); };
-$('#chkOnlyKw').onchange = e => { state.config.onlyKw = e.target.checked; if (state.rawImportCache) applyRosterImport(state.rawImportCache); saveState(); };
-$('#inpFilterStaff').oninput = () => renderHrTab();
+$('#inpKw').onchange = e => {
+  if (state.rawImportCache && state.staff.length > 0 && !confirm('Áp dụng lại bộ lọc từ khóa sẽ ghi đè danh sách nhân sự hiện tại từ file Excel đã nạp. Tiếp tục?')){
+    e.target.value = state.config.kw;
+    return;
+  }
+  state.config.kw = e.target.value;
+  if (state.rawImportCache) applyRosterImport(state.rawImportCache);
+  saveState();
+};
+$('#chkOnlyKw').onchange = e => {
+  if (state.rawImportCache && state.staff.length > 0 && !confirm('Áp dụng lại bộ lọc từ khóa sẽ ghi đè danh sách nhân sự hiện tại từ file Excel đã nạp. Tiếp tục?')){
+    e.target.checked = !!state.config.onlyKw;
+    return;
+  }
+  state.config.onlyKw = e.target.checked;
+  if (state.rawImportCache) applyRosterImport(state.rawImportCache);
+  saveState();
+};
+$('#inpFilterStaff').oninput = chknDebounce(() => renderHrTab(), 120);
 $('#hrTeamPills').addEventListener('click', e => {
   const btn = e.target.closest('[data-hrteam]');
   if (!btn) return;
@@ -2686,8 +2741,18 @@ $('#inpSchedStart').onchange = e => {
   }
   saveState(); syncControlsFromState(); renderScheduleTab();
 };
-$('#inpSchedDays').onchange = e => { state.config.schedDays = Math.max(1, Math.min(366, +e.target.value || 30)); saveState(); renderScheduleTab(); };
-$('#inpMinH').onchange = e => { state.config.minH = Math.max(1, +e.target.value || 9); saveState(); };
+$('#inpSchedDays').onchange = e => {
+  const v = Math.max(1, Math.min(366, +e.target.value || 30));
+  state.config.schedDays = v;
+  e.target.value = String(v);
+  saveState(); renderScheduleTab();
+};
+$('#inpMinH').onchange = e => {
+  const v = Math.max(1, Math.min(40, +e.target.value || 9));
+  state.config.minH = v;
+  e.target.value = String(v);
+  saveState(); renderHrTab(); renderScheduleTab();
+};
 $('#boxPhases').addEventListener('change', e => {
   if (e.target.classList.contains('ph-sel')){ state.config.phases[+e.target.dataset.t] = +e.target.value; saveState(); }
 });
@@ -2695,7 +2760,8 @@ $('#boxPhases').addEventListener('change', e => {
   const prop = k.charAt(0).toLowerCase() + k.slice(1);
   $('#chk' + k).onchange = e => { state.config[prop] = e.target.checked; saveState(); renderScheduleTab(); };
 });
-$('#inpFindInSched').oninput = e => { uiState.schedFind = e.target.value; renderScheduleTab(); };
+const debouncedRenderSched = chknDebounce(() => renderScheduleTab(), 120);
+$('#inpFindInSched').oninput = e => { uiState.schedFind = e.target.value; debouncedRenderSched(); };
 $('#btnGenerateSched').onclick = () => {
   generateSchedule(false);
   showToast('Đã cập nhật lịch trực & đồng bộ bảng chấm công');
@@ -2729,15 +2795,19 @@ function enterSchedPrintMode(){
   const pane = document.getElementById('tab-sched');
   if (!pane || pane.hidden) return false;
   const tbl = document.getElementById('tblSched');
-  const wrap = tbl && tbl.parentElement;
+  const wrap = document.getElementById('schedTableWrap') || (tbl && tbl.parentElement);
   if (!tbl || !wrap) return false;
   const isos = [...tbl.querySelectorAll('[data-togglelock]')].map(b => b.dataset.togglelock);
   const tEl = document.getElementById('schedPrintTitle');
   if (tEl){
-    const unit = (typeof lastSheetTitle === 'string' && lastSheetTitle.trim()) ? lastSheetTitle.trim() : 'ĐỘI CỨU HỎA KHẨN NGUY';
+    const unit = (state.config && state.config.unitName && state.config.unitName.trim())
+      ? state.config.unitName.trim()
+      : ((typeof lastSheetTitle === 'string' && lastSheetTitle.trim()) ? lastSheetTitle.trim() : 'ĐỘI CỨU HỎA KHẨN NGUY');
     tEl.innerHTML = `<h3>LỊCH TRỰC ${esc(unit.replace(/^.*ĐỘI/i, 'ĐỘI'))}</h3>` +
       (isos.length ? `<p>Từ ngày ${esc(isos[0].split('-').reverse().join('/'))} đến ngày ${esc(isos[isos.length - 1].split('-').reverse().join('/'))}</p>` : '');
   }
+  wrap.dataset.wasHidden = wrap.hidden ? '1' : '';
+  wrap.hidden = false;
   document.body.classList.add('sched-print-mode');
   tbl.style.zoom = '';
   tbl.style.width = '';
@@ -2753,10 +2823,15 @@ function exitSchedPrintMode(){
   if (!document.body.classList.contains('sched-print-mode')) return;
   document.body.classList.remove('sched-print-mode');
   const tbl = document.getElementById('tblSched');
+  const wrap = document.getElementById('schedTableWrap') || (tbl && tbl.parentElement);
   if (tbl){
     tbl.style.zoom = '';
     tbl.style.width = '';
-    if (tbl.parentElement) tbl.parentElement.style.width = '';
+  }
+  if (wrap){
+    wrap.style.width = '';
+    if (wrap.dataset.wasHidden === '1') wrap.hidden = true;
+    delete wrap.dataset.wasHidden;
   }
 }
 window.addEventListener('beforeprint', enterSchedPrintMode);
@@ -2786,7 +2861,8 @@ $('#selConflictPolicy').onchange = e => { state.config.conflictPolicy = e.target
 $('#chkInferDay1').onchange = e => { state.config.inferDay1 = e.target.checked; saveState(); renderAttendanceTab(); };
 $('#inpHolidays').oninput = e => { state.config.holidaysText = e.target.value; saveState(); renderAttendanceTab(); };
 $('#selAttTeamFilter').onchange = e => { uiState.attTeamFilter = e.target.value; renderAttendanceTab(); };
-$('#inpAttSearch').oninput = e => { uiState.attSearch = e.target.value; renderAttendanceTab(); };
+const debouncedRenderAtt = chknDebounce(() => renderAttendanceTab(), 120);
+$('#inpAttSearch').oninput = e => { uiState.attSearch = e.target.value; debouncedRenderAtt(); };
 if ($('#chkAttTeamColor')) $('#chkAttTeamColor').onchange = e => { uiState.attTeamColor = e.target.checked; renderAttendanceTab(); };
 if ($('#chkAttGroupByTeam')) $('#chkAttGroupByTeam').onchange = e => { uiState.attGroupByTeam = e.target.checked; renderAttendanceTab(); };
 $('#btnClearCellOverrides').onclick = () => {

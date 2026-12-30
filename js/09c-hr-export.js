@@ -28,17 +28,19 @@ function formatMatrixCellForTraining(t) {
   return re ? `${y} → ${re}` : (y || 'Đạt');
 }
 
-async function exportFullXlsx(isBackup = false, customList = null, scopeLabel = '') {
-  const targetList = Array.isArray(customList) && customList.length ? customList : records;
+async function exportFullXlsx(isBackup = false, customList = null, scopeLabel = '', opts = null) {
+  const hasExplicitList = Array.isArray(customList);
+  const targetList = hasExplicitList ? customList : records;
+  const hideExpired = !isBackup && !!(opts && opts.hideExpired);
   if (!targetList.length) {
-    if (typeof state !== 'undefined' && state.staff && state.staff.length) {
+    if (!hasExplicitList && typeof state !== 'undefined' && state.staff && state.staff.length) {
       if (confirm('Bảng Hồ sơ (Tab 5) hiện chưa có dữ liệu. Tự đồng bộ danh sách nhân sự từ Tab 1 sang rồi xuất Excel ngay?')) {
         await syncScheduleStaffToRecords();
-        if (records.length) return exportFullXlsx(isBackup, null, scopeLabel);
+        if (records.length) return exportFullXlsx(isBackup, null, scopeLabel, opts);
       }
       return;
     }
-    return alert('Chưa có dữ liệu nhân sự để xuất.');
+    return alert(hasExplicitList ? 'Không có dữ liệu nhân sự phù hợp để xuất.' : 'Chưa có dữ liệu nhân sự để xuất.');
   }
 
   const today = new Date();
@@ -57,6 +59,7 @@ async function exportFullXlsx(isBackup = false, customList = null, scopeLabel = 
   });
 
   const scopeSuffix = scopeLabel ? ` — ${scopeLabel.toUpperCase()}` : '';
+  const hideExpNote = hideExpired ? ' · Đã ẩn các môn hết hạn' : '';
 
   // ---- SHEET 1: NhanSu (Tổng hợp hồ sơ + chỉ số đào tạo, chuẩn Times New Roman, căn trang A4 ngang) ----
   const s1Headers = [
@@ -68,13 +71,14 @@ async function exportFullXlsx(isBackup = false, customList = null, scopeLabel = 
   const s1ColCount = s1Headers.length;
   const s1Rows = [
     { r: 1, ht: 28, cells: [{ c: 1, s: 1, v: `${lastSheetTitle}${scopeSuffix} (${targetList.length} CBCNV)` }] },
-    { r: 2, ht: 18, cells: [{ c: 1, s: 9, v: `Đơn vị: Trung tâm Điều hành Sân bay Đà Nẵng — ${unitName} · Ngày xuất: ${dd}/${mm}/${yyyy} · Chuẩn A4 Times New Roman` }] },
+    { r: 2, ht: 18, cells: [{ c: 1, s: 9, v: `Đơn vị: Trung tâm Điều hành Sân bay Đà Nẵng — ${unitName} · Ngày xuất: ${dd}/${mm}/${yyyy}${hideExpNote} · Chuẩn A4 Times New Roman` }] },
     { r: 3, ht: 28, cells: s1Headers.map((h, i) => ({ c: i + 1, s: 11, v: h })) }
   ];
   targetList.forEach((rawRec, idx) => {
     const r = ensureRecordShape(rawRec);
     const meta = enrichRecordWithStaffMeta(r);
     const st = summarizeTrainingStats(r);
+    const shownExpired = hideExpired ? 0 : st.expired;
     const zC = idx % 2 === 1 ? 16 : 5;
     const zL = idx % 2 === 1 ? 15 : 6;
     const zB = idx % 2 === 1 ? 18 : 17;
@@ -97,7 +101,7 @@ async function exportFullXlsx(isBackup = false, customList = null, scopeLabel = 
       { c: 16, s: zC, v: meta.atv || '' },
       { c: 17, s: st.valid > 0 ? 12 : zC, v: st.valid },
       { c: 18, s: st.soon > 0 ? 13 : zC, v: st.soon },
-      { c: 19, s: st.expired > 0 ? 14 : zC, v: st.expired },
+      { c: 19, s: shownExpired > 0 ? 14 : zC, v: shownExpired },
       { c: 20, s: st.untrained > 0 ? 19 : zC, v: st.untrained },
       ...dynamicExtraKeys.map((k, kIdx) => ({ c: 21 + kIdx, s: zL, v: (r.extraFields && r.extraFields[k]) ? String(r.extraFields[k]) : '' }))
     ];
@@ -116,13 +120,14 @@ async function exportFullXlsx(isBackup = false, customList = null, scopeLabel = 
   ];
   const s2Rows = [
     { r: 1, ht: 28, cells: [{ c: 1, s: 1, v: `MA TRẬN THEO DÕI ĐÀO TẠO ĐỊNH KỲ${scopeSuffix} (${targetList.length} CBCNV)` }] },
-    { r: 2, ht: 18, cells: [{ c: 1, s: 9, v: `Ngày xuất: ${dd}/${mm}/${yyyy} · Chú thích màu: Xanh = Còn hạn · Vàng = Sắp hết hạn · Đỏ = Quá hạn · Xám = Chưa ĐT / Miễn` }] },
+    { r: 2, ht: 18, cells: [{ c: 1, s: 9, v: `Ngày xuất: ${dd}/${mm}/${yyyy}${hideExpNote} · Chú thích màu: Xanh = Còn hạn · Vàng = Sắp hết hạn · Đỏ = Quá hạn · Xám = Chưa ĐT / Miễn` }] },
     { r: 3, ht: 30, cells: matrixHeaders.map((h, i) => ({ c: i + 1, s: 11, v: h })) }
   ];
   targetList.forEach((rawRec, idx) => {
     const r = ensureRecordShape(rawRec);
     const meta = enrichRecordWithStaffMeta(r);
     const st = summarizeTrainingStats(r);
+    const shownExpired = hideExpired ? 0 : st.expired;
     const zC = idx % 2 === 1 ? 16 : 5;
     const zL = idx % 2 === 1 ? 15 : 6;
     const zB = idx % 2 === 1 ? 18 : 17;
@@ -135,13 +140,17 @@ async function exportFullXlsx(isBackup = false, customList = null, scopeLabel = 
       { c: 5, s: zL, v: r.chucVu || '' },
       { c: 6, s: st.valid > 0 ? 12 : zC, v: st.valid },
       { c: 7, s: st.soon > 0 ? 13 : zC, v: st.soon },
-      { c: 8, s: st.expired > 0 ? 14 : zC, v: st.expired }
+      { c: 8, s: shownExpired > 0 ? 14 : zC, v: shownExpired }
     ];
     subjectCatalog.forEach((s, sIdx) => {
       const t = trMap.get(Number(s.stt)) || { stt: s.stt, chuyenDe: s.name, namHoc: '', daoTaoLai: '', canCu: '' };
       const ev = evaluateTrainingItem(t);
-      const cellStyle = ev.status === 'expired' ? 14 : ev.status === 'soon' ? 13 : ev.status === 'valid' ? 12 : 19;
-      cells.push({ c: 9 + sIdx, s: cellStyle, v: formatMatrixCellForTraining(t) });
+      if (hideExpired && ev.status === 'expired') {
+        cells.push({ c: 9 + sIdx, s: 19, v: '' });
+      } else {
+        const cellStyle = ev.status === 'expired' ? 14 : ev.status === 'soon' ? 13 : ev.status === 'valid' ? 12 : 19;
+        cells.push({ c: 9 + sIdx, s: cellStyle, v: formatMatrixCellForTraining(t) });
+      }
     });
     s2Rows.push({ r: 4 + idx, ht: 22, cells });
   });
@@ -179,7 +188,7 @@ async function exportFullXlsx(isBackup = false, customList = null, scopeLabel = 
   const s4Headers = ['MNV', 'Họ và tên', 'Tổ trực', 'STT Môn', 'Chuyên đề / Môn học', 'Năm học', 'Đào tạo lại', 'Trạng thái', 'Số Quyết định & Mã khóa học'];
   const s4Rows = [
     { r: 1, ht: 28, cells: [{ c: 1, s: 1, v: `CHI TIẾT QUYẾT ĐỊNH & LỊCH SỬ ĐÀO TẠO${scopeSuffix}` }] },
-    { r: 2, ht: 18, cells: [{ c: 1, s: 9, v: `Đơn vị: ${unitName} · Ngày xuất: ${dd}/${mm}/${yyyy} · Tổng số hồ sơ: ${targetList.length} CBCNV` }] },
+    { r: 2, ht: 18, cells: [{ c: 1, s: 9, v: `Đơn vị: ${unitName} · Ngày xuất: ${dd}/${mm}/${yyyy}${hideExpNote} · Tổng số hồ sơ: ${targetList.length} CBCNV` }] },
     { r: 3, ht: 26, cells: s4Headers.map((h, i) => ({ c: i + 1, s: 11, v: h })) }
   ];
   let s4RowNum = 4;
@@ -188,6 +197,7 @@ async function exportFullXlsx(isBackup = false, customList = null, scopeLabel = 
     const meta = enrichRecordWithStaffMeta(r);
     (r.trainings || []).forEach(t => {
       const ev = evaluateTrainingItem(t);
+      if (hideExpired && ev.status === 'expired') return;
       const stStyle = ev.status === 'expired' ? 14 : ev.status === 'soon' ? 13 : ev.status === 'valid' ? 12 : 19;
       const stLabel = ev.status === 'expired' ? 'QUÁ HẠN' : ev.status === 'soon' ? 'Sắp hết hạn' : ev.status === 'valid' ? 'Còn hạn' : ev.status === 'na' ? 'Miễn / K.YC' : 'Chưa ĐT';
       const zC = s4RowNum % 2 === 1 ? 16 : 5;
@@ -264,11 +274,71 @@ async function exportFullXlsx(isBackup = false, customList = null, scopeLabel = 
   downloadBlob(blob, fname, 'hrExport');
   if (!isBackup) markSynced(`Đã xuất Excel 4 Sheet Times New Roman (${targetList.length} người · ${new Date().toLocaleTimeString('vi-VN')})`);
 }
+exportFullXlsx._supportsHideExpiredOpt = true;
 
 function escXml(s) {
   return String(s || '')
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+}
+
+function resolveUnitLeaderName() {
+  if (typeof state !== 'undefined' && state) {
+    const cfgName = state.config && String(state.config.leaderName || state.config.doiTruong || '').trim();
+    if (cfgName) return cfgName;
+    if (Array.isArray(state.staff)) {
+      const hit = state.staff.find(p => {
+        if (!p || p.active === false || !p.name) return false;
+        const rl = norm(p.title || p.role || '');
+        return /doi truong/.test(rl) && !/(pho|pdt)/.test(rl);
+      });
+      if (hit && hit.name) return String(hit.name).trim();
+    }
+  }
+  if (typeof records !== 'undefined' && Array.isArray(records)) {
+    const recHit = records.find(r => {
+      if (!r || !r.hoTen) return false;
+      const cv = norm(r.chucVu || '');
+      return /doi truong/.test(cv) && !/(pho|pdt)/.test(cv);
+    });
+    if (recHit && recHit.hoTen) return String(recHit.hoTen).trim();
+  }
+  return 'Nguyễn Thanh Quý';
+}
+
+function normalizeAvatarForDocx(dataUrl) {
+  const s = String(dataUrl || '').trim();
+  const m = /^data:image\/(png|jpe?g|webp|gif);base64,(.+)$/i.exec(s);
+  if (!m) return Promise.resolve(null);
+  const subType = m[1].toLowerCase();
+  if (subType === 'png') return Promise.resolve({ ext: 'png', base64: m[2] });
+  if (subType === 'jpg' || subType === 'jpeg') return Promise.resolve({ ext: 'jpg', base64: m[2] });
+  if (typeof document === 'undefined' || typeof Image === 'undefined') return Promise.resolve(null);
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      const cvs = document.createElement('canvas');
+      try {
+        cvs.width = img.naturalWidth || img.width || 150;
+        cvs.height = img.naturalHeight || img.height || 200;
+        const ctx = cvs.getContext('2d');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, cvs.width, cvs.height);
+        ctx.drawImage(img, 0, 0, cvs.width, cvs.height);
+        const out = cvs.toDataURL('image/jpeg', 0.88);
+        const b64 = out.split(',')[1] || '';
+        resolve(b64 ? { ext: 'jpg', base64: b64 } : null);
+      } catch (_) {
+        resolve(null);
+      } finally {
+        cvs.width = 0;
+        cvs.height = 0;
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = s;
+  });
 }
 
 function base64ToUint8(b64) {
@@ -333,6 +403,7 @@ async function exportTrainingDocx(targetList, scopeLabel = '') {
   const dd = String(today.getDate()).padStart(2, '0');
   const mm = String(today.getMonth() + 1).padStart(2, '0');
   const yyyy = today.getFullYear();
+  const leaderName = resolveUnitLeaderName();
 
   const relEntries = [
     '<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
@@ -346,14 +417,12 @@ async function exportTrainingDocx(targetList, scopeLabel = '') {
     const meta = enrichRecordWithStaffMeta(r);
     const st = summarizeTrainingStats(r);
     let imgRelId = '';
-    if (r.avatar && r.avatar.startsWith('data:image/')) {
-      const mimeMatch = r.avatar.match(/^data:image\/(png|jpe?g|webp);base64,/i);
-      const ext = mimeMatch && mimeMatch[1].toLowerCase() === 'png' ? 'png' : 'jpg';
-      const base64Data = r.avatar.split(',')[1];
-      if (base64Data) {
-        const mediaName = `image${mediaCounter}.${ext}`;
+    if (r.avatar && /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(String(r.avatar).trim())) {
+      const avData = await normalizeAvatarForDocx(r.avatar);
+      if (avData && avData.base64) {
+        const mediaName = `image${mediaCounter}.${avData.ext}`;
         imgRelId = `rIdImg${mediaCounter}`;
-        putZipStored(pureEntries, `word/media/${mediaName}`, base64ToUint8(base64Data));
+        putZipStored(pureEntries, `word/media/${mediaName}`, base64ToUint8(avData.base64));
         relEntries.push(`<Relationship Id="${imgRelId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${mediaName}"/>`);
         mediaCounter++;
       }
@@ -484,7 +553,7 @@ async function exportTrainingDocx(targetList, scopeLabel = '') {
         <w:tc><w:tcPr><w:tcW w:w="5270" w:type="dxa"/>${docxCellMar(20, 20, 40, 40)}</w:tcPr>
           <w:p><w:pPr><w:jc w:val="center"/></w:pPr>${docxRun('ĐỘI TRƯỞNG ĐỘI CỨU HỎA KHẨN NGUY', { b: true, sz: 18, color: '0F172A' })}</w:p>
           <w:p><w:pPr><w:jc w:val="center"/></w:pPr>${docxRun('(Ký, ghi rõ họ tên và xác nhận)', { i: true, sz: 17, color: '64748B' })}</w:p>
-          <w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="380"/></w:pPr>${docxRun('Nguyễn Thanh Quý', { b: true, sz: 19, color: '0F172A' })}</w:p>
+          <w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="380"/></w:pPr>${docxRun(leaderName, { b: true, sz: 19, color: '0F172A' })}</w:p>
         </w:tc>
       </w:tr></w:tbl>
       ${idx < targetList.length - 1 ? '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' : ''}

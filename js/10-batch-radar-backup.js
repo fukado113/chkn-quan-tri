@@ -29,12 +29,12 @@ function renderBatchTable() {
     const tr = (r.trainings || []).find(t => t.stt === stt) || {};
     const ev = evaluateExpiry(tr.daoTaoLai);
     return `<tr>
-      <td><input type="checkbox" class="batch-chk" data-mnv="${r.mnv}" /></td>
-      <td class="mono">${r.mnv}</td>
-      <td><strong>${r.hoTen}</strong></td>
-      <td>${r.chucVu || ''}</td>
-      <td><span class="pill ${ev.status === 'expired' ? 'expired' : ev.status === 'soon' ? 'soon' : 'none'}">${tr.namHoc || ''} → ${tr.daoTaoLai || ''}</span></td>
-      <td><input type="text" class="batch-code" data-mnv="${r.mnv}" placeholder="VD: 2026/SMS4-ĐK/01/DAD/TrN" style="width:100%;padding:6px 8px;" /></td>
+      <td><input type="checkbox" class="batch-chk" data-mnv="${esc(r.mnv)}" /></td>
+      <td class="mono">${esc(r.mnv)}</td>
+      <td><strong>${esc(r.hoTen)}</strong></td>
+      <td>${esc(r.chucVu || '')}</td>
+      <td><span class="pill ${ev.status === 'expired' ? 'expired' : ev.status === 'soon' ? 'soon' : 'none'}">${esc(tr.namHoc || '')} → ${esc(tr.daoTaoLai || '')}</span></td>
+      <td><input type="text" class="batch-code" data-mnv="${esc(r.mnv)}" placeholder="VD: 2026/SMS4-ĐK/01/DAD/TrN" style="width:100%;padding:6px 8px;" /></td>
     </tr>`;
   }).join('');
 }
@@ -56,10 +56,11 @@ function selectBatchGroup(mode) {
 function autoFillCourseCodes() {
   const prefix = document.getElementById('batchCodePrefix').value.trim();
   const suffix = document.getElementById('batchCodeSuffix').value.trim();
+  const codeInputs = Array.from(document.querySelectorAll('.batch-code'));
   let seq = 1;
   document.querySelectorAll('.batch-chk').forEach(chk => {
     if (chk.checked) {
-      const input = document.querySelector(`.batch-code[data-mnv="${chk.dataset.mnv}"]`);
+      const input = codeInputs.find(el => el.dataset.mnv === chk.dataset.mnv);
       if (input && !input.value.trim()) input.value = `${prefix}${String(seq).padStart(2, '0')}${suffix}`;
       seq++;
     }
@@ -76,11 +77,12 @@ async function applyBatchCourseUpdate() {
   const selectedMnvs = Array.from(document.querySelectorAll('.batch-chk:checked')).map(c => c.dataset.mnv);
   if (!selectedMnvs.length) return alert('Hãy tích chọn ít nhất 1 nhân sự tham gia khóa học.');
 
+  const codeInputs = Array.from(document.querySelectorAll('.batch-code'));
   const updatedRecords = [];
   const historyEntries = [];
   records.forEach(r => {
     if (selectedMnvs.includes(r.mnv)) {
-      const codeInput = document.querySelector(`.batch-code[data-mnv="${r.mnv}"]`);
+      const codeInput = codeInputs.find(el => el.dataset.mnv === r.mnv);
       const code = codeInput ? codeInput.value.trim() : '';
       const canCu = code ? `${decision} (Mã: ${code})` : (decision || 'Đã hoàn thành');
       const idx = r.trainings.findIndex(t => t.stt === stt);
@@ -721,9 +723,10 @@ function renderBulkAvatarModal() {
       })
     ].join('');
     const pillCls = it.score >= 90 ? 'valid' : (it.score > 0 ? 'soon' : 'expired');
+    const safeThumbSrc = (it.dataUrl && /^data:image\/(png|jpe?g|webp|gif|bmp);/i.test(String(it.dataUrl))) ? esc(it.dataUrl) : '';
     return `<div class="bulk-av-row">
       <input type="checkbox" ${it.checked ? 'checked' : ''} onchange="toggleBulkAvatarRow(${idx}, this.checked)" style="width:18px;height:18px;accent-color:var(--teal);flex-shrink:0" />
-      <img src="${it.dataUrl}" alt="" class="bulk-av-thumb" />
+      ${safeThumbSrc ? `<img src="${safeThumbSrc}" alt="" class="bulk-av-thumb" />` : '<div class="bulk-av-thumb" aria-hidden="true"></div>'}
       <div class="bulk-av-info">
         <div class="small" style="font-weight:700;word-break:break-word">${esc(it.fileName)}</div>
         <div style="margin-top:3px"><span class="pill ${pillCls}">${esc(it.confidence)}</span></div>
@@ -1386,14 +1389,6 @@ document.getElementById('ocrReviewSection')?.addEventListener('change', () => {
   const el = document.getElementById(id);
   if (el) el.addEventListener('click', e => { if (e.target === el) el.style.display = 'none'; });
 });
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') {
-    const m1 = document.getElementById('editModal');
-    const m2 = document.getElementById('ocrRawModal');
-    if (m1 && m1.style.display === 'flex') closeEditModal();
-    if (m2 && m2.style.display === 'flex') m2.style.display = 'none';
-  }
-});
 
 window.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
@@ -1416,9 +1411,12 @@ async function downloadSelfHtml() {
       } catch (_) {}
     }
     if (!htmlText) {
-      const clone = document.documentElement.cloneNode(true);
-      clone.querySelectorAll('script[data-dynamic-lib="1"]').forEach(el => el.remove());
-      htmlText = '<!DOCTYPE html>\n' + clone.outerHTML;
+      alert(
+        'Không thể tải mã nguồn gốc index.html để đóng gói bản offline an toàn.\n\n' +
+        'Vì lý do bảo mật (tránh sao chép dữ liệu nhân sự hoặc Recovery Key đang hiển thị trên trang), ' +
+        'chức năng không nhân bản DOM sống. Vui lòng mở ứng dụng qua https:// / http:// hoặc tải bản offline chính thức từ GitHub Releases.'
+      );
+      return;
     }
 
     // Tự động gộp các file ./css/*.css và ./js/*.js thành 1 file HTML độc lập chạy offline hoàn toàn
@@ -1428,8 +1426,8 @@ async function downloadSelfHtml() {
         try {
           const r = await fetch(m[1], { cache: 'no-store' }).catch(() => fetch(m[1]));
           if (r && r.ok) {
-            const css = (await r.text()).replace(/<\/style>/gi, '<\\/style>');
-            htmlText = htmlText.replace(m[0], `<style>\n/* ${m[1]} */\n${css}\n</style>`);
+            const css = (await r.text()).replace(/<\/style(?=[\s>/])/gi, '<\\/style');
+            htmlText = htmlText.replace(m[0], () => `<style>\n/* ${m[1]} */\n${css}\n</style>`);
           }
         } catch (_) {}
       }
@@ -1438,8 +1436,8 @@ async function downloadSelfHtml() {
         try {
           const r = await fetch(m[1], { cache: 'no-store' }).catch(() => fetch(m[1]));
           if (r && r.ok) {
-            const js = (await r.text()).replace(/<\/script>/gi, '<\\/script>');
-            htmlText = htmlText.replace(m[0], `<script>\n/* ${m[1]} */\n${js}\n</script>`);
+            const js = (await r.text()).replace(/<\/script(?=[\s>/])/gi, '<\\/script');
+            htmlText = htmlText.replace(m[0], () => `<script>\n/* ${m[1]} */\n${js}\n</script>`);
           }
         } catch (_) {}
       }

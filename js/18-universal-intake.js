@@ -55,7 +55,7 @@ function uiGetStaffList() {
     state.staff.forEach(p => p && pushItem(p.name, p.code));
   }
   if (typeof records !== 'undefined' && Array.isArray(records)) {
-    records.forEach(r => r && pushItem(r.name, r.mnv));
+    records.forEach(r => r && pushItem(r.hoTen || r.name, r.mnv));
   }
   return list;
 }
@@ -94,7 +94,11 @@ function computeIntakeContentFingerprint({ fileName, ext, size, text, tables }) 
     : '';
   const normBody = uiNorm(`${text || ''} ${flatTables}`).replace(/\s+/g, ' ').trim();
   if (normBody.length >= 25) {
-    return 'txt_' + uiQuickHash(normBody.slice(0, 16000));
+    const len = normBody.length;
+    const sample = len <= 16000
+      ? `${len}|${normBody}`
+      : `${len}|${normBody.slice(0, 6000)}|${normBody.slice(Math.floor(len / 2) - 2000, Math.floor(len / 2) + 2000)}|${normBody.slice(-6000)}`;
+    return 'txt_' + uiQuickHash(sample);
   }
   const cleanFn = uiNorm(String(fileName || '').replace(/\.[^.]+$/, ''));
   if (!cleanFn || Number(size || 0) <= 0) return '';
@@ -533,55 +537,62 @@ async function inspectFileForIntake(file) {
   // Với PDF nhiều trang -> chỉ chụp & tiền xử lý nét ĐÚNG TRANG 1 (~1s) để phân loại thật và tái sử dụng khi xử lý!
   const needsScanOcr = (ext === 'pdf' && textSample.replace(/\s+/g, '').length < 30) || (isImage && !looksLikeAvatar);
   let preOcrSourceLabel = '☁️ Google OCR đọc sạch';
-  if (needsScanOcr && uiCanUseGoogleDriveOcr()) {
-    try {
-      if (ext === 'pdf' && pdfDocForPreview && (pdfDocForPreview.numPages || 1) >= 2 && typeof document !== 'undefined' && typeof document.createElement === 'function') {
-        renderUniversalIntakeQueue(`⚡ Đang chụp & làm nét Trang 1 của "${name}" để nhận diện loại...`);
-        const p1Url = await uiRenderPdfPageToJpeg(pdfDocForPreview, 1, 1400, 0.78);
-        if (p1Url) {
-          page1Snap = p1Url;
-          const r1 = await callDriveBridge('ocrImageTemp', {
-            fileName: `${name}_p1.jpg`,
-            mimeType: 'image/jpeg',
-            base64: p1Url.split(',')[1] || ''
-          });
-          if (r1 && r1.ok && (r1.text || (Array.isArray(r1.tables) && r1.tables.length))) {
-            page1OcrText = String(r1.text || '');
-            if (Array.isArray(r1.tables) && r1.tables.length) preOcrTables = r1.tables;
-            textSample = (page1OcrText || JSON.stringify(preOcrTables)).slice(0, 12000);
-            usedPreOcr = true;
+  try {
+    if (needsScanOcr && uiCanUseGoogleDriveOcr()) {
+      try {
+        if (ext === 'pdf' && pdfDocForPreview && (pdfDocForPreview.numPages || 1) >= 2 && typeof document !== 'undefined' && typeof document.createElement === 'function') {
+          renderUniversalIntakeQueue(`⚡ Đang chụp & làm nét Trang 1 của "${name}" để nhận diện loại...`);
+          const p1Url = await uiRenderPdfPageToJpeg(pdfDocForPreview, 1, 1400, 0.78);
+          if (p1Url) {
+            page1Snap = p1Url;
+            const r1 = await callDriveBridge('ocrImageTemp', {
+              fileName: `${name}_p1.jpg`,
+              mimeType: 'image/jpeg',
+              base64: p1Url.split(',')[1] || ''
+            });
+            if (r1 && r1.ok && (r1.text || (Array.isArray(r1.tables) && r1.tables.length))) {
+              page1OcrText = String(r1.text || '');
+              if (Array.isArray(r1.tables) && r1.tables.length) preOcrTables = r1.tables;
+              textSample = (page1OcrText || JSON.stringify(preOcrTables)).slice(0, 12000);
+              usedPreOcr = true;
+            }
           }
         }
-      }
-      if (!usedPreOcr) {
-        renderUniversalIntakeQueue(`☁️ Google Drive OCR đang đọc nội dung thật của "${name}"...`);
-        const gRes = await runGoogleDriveOcrForFile(file);
-        if (gRes && gRes.ok && (gRes.text || (Array.isArray(gRes.tables) && gRes.tables.length))) {
-          preOcrText = gRes.text || '';
-          preOcrTables = Array.isArray(gRes.tables) ? gRes.tables : [];
-          textSample = (preOcrText || JSON.stringify(preOcrTables)).slice(0, 12000);
-          driveFileId = gRes.fileId || '';
-          usedPreOcr = true;
-        } else if (gRes && gRes.fileId) {
-          driveFileId = gRes.fileId;
+        if (!usedPreOcr) {
+          renderUniversalIntakeQueue(`☁️ Google Drive OCR đang đọc nội dung thật của "${name}"...`);
+          const gRes = await runGoogleDriveOcrForFile(file);
+          if (gRes && gRes.ok && (gRes.text || (Array.isArray(gRes.tables) && gRes.tables.length))) {
+            preOcrText = gRes.text || '';
+            preOcrTables = Array.isArray(gRes.tables) ? gRes.tables : [];
+            textSample = (preOcrText || JSON.stringify(preOcrTables)).slice(0, 12000);
+            driveFileId = gRes.fileId || '';
+            usedPreOcr = true;
+          } else if (gRes && gRes.fileId) {
+            driveFileId = gRes.fileId;
+          }
         }
+      } catch (_) {
+        // Giữ nguyên luồng fallback an toàn
       }
-    } catch (_) {
-      // Giữ nguyên luồng fallback an toàn
+    } else if (needsScanOcr && isImage && typeof runHardenedOcrForFile === 'function' && typeof document !== 'undefined' && typeof Image !== 'undefined') {
+      // Ngoại tuyến hoặc chưa nối Drive: vẫn chạy tiền xử lý ảnh 4 lớp + OCR cục bộ để phân loại đúng ảnh IMG_xxx.jpg
+      try {
+        renderUniversalIntakeQueue(`🔍 Đang làm nét & đọc chữ cục bộ "${name}" để phân loại...`);
+        const localRes = await runHardenedOcrForFile(file);
+        if (localRes && localRes.ok && localRes.text) {
+          preOcrText = String(localRes.text || '');
+          preOcrTables = Array.isArray(localRes.tables) ? localRes.tables : [];
+          textSample = preOcrText.slice(0, 12000);
+          usedPreOcr = true;
+          preOcrSourceLabel = '🔍 OCR 4 lớp đọc sạch';
+        }
+      } catch (_) {}
     }
-  } else if (needsScanOcr && isImage && typeof runHardenedOcrForFile === 'function' && typeof document !== 'undefined' && typeof Image !== 'undefined') {
-    // Ngoại tuyến hoặc chưa nối Drive: vẫn chạy tiền xử lý ảnh 4 lớp + OCR cục bộ để phân loại đúng ảnh IMG_xxx.jpg
-    try {
-      renderUniversalIntakeQueue(`🔍 Đang làm nét & đọc chữ cục bộ "${name}" để phân loại...`);
-      const localRes = await runHardenedOcrForFile(file);
-      if (localRes && localRes.ok && localRes.text) {
-        preOcrText = String(localRes.text || '');
-        preOcrTables = Array.isArray(localRes.tables) ? localRes.tables : [];
-        textSample = preOcrText.slice(0, 12000);
-        usedPreOcr = true;
-        preOcrSourceLabel = '🔍 OCR 4 lớp đọc sạch';
-      }
-    } catch (_) {}
+  } finally {
+    if (pdfDocForPreview && typeof pdfDocForPreview.destroy === 'function') {
+      try { await pdfDocForPreview.destroy(); } catch (_) {}
+      pdfDocForPreview = null;
+    }
   }
 
   // Phân loại từ văn bản & bảng thật (không phụ thuộc tên file ngẫu nhiên)
@@ -1118,6 +1129,11 @@ async function executeUniversalIntakeQueue() {
       if (typeof switchTab === 'function') switchTab('hr');
       uiFeedFilesToInput('inpRosterFile', [files[0]]);
       summaryLogs.push(`👥 Nạp Danh sách Tổ trực (Tab 1: ${files[0].name})`);
+      if (files.length > 1) {
+        const warnRoster = `⚠️ Đã chọn ${files.length} tệp Tổ trực — chỉ nạp tệp đầu "${files[0].name}".`;
+        summaryLogs.push(warnRoster);
+        if (typeof showToast === 'function') showToast(warnRoster, 'warn');
+      }
       targetTab = 'hr';
     }
 
@@ -1184,14 +1200,19 @@ async function executeUniversalIntakeQueue() {
       const fallbackImgs = [];
 
       const getPdfPageCount = async f => {
+        let doc = null;
         try {
           if (!f || !/\.pdf$/i.test(String(f.name || ''))) return 1;
           const pdfLib = typeof ensureLib === 'function' ? await ensureLib('pdfjsLib') : window.pdfjsLib;
           if (!pdfLib || typeof pdfLib.getDocument !== 'function') return 1;
-          const doc = await pdfLib.getDocument({ data: await f.arrayBuffer() }).promise;
+          doc = await pdfLib.getDocument({ data: await f.arrayBuffer() }).promise;
           return Math.max(1, Number(doc && doc.numPages) || 1);
         } catch (_) {
           return 1;
+        } finally {
+          if (doc && typeof doc.destroy === 'function') {
+            try { await doc.destroy(); } catch (_) {}
+          }
         }
       };
 
@@ -1258,76 +1279,83 @@ async function executeUniversalIntakeQueue() {
         const pdfLib = typeof ensureLib === 'function' ? await ensureLib('pdfjsLib') : window.pdfjsLib;
         if (!pdfLib || typeof pdfLib.getDocument !== 'function') return null;
 
-        const doc = await pdfLib.getDocument({ data: await pdfFile.arrayBuffer() }).promise;
-        const total = Math.max(1, Number(doc && doc.numPages) || 1);
-        const snapshots = {};
-        const results = new Array(total);
-        let done = 0;
-        let unsupportedBridge = false;
-        const CONCURRENCY = 5;
-        const inFlight = new Set();
+        let doc = null;
+        try {
+          doc = await pdfLib.getDocument({ data: await pdfFile.arrayBuffer() }).promise;
+          const total = Math.max(1, Number(doc && doc.numPages) || 1);
+          const snapshots = {};
+          const results = new Array(total);
+          let done = 0;
+          let unsupportedBridge = false;
+          const CONCURRENCY = 5;
+          const inFlight = new Set();
 
-        const scheduleOcr = (pageNo, dataUrl) => {
-          const b64 = dataUrl.split(',')[1] || '';
-          const p = (async () => {
-            if (unsupportedBridge) return;
-            try {
-              const r = await callDriveBridge('ocrImageTemp', {
-                fileName: `${pdfFile.name}_p${pageNo}.jpg`,
-                mimeType: 'image/jpeg',
-                base64: b64
-              });
-              if (r && r.ok === false && /Lệnh không hợp lệ/i.test(String(r.error || ''))) {
-                unsupportedBridge = true;
-                return;
+          const scheduleOcr = (pageNo, dataUrl) => {
+            const b64 = dataUrl.split(',')[1] || '';
+            const p = (async () => {
+              if (unsupportedBridge) return;
+              try {
+                const r = await callDriveBridge('ocrImageTemp', {
+                  fileName: `${pdfFile.name}_p${pageNo}.jpg`,
+                  mimeType: 'image/jpeg',
+                  base64: b64
+                });
+                if (r && r.ok === false && /Lệnh không hợp lệ/i.test(String(r.error || ''))) {
+                  unsupportedBridge = true;
+                  return;
+                }
+                results[pageNo - 1] = {
+                  page: pageNo,
+                  text: (r && r.text) ? String(r.text) : '',
+                  angle: 0,
+                  score: 98,
+                  source: 'google-drive-ocr-page'
+                };
+              } catch (_) {
+                results[pageNo - 1] = { page: pageNo, text: '', angle: 0, score: 0, source: 'google-drive-ocr-page' };
+              } finally {
+                done++;
+                renderUniversalIntakeQueue(`⚡ Vừa chụp vừa đọc Google OCR: xong ${done}/${total} trang (gắn chuẩn 1-1)...`);
               }
-              results[pageNo - 1] = {
-                page: pageNo,
-                text: (r && r.text) ? String(r.text) : '',
-                angle: 0,
-                score: 98,
-                source: 'google-drive-ocr-page'
-              };
-            } catch (_) {
-              results[pageNo - 1] = { page: pageNo, text: '', angle: 0, score: 0, source: 'google-drive-ocr-page' };
-            } finally {
+            })();
+            inFlight.add(p);
+            p.finally(() => inFlight.delete(p));
+            return p;
+          };
+
+          for (let p = 1; p <= total; p++) {
+            if (unsupportedBridge) break;
+            // Tái sử dụng ngay Trang 1 nếu đã Pre-OCR ở bước xem trước!
+            if (p === 1 && queueItem && queueItem.page1Snap && queueItem.page1OcrText) {
+              snapshots[1] = queueItem.page1Snap;
+              results[0] = { page: 1, text: queueItem.page1OcrText, angle: 0, score: 98, source: 'google-drive-ocr-page' };
               done++;
-              renderUniversalIntakeQueue(`⚡ Vừa chụp vừa đọc Google OCR: xong ${done}/${total} trang (gắn chuẩn 1-1)...`);
+              renderUniversalIntakeQueue(`⚡ Đã tái sử dụng Trang 1/${total}, đang chụp & đọc song song các trang tiếp theo...`);
+              continue;
             }
-          })();
-          inFlight.add(p);
-          p.finally(() => inFlight.delete(p));
-          return p;
-        };
-
-        for (let p = 1; p <= total; p++) {
-          if (unsupportedBridge) break;
-          // Tái sử dụng ngay Trang 1 nếu đã Pre-OCR ở bước xem trước!
-          if (p === 1 && queueItem && queueItem.page1Snap && queueItem.page1OcrText) {
-            snapshots[1] = queueItem.page1Snap;
-            results[0] = { page: 1, text: queueItem.page1OcrText, angle: 0, score: 98, source: 'google-drive-ocr-page' };
-            done++;
-            renderUniversalIntakeQueue(`⚡ Đã tái sử dụng Trang 1/${total}, đang chụp & đọc song song các trang tiếp theo...`);
-            continue;
+            // Giữ tối đa 5 luồng mạng song song
+            while (inFlight.size >= CONCURRENCY) {
+              await Promise.race(inFlight);
+            }
+            if (unsupportedBridge) break;
+            const dataUrl = await uiRenderPdfPageToJpeg(doc, p, 1280, 0.72);
+            snapshots[p] = dataUrl;
+            scheduleOcr(p, dataUrl);
           }
-          // Giữ tối đa 5 luồng mạng song song
-          while (inFlight.size >= CONCURRENCY) {
-            await Promise.race(inFlight);
+
+          if (inFlight.size) await Promise.all(inFlight);
+
+          if (typeof window !== 'undefined') {
+            window.__chknOcrPageSnapshots = snapshots;
+            window.__chknOcrTotalPages = total;
           }
-          if (unsupportedBridge) break;
-          const dataUrl = await uiRenderPdfPageToJpeg(doc, p, 1280, 0.72);
-          snapshots[p] = dataUrl;
-          scheduleOcr(p, dataUrl);
+          if (unsupportedBridge) return { unsupportedBridge: true, snapshots, total };
+          return { ok: true, pages: results.filter(Boolean), snapshots, total };
+        } finally {
+          if (doc && typeof doc.destroy === 'function') {
+            try { await doc.destroy(); } catch (_) {}
+          }
         }
-
-        if (inFlight.size) await Promise.all(inFlight);
-
-        if (typeof window !== 'undefined') {
-          window.__chknOcrPageSnapshots = snapshots;
-          window.__chknOcrTotalPages = total;
-        }
-        if (unsupportedBridge) return { unsupportedBridge: true, snapshots, total };
-        return { ok: true, pages: results.filter(Boolean), snapshots, total };
       };
 
       // Reset kho ảnh chụp phiên trước trước khi chạy phiên mới
@@ -1338,6 +1366,13 @@ async function executeUniversalIntakeQueue() {
 
       for (const it of ocrItems) {
         const wantDriveOcr = it.crossLink !== false && uiCanUseGoogleDriveOcr();
+        if (it.preOcrText) {
+          const nPages = await getPdfPageCount(it.file);
+          const splitPages = splitGoogleOcrIntoPages(it.preOcrText, nPages);
+          splitPages.forEach(p => driveOcrPages.push(p));
+          summaryLogs.push(`☁️ Đã dùng kết quả Google OCR sạch "${it.name}" (${splitPages.length} trang) -> Tab 6`);
+          continue;
+        }
         if (wantDriveOcr && it.subKind === 'ocr_pdf') {
           try {
             const perPage = await captureAndOcrPdfPagesOneByOne(it.file, it);
@@ -1349,13 +1384,6 @@ async function executeUniversalIntakeQueue() {
           } catch (_) {
             // Rơi về phương án gửi file nguyên bản nếu môi trường không có canvas
           }
-        }
-        if (it.preOcrText) {
-          const nPages = await getPdfPageCount(it.file);
-          const splitPages = splitGoogleOcrIntoPages(it.preOcrText, nPages);
-          splitPages.forEach(p => driveOcrPages.push(p));
-          summaryLogs.push(`☁️ Đã dùng kết quả Google OCR sạch "${it.name}" (${splitPages.length} trang) -> Tab 6`);
-          continue;
         }
         if (wantDriveOcr) {
           renderUniversalIntakeQueue(`☁️ Đang gửi "${it.name}" lên Google Drive OCR siêu chuẩn...`);
@@ -1403,6 +1431,11 @@ async function executeUniversalIntakeQueue() {
         if (typeof switchTab === 'function') switchTab('ocr');
         uiFeedFilesToInput('scanPdfInput', [fallbackPdfs[0]]);
         summaryLogs.push(`🎓 Chuyển PDF Quyết định sang Quét OCR cục bộ (Tab 6: ${fallbackPdfs[0].name})`);
+        if (fallbackPdfs.length > 1) {
+          const warnPdf = `⚠️ Đã chọn ${fallbackPdfs.length} PDF quét cục bộ — chỉ nạp tệp đầu "${fallbackPdfs[0].name}" vào Tab 6.`;
+          summaryLogs.push(warnPdf);
+          if (typeof showToast === 'function') showToast(warnPdf, 'warn');
+        }
         targetTab = 'ocr';
       }
       if (fallbackImgs.length) {
@@ -1453,7 +1486,8 @@ async function executeUniversalIntakeQueue() {
     // 9. Tự động lưu bản gốc vào đúng thư mục phân loại trên Google Drive (Bridge v2.2 — êm ái nếu chưa nâng Bridge)
     let archivedCount = 0;
     for (const it of chosen) {
-      if (it.fingerprint) {
+      // Chỉ ghi fingerprint sớm cho tác vụ trực tiếp backup/template; các luồng preview ghi sau khi commit thật (auto-commit js/18b tự ghi)
+      if (it.fingerprint && it.type === 'backup_or_template') {
         recordIntakeFingerprint({
           fp: it.fingerprint,
           fileName: it.name,
